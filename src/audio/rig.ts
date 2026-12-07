@@ -80,6 +80,11 @@ export class Rig {
         if (a.kind !== 'ir') throw new Error('IR이 아니에요')
         return a.buffer
       },
+      nam: async (id) => {
+        const ref = this.resolveAsset(id)
+        if (!ref) throw new Error(`${id} 없음`)
+        return loadAsset(ctx, ref, this.t3kFetch)
+      },
     }
     this.head = gainNode(ctx)
     this.trim = gainNode(ctx)

@@ -98,7 +98,7 @@ export function Pedal(props: PedalProps) {
           </div>
           {def.asset && (
             <button className="asset-strip" onClick={onPickAsset} title="파일 바꾸기">
-              {status?.state === 'loading' ? '불러오는 중…' : status?.state === 'error' ? `⚠ ${status.message ?? '오류'}` : asset ? asset.name : '＋ 파일 넣기'}
+              {status?.state === 'loading' ? '불러오는 중…' : status?.state === 'error' ? status.message ?? '오류' : asset ? asset.name : '＋ 파일 넣기'}
             </button>
           )}
           <div className={`led${ledOn ? ' lit' : ''}`} />

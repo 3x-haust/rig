@@ -35,7 +35,7 @@ export const skinOf = (maker?: string) => (maker && SKINS[maker]) || fallback
 function statusText(s?: AssetStatus) {
   if (!s) return null
   if (s.state === 'loading') return '불러오는 중…'
-  if (s.state === 'error') return `⚠ ${s.message ?? '오류'}`
+  if (s.state === 'error') return s.message ?? '오류'
   return null
 }
 
@@ -65,8 +65,14 @@ export function AmpHead({
       <div className="amp-handle" />
       <div className="amp-box">
         <button className={`amp-logo logo-${skin.logoFont}`} style={{ color: skin.logoInk }} onClick={onPick} title="앰프 바꾸기">
-          <span className="amp-maker">{maker ?? (asset ? 'NAM' : '앰프 고르기')}</span>
-          <span className="amp-model">{asset ? asset.name : '＋'}</span>
+          {asset ? (
+            <>
+              <span className="amp-maker">{maker ?? 'NAM'}</span>
+              <span className="amp-model">{asset.name}</span>
+            </>
+          ) : (
+            <span className="amp-model">＋ 앰프 고르기</span>
+          )}
         </button>
         <div className="amp-panel" style={{ background: skin.panel || fallback.panel, color: skin.panelInk || fallback.panelInk }}>
           <div className="amp-jacks">
@@ -93,7 +99,7 @@ export function AmpHead({
           </div>
         </div>
       </div>
-      {st && <div className="amp-status">{st}</div>}
+      {st && <div className={`amp-status${status?.state === 'error' ? ' bad' : ''}`}>{st}</div>}
       {asset?.source === 'tone3000' && (
         <a className="credit" href={asset.toneUrl} target="_blank" rel="noreferrer">
           TONE3000 · {asset.author}
@@ -154,7 +160,7 @@ export function Cabinet({
           <Knob key={p.id} p={p} value={b.params[p.id]} onChange={(v) => onParam(p.id, v)} look="black" size={26} ink="#cfcfcf" />
         ))}
       </div>
-      {st && <div className="amp-status">{st}</div>}
+      {st && <div className={`amp-status${status?.state === 'error' ? ' bad' : ''}`}>{st}</div>}
       {asset?.source === 'tone3000' && (
         <a className="credit" href={asset.toneUrl} target="_blank" rel="noreferrer">
           TONE3000 · {asset.author}

@@ -60,12 +60,14 @@ export interface DSP {
   update(p: Record<string, number>): void
   setAsset?(a: AssetData | null, p: Record<string, number>): Promise<AssetInfo | void>
   dispose?(): void
+  latency?: number
 }
 
 export interface Services {
   engine(): Promise<RigEngine>
   worklets: Promise<void>
   ir(id: string): Promise<AudioBuffer>
+  nam?(id: string): Promise<AssetData>
 }
 
 export interface ModelDef {

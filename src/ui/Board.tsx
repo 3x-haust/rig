@@ -126,8 +126,7 @@ export function Board({
         })}
         {blocks.length === 0 && mark === 0 && <div className="drop-mark" />}
         <button className="add-pedal" onClick={() => onAdd(zone)}>
-          <span>＋</span>
-          페달 추가
+          <span className="tape">＋ 페달 추가</span>
         </button>
         <Cable />
         <div className="jack-end end">

@@ -14,6 +14,11 @@ export interface Control {
   positions?: number
   options?: string[]
   orientation?: 'vertical' | 'horizontal'
+  angle?: number
+  sweep?: number
+  angles?: number[]
+  color?: string
+  value?: number
 }
 
 export type Voicing = Record<string, number | string | boolean | number[] | string[] | undefined>

@@ -4,6 +4,7 @@ import type { BlockState, AssetStatus } from '../audio/rig'
 import type { AssetRef } from '../audio/library'
 import { photoUrls, type CatalogPedal, type Control } from '../audio/catalog'
 import { fmt, useDrag, Knob } from './Knob'
+import { controlIds, mainBypass, photoAngle, pointerAngle } from '../audio/families'
 
 const failed = new Map<string, number>()
 const listeners = new Set<() => void>()
@@ -85,8 +86,6 @@ export function pedalSize(p: CatalogPedal, ppi: number) {
   return { W, H }
 }
 
-const SWEEP = 300
-
 interface Geo {
   W: number
   H: number
@@ -105,44 +104,84 @@ function crop(g: Geo, cx: number, cy: number, w: number, h: number): React.CSSPr
   }
 }
 
-function PhotoKnob({ g, c, p, value, onChange }: { g: Geo; c: Control; p: ParamDef; value: number; onChange: (v: number) => void }) {
+const shown = (p: ParamDef, v: number) => (p.options?.length ? (p.options[Math.round(v - p.min)] ?? '') : fmt(p, v))
+
+function PhotoKnob({ g, c, p, value, onChange, hole = 0, top = false }: { g: Geo; c: Control; p: ParamDef; value: number; onChange: (v: number) => void; hole?: number; top?: boolean }) {
   const { active, handlers } = useDrag(p, value, onChange)
-  const D = (c.d ?? 0.18) * g.W * 0.86
+  const n = p.max - p.min + 1
+  const steps = p.step === 1 && n >= 3
   const t = (value - p.min) / (p.max - p.min || 1)
-  const steps = p.step === 1 && p.max - p.min >= 3
-  const angle = steps ? (t - 0.5) * Math.min(SWEEP, (p.max - p.min) * 36) : (t - 0.5) * SWEEP
+  const cx = c.x * g.W
+  const cy = c.y * g.H
+  const rect = !c.d && c.w && c.h
+  const D = rect ? 0 : (c.d ?? 0.18) * g.W * 0.9
+  const w = rect ? c.w! * g.W : D
+  const h = rect ? c.h! * g.H : D
+  const rot = pointerAngle(c, t, steps ? n : undefined) - photoAngle(c, steps ? n : undefined)
+  const mask = hole > 0 ? `radial-gradient(circle closest-side, transparent ${Math.round(hole * 100) - 2}%, #000 ${Math.round(hole * 100) + 3}%, #000 86%, transparent 100%)` : undefined
   return (
     <div
-      className={`pk${active ? ' active' : ''}`}
-      style={{ ...crop(g, c.x * g.W, c.y * g.H, D, D), transform: `rotate(${angle}deg)` }}
+      className={`pk${active ? ' active' : ''}${rect ? ' side' : ''}`}
+      style={{ left: cx - w / 2, top: cy - h / 2, width: w, height: h, zIndex: top ? 3 : undefined }}
       role="slider"
       aria-label={p.label}
       aria-valuemin={p.min}
       aria-valuemax={p.max}
       aria-valuenow={value}
+      aria-valuetext={shown(p, value)}
       tabIndex={0}
-      title={`${p.label} ${steps && p.options?.length ? p.options[Math.round(value)] ?? '' : fmt(p, value)}`}
       onKeyDown={(e) => {
         const s = p.step ?? (p.max - p.min) / 100
-        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') onChange(Math.min(p.max, value + (steps ? 1 : s * 5)))
-        if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') onChange(Math.max(p.min, value - (steps ? 1 : s * 5)))
+        const d = steps ? 1 : s * 5
+        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') onChange(Math.min(p.max, value + d))
+        if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') onChange(Math.max(p.min, value - d))
       }}
       {...handlers}
     >
-      {active && <span className="pk-tag" style={{ transform: `rotate(${-angle}deg)` }}>{steps && p.options?.length ? p.options[Math.round(value)] : fmt(p, value)}</span>}
+      {!rect && <span className="pk-cap" style={{ ...crop(g, cx, cy, D, D), left: 0, top: 0, transform: `rotate(${rot}deg)`, ...(mask ? { maskImage: mask, WebkitMaskImage: mask } : {}) }} />}
+      <span className="pk-tag" style={{ top: h + 3 }}>
+        <b>{p.label}</b> {shown(p, value)}
+      </span>
     </div>
   )
 }
 
 function PhotoSwitch({ g, c, p, value, onChange }: { g: Geo; c: Control; p: ParamDef; value: number; onChange: (v: number) => void }) {
+  if (!c.d && c.w && c.h) {
+    const w = c.w * g.W
+    const h = c.h * g.H
+    const opt = p.options?.[Math.round(value - p.min)]
+    return (
+      <button
+        className="psw side"
+        style={{ left: c.x * g.W - w / 2, top: c.y * g.H - h / 2, width: w, height: h }}
+        aria-label={`${p.label} ${opt ?? value}`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation()
+          onChange(value >= p.max ? p.min : value + 1)
+        }}
+      >
+        <span className="pk-tag" style={{ top: h + 3 }}>
+          <b>{p.label}</b> {opt ?? (value ? 'ON' : 'OFF')}
+        </span>
+      </button>
+    )
+  }
   const D = Math.max((c.d ?? 0.07) * g.W, 12)
   const n = p.max - p.min + 1
-  const sy = n === 3 ? [1, 0.28, -1][Math.round(value)] : value ? -1 : 1
-  const opt = p.options?.[Math.round(value)]
+  const at = typeof c.value === 'number' ? c.value : 0
+  const i = Math.round(value - p.min)
+  const pos = (k: number) => (n === 3 ? [1, 0, -1][k] : n === 2 ? (k ? -1 : 1) : 1 - (2 * k) / Math.max(1, n - 1))
+  const flip = pos(i) / pos(at) || 0
+  const sy = Math.abs(flip) < 0.2 ? 0.22 : flip
+  const opt = p.options?.[i]
+  const cx = c.x * g.W
+  const cy = c.y * g.H
   return (
     <button
-      className="psw"
-      style={{ ...crop(g, c.x * g.W, c.y * g.H, D, D * 1.15), transform: `scaleY(${sy})` }}
+      className={`psw${i !== at ? ' moved' : ''}`}
+      style={{ left: cx - D / 2, top: cy - D * 0.6, width: D, height: D * 1.2 }}
       title={`${p.label}${opt ? ` · ${opt}` : ''}`}
       aria-label={`${p.label} ${opt ?? value}`}
       onPointerDown={(e) => e.stopPropagation()}
@@ -150,25 +189,38 @@ function PhotoSwitch({ g, c, p, value, onChange }: { g: Geo; c: Control; p: Para
         e.stopPropagation()
         onChange(value >= p.max ? p.min : value + 1)
       }}
-    />
+    >
+      <span className="psw-well" />
+      <span className="psw-lever" style={{ ...crop(g, cx, cy, D, D * 1.2), left: 0, top: 0, transform: `scaleY(${sy})` }} />
+      <span className="pk-tag" style={{ top: D * 1.2 + 3 }}>
+        <b>{p.label}</b> {opt ?? (value ? 'ON' : 'OFF')}
+      </span>
+    </button>
   )
 }
 
 function PhotoButton({ g, c, p, value, onChange }: { g: Geo; c: Control; p: ParamDef; value: number; onChange: (v: number) => void }) {
   const w = c.w ? c.w * g.W : (c.d ?? 0.08) * g.W
   const h = c.h ? c.h * g.H : (c.d ?? 0.08) * g.W
+  const cx = c.x * g.W
+  const cy = c.y * g.H
   return (
     <button
       className={`pbtn${value ? ' on' : ''}${c.d && !c.w ? ' round' : ''}`}
-      style={{ left: c.x * g.W - w / 2, top: c.y * g.H - h / 2, width: w, height: h }}
-      title={p.label}
+      style={{ left: cx - w / 2, top: cy - h / 2, width: w, height: h }}
+      title={`${p.label} ${value ? 'ON' : 'OFF'}`}
       aria-pressed={Boolean(value)}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation()
         onChange(value ? 0 : 1)
       }}
-    />
+    >
+      <span className="pbtn-cap" style={{ ...crop(g, cx, cy, w, h), left: 0, top: 0 }} />
+      <span className="pk-tag" style={{ top: h + 3 }}>
+        <b>{p.label}</b> {value ? 'ON' : 'OFF'}
+      </span>
+    </button>
   )
 }
 
@@ -254,7 +306,7 @@ function Led({ g, c, lit, color }: { g: Geo; c: Control; lit: boolean; color?: s
   return (
     <span
       className={`pled${lit ? ' lit' : ''}`}
-      style={{ left: c.x * g.W - D / 2, top: c.y * g.H - D / 2, width: D, height: D, '--led': color || '#ff3b2f' } as React.CSSProperties}
+      style={{ left: c.x * g.W - D / 2, top: c.y * g.H - D / 2, width: D, height: D, '--led': c.color || color || '#ff3b2f' } as React.CSSProperties}
     />
   )
 }
@@ -263,17 +315,21 @@ function Footswitch({ g, c, onToggle, label }: { g: Geo; c: Control; onToggle: (
   const round = !c.w && c.d
   const w = round ? Math.max(c.d! * g.W, 26) : (c.w ?? 0.4) * g.W
   const h = round ? w : (c.h ?? 0.2) * g.H
+  const cx = c.x * g.W
+  const cy = c.y * g.H
   return (
     <button
       className={`pfoot${round ? ' round' : ''}`}
-      style={{ left: c.x * g.W - w / 2, top: c.y * g.H - h / 2, width: w, height: h }}
+      style={{ left: cx - w / 2, top: cy - h / 2, width: w, height: h }}
       aria-label={`${label} 켜기/끄기`}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation()
         onToggle()
       }}
-    />
+    >
+      <span className="pfoot-cap" style={{ ...crop(g, cx, cy, w, h), left: 0, top: 0 }} />
+    </button>
   )
 }
 
@@ -297,10 +353,10 @@ const CONTROL = '.pk, .psw, .pbtn, .psl, .ptread, .pfoot, .pstrip, button, .dymo
 
 export function sourceLabel(def: ModelDef, b: BlockState, asset?: AssetRef, status?: AssetStatus) {
   if (status?.state === 'loading') return '불러오는 중…'
-  if (status?.state === 'error') return `! ${status.message ?? '오류'}`
-  if (b.asset && asset?.kind === 'nam') return `실제 캡처 · ${asset.format ?? 'NAM'}`
+  if (status?.state === 'error') return status.message ?? '오류'
+  if (b.asset && asset?.kind === 'nam') return `캡처 · ${asset.format ?? 'NAM'}`
   if (b.asset && asset?.kind === 'ir') return `IR · ${asset.name}`
-  return def.pedal?.captures.length ? '회로 · 캡처 있음' : '회로'
+  return def.pedal?.captures.length ? `회로 · 캡처 ${def.pedal.captures.length}` : '회로'
 }
 
 export function PhotoPedal(props: PhotoPedalProps) {
@@ -313,17 +369,20 @@ export function PhotoPedal(props: PhotoPedalProps) {
   const ledOn = b.on && status?.state !== 'error'
   const params = new Map(def.params.map((x) => [x.id, x]))
   const controls = p.controls ?? []
-  const used = new Set<string>()
-  const idOf = (c: Control) => {
-    if (!c.param) return undefined
-    let id = c.param
-    for (let i = 2; used.has(id); i++) id = `${c.param}_${i}`
-    used.add(id)
-    return params.has(id) ? id : undefined
-  }
+  const ids = controlIds(p)
+  const main = mainBypass(p)
+  const isMainBypass = (c: Control) => main.has(c)
+  const ring = new Map<Control, number>()
+  const inner = new Set<Control>()
+  for (const a of controls)
+    for (const o of controls)
+      if (a !== o && a.type === 'knob' && o.type === 'knob' && a.d && o.d && o.d > a.d && Math.abs(a.x - o.x) < 0.012 && Math.abs(a.y - o.y) * (g.H / g.W) < 0.012) {
+        ring.set(o, Math.max(ring.get(o) ?? 0, (a.d * 0.9) / (o.d * 0.9)))
+        inner.add(a)
+      }
   const leds = controls.filter((c) => c.type === 'led')
   const ledCol = useLedColors(p.id, src, leds)
-  const hasFoot = controls.some((c) => c.type === 'footswitch' && c.param && /^(bypass|on)/.test(c.param))
+  const hasFoot = controls.some((c) => c.type === 'footswitch' && isMainBypass(c))
   const strip = !p.controls
 
   return (
@@ -337,19 +396,37 @@ export function PhotoPedal(props: PhotoPedalProps) {
         onDragEnd={props.onDragEnd}
       >
         <img className="pp-photo" src={src} onError={onError} alt={`${p.brand} ${p.name}`} width={W} height={H} draggable={false} />
+        {!hasFoot && !controls.some((c) => c.type === 'treadle') && (
+          <button
+            className="pfoot zone"
+            style={{ left: W * 0.15, top: H * 0.62, width: W * 0.7, height: H * 0.32 }}
+            aria-label={`${p.name} 켜기/끄기`}
+            onClick={(e) => {
+              e.stopPropagation()
+              onToggle()
+            }}
+          />
+        )}
         {controls.map((c, i) => {
-          const id = c.type === 'led' || c.type === 'display' ? undefined : idOf(c)
+          const id = ids[i]
           const pd = id ? params.get(id) : undefined
           const set = (v: number) => id && onParam(id, v)
           const value = id ? (b.params[id] ?? pd?.default ?? 0) : 0
           switch (c.type) {
             case 'led':
-              return c.param && /^on/.test(c.param) ? <Led key={i} g={g} c={c} lit={ledOn} color={ledCol[leds.indexOf(c)]} /> : null
+              if (isMainBypass(c)) return <Led key={i} g={g} c={c} lit={ledOn} color={ledCol[leds.indexOf(c)]} />
+              {
+                const suf = (c.param ?? '').replace(/^(on|bypass)_?/, '')
+                const j = controls.findIndex((x) => x.type === 'footswitch' && x !== c && (x.param ?? '').replace(/^(on|bypass)_?/, '') === suf && ids[controls.indexOf(x)])
+                const fid = j >= 0 ? ids[j] : undefined
+                const lit = ledOn && (!fid || (b.params[fid] ?? params.get(fid)?.default ?? 1) >= 0.5)
+                return c.param ? <Led key={i} g={g} c={c} lit={lit} color={ledCol[leds.indexOf(c)]} /> : null
+              }
             case 'footswitch':
-              if (!c.param || /^(bypass|on)/.test(c.param) || !pd) return <Footswitch key={i} g={g} c={c} onToggle={onToggle} label={p.name} />
+              if (isMainBypass(c) || !pd) return <Footswitch key={i} g={g} c={c} onToggle={onToggle} label={p.name} />
               return <PhotoButton key={i} g={g} c={c} p={pd} value={value} onChange={set} />
             case 'knob':
-              return pd ? <PhotoKnob key={i} g={g} c={c} p={pd} value={value} onChange={set} /> : null
+              return pd ? <PhotoKnob key={i} g={g} c={c} p={pd} value={value} onChange={set} hole={ring.get(c)} top={inner.has(c)} /> : null
             case 'switch':
               if (!pd) return null
               return pd.kind === 'knob' ? (
@@ -367,17 +444,6 @@ export function PhotoPedal(props: PhotoPedalProps) {
               return null
           }
         })}
-        {!hasFoot && !controls.some((c) => c.type === 'treadle') && (
-          <button
-            className="pfoot zone"
-            style={{ left: W * 0.15, top: H * 0.62, width: W * 0.7, height: H * 0.32 }}
-            aria-label={`${p.name} 켜기/끄기`}
-            onClick={(e) => {
-              e.stopPropagation()
-              onToggle()
-            }}
-          />
-        )}
         {controls.some((c) => c.type === 'treadle') && (
           <button
             className="pp-tog"

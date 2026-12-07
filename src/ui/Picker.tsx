@@ -115,8 +115,8 @@ function ToneBrowser({ purpose, onChoose }: { purpose: Purpose; onChoose: (r: As
   if (!t3kEnabled) {
     return (
       <div className="t3k-off">
-        <p>TONE3000 연결 키가 아직 설정되지 않았어요.</p>
-        <p className="dim">키를 넣으면 전 세계 사람들이 실제 장비로 뽑은 앰프·페달·캐비닛 캡처 수만 개를 여기서 바로 골라 쓸 수 있어요.</p>
+        <p>TONE3000 연결 키가 아직 없어요.</p>
+        <p className="dim">키가 들어가면 TONE3000에 올라온 앰프·페달·캐비닛 캡처를 여기서 바로 고를 수 있어요.</p>
       </div>
     )
   }
@@ -260,28 +260,37 @@ function LibraryBrowser({ purpose, current, onChoose }: { purpose: Purpose; curr
         </select>
       </div>
       <div className="chips">
-        {groups.length > 1 &&
-          [['', '전체'], ...groups.map((g) => [g, GROUP_LABEL[g] ?? g])].map(([id, label]) => (
-            <button key={`g${id}`} className={group === id ? 'on' : ''} onClick={() => setGroup(id)}>
-              {label}
-            </button>
-          ))}
-        {hasBass &&
-          [
-            ['', '기타·베이스'],
-            ['guitar', '기타'],
-            ['bass', '베이스'],
-          ].map(([id, label]) => (
-            <button key={`i${id}`} className={inst === id ? 'on' : ''} onClick={() => setInst(id)}>
-              {label}
-            </button>
-          ))}
-        {formats.length > 1 &&
-          [['', '모든 형식'], ...formats.map((f) => [f, f])].map(([id, label]) => (
-            <button key={`f${id}`} className={fmt === id ? 'on' : ''} onClick={() => setFmt(id)}>
-              {label}
-            </button>
-          ))}
+        {groups.length > 1 && (
+          <span className="chip-group">
+            {[['', '전체'], ...groups.map((g) => [g, GROUP_LABEL[g] ?? g])].map(([id, label]) => (
+              <button key={`g${id}`} className={group === id ? 'on' : ''} onClick={() => setGroup(id)}>
+                {label}
+              </button>
+            ))}
+          </span>
+        )}
+        {hasBass && (
+          <span className="chip-group">
+            {[
+              ['', '기타·베이스'],
+              ['guitar', '기타'],
+              ['bass', '베이스'],
+            ].map(([id, label]) => (
+              <button key={`i${id}`} className={inst === id ? 'on' : ''} onClick={() => setInst(id)}>
+                {label}
+              </button>
+            ))}
+          </span>
+        )}
+        {formats.length > 1 && (
+          <span className="chip-group">
+            {[['', '모든 형식'], ...formats.map((f) => [f, f])].map(([id, label]) => (
+              <button key={`f${id}`} className={fmt === id ? 'on' : ''} onClick={() => setFmt(id)}>
+                {label}
+              </button>
+            ))}
+          </span>
+        )}
       </div>
       <div className="dim lib-count">{list.length}개</div>
       <ul className="asset-list">
@@ -472,8 +481,8 @@ export function Picker({
             <h3>내 파일</h3>
             {mine.length ? <ul className="asset-list">{mine.map(row)}</ul> : <p className="dim">넣은 파일과 TONE3000에서 고른 것이 여기 쌓여요.</p>}
             <div className="drop-zone" onClick={() => fileRef.current?.click()}>
-              <b>{KIND[purpose] === 'nam' ? '.nam · .json' : '.wav'} 파일을 여기로 끌어 놓거나 눌러서 고르기</b>
-              <span className="dim">{KIND[purpose] === 'nam' ? 'NAM · AIDA-X · Proteus 모델' : '캐비닛·공간 IR (wav)'} · 이 브라우저에만 저장돼요</span>
+              <b>＋ {KIND[purpose] === 'nam' ? '.nam · .json' : '.wav'} 파일 넣기</b>
+              <span className="dim">여기로 끌어 놓거나 눌러서 고르기 · {KIND[purpose] === 'nam' ? 'NAM · AIDA-X · Proteus 모델' : '캐비닛·공간 IR (wav)'} · 이 브라우저에만 저장돼요</span>
               <input
                 ref={fileRef}
                 type="file"

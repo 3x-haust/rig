@@ -17,7 +17,12 @@ function Item({ p, onPick }: { p: CatalogPedal; onPick: () => void }) {
     <button className="shelf-item" onClick={onPick} title={`${p.brand} ${p.name} — 눌러서 보드에 놓기`}>
       <span className="shelf-photo" style={{ width: W, height: H }}>
         <img src={src} onError={onError} alt="" width={W} height={H} loading="lazy" draggable={false} />
-        {caps > 0 && <span className="tag-cap">실제 캡처{caps > 1 ? ` ${caps}` : ''}</span>}
+        {caps > 0 && (
+          <span className="tag-cap" title={`실제 캡처 ${caps}개`}>
+            <i>캡처</i>
+            {caps}
+          </span>
+        )}
       </span>
       <span className="shelf-name">
         <b>{p.brand}</b>
@@ -75,6 +80,7 @@ export function Shop({ zone, onPick, onClose }: { zone: Zone; onPick: (model: st
           </select>
           <label className="check">
             <input type="checkbox" checked={onlyCap} onChange={(e) => setOnlyCap(e.target.checked)} />
+            <span className="cap-dot" />
             캡처 있는 것만
           </label>
           <div className="shop-to">
@@ -92,11 +98,11 @@ export function Shop({ zone, onPick, onClose }: { zone: Zone; onPick: (model: st
         </div>
         <div className="shop-cats">
           <button className={cat === '' ? 'on' : ''} onClick={() => setCat('')}>
-            전체 {PEDALS.length}
+            전체 <span className="n">{PEDALS.length}</span>
           </button>
           {CATEGORY_ORDER.filter((c) => counts.get(c)).map((c) => (
             <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c === cat ? '' : c)}>
-              {CATEGORY_KO[c]} {counts.get(c)}
+              {CATEGORY_KO[c]} <span className="n">{counts.get(c)}</span>
             </button>
           ))}
         </div>
@@ -108,21 +114,20 @@ export function Shop({ zone, onPick, onClose }: { zone: Zone; onPick: (model: st
             ))}
           </div>
           {!q && !cat && !brand && !onlyCap && (
-            <>
+            <div className="shop-extra">
               <h3 className="shop-h">사진 없는 기본 장비</h3>
-              <div className="shop-extra">
-                {EXTRA.map((id) => {
-                  const m = MODEL_BY_ID.get(id)
-                  if (!m) return null
-                  return (
-                    <button key={id} className="extra-item" onClick={() => onPick(id, to)}>
-                      <b>{m.brand}</b> {m.name}
-                      <span className="dim">{m.blurb}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </>
+              {EXTRA.map((id) => {
+                const m = MODEL_BY_ID.get(id)
+                if (!m) return null
+                return (
+                  <button key={id} className="extra-item" onClick={() => onPick(id, to)}>
+                    <b>{m.brand}</b>
+                    <span>{m.name}</span>
+                    <span className="extra-blurb">{m.blurb}</span>
+                  </button>
+                )
+              })}
+            </div>
           )}
         </div>
       </div>

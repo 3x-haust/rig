@@ -68,10 +68,10 @@ export function InputPanel({
         <div className="sheet-body io">
           <div className="seg-ctl">
             <button className={prefs.type === 'live' ? 'on' : ''} onClick={() => onChange({ ...prefs, type: 'live' })}>
-              기타 연결 (오디오 인터페이스)
+              기타 연결 (인터페이스)
             </button>
             <button className={prefs.type === 'clip' ? 'on' : ''} onClick={() => onChange({ ...prefs, type: 'clip' })}>
-              샘플 연주로 들어보기
+              샘플 연주로 듣기
             </button>
           </div>
           {prefs.type === 'live' ? (

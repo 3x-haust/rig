@@ -59,7 +59,7 @@ const res = await page.evaluate(async ({ only, doCaps }) => {
   return out
 }, { only, doCaps: !process.env.NOCAPS })
 const cal = JSON.parse(readFileSync(CAL, 'utf8'))
-const clamp = (v) => Math.max(-24, Math.min(24, v))
+const clamp = (v) => Math.max(-30, Math.min(30, v))
 const report = []
 for (const [id, r] of Object.entries(res.dsp)) {
   if (r.err || !Number.isFinite(r.db)) { report.push(`DSP ERR ${id} ${r.err ?? r.db}`); continue }

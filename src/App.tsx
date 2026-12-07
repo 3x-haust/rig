@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Rig, type AssetStatus, type BlockState, type Patch, type InputMode } from './audio/rig'
 import { BUILTIN, DI_CLIPS, LIBRARY, refStore, type AssetRef } from './audio/library'
 import { getModel } from './audio/models'
-import { familyOf } from './audio/families'
+import { measureLatency } from './audio/latency'
+import { familyOf, remapParams } from './audio/families'
 import { block, factoryPatches, migratePatch, uid } from './state/presets'
 import { Credits } from './ui/Credits'
 import { AmpHead, Cabinet } from './ui/Amp'
@@ -46,8 +47,12 @@ function load(): Saved {
 function valid(p: Patch) {
   const ok = (b: BlockState) => Boolean(getModel(b.model))
   if (!ok(p.amp) || !ok(p.cab)) return false
-  p.pre = p.pre.filter(ok)
-  p.loop = p.loop.filter(ok)
+  const remap = (b: BlockState) => {
+    const ped = getModel(b.model)?.pedal
+    return ped ? { ...b, params: remapParams(ped, b.params) } : b
+  }
+  p.pre = p.pre.filter(ok).map(remap)
+  p.loop = p.loop.filter(ok).map(remap)
   return true
 }
 
@@ -143,6 +148,7 @@ export default function App() {
       rigRef.current = null
       setRig(null)
       if (old) await old.close()
+      await measureLatency()
       const r = new Rig(p.latency)
       r.resolveAsset = (id) => assetMapRef.current.get(id)
       r.t3kFetch = t3kFetch
@@ -462,8 +468,11 @@ export default function App() {
       {!powered && (
         <div className="boot">
           <div className="boot-card">
-            <div className="boot-title">RIG</div>
-            <p>기타를 오디오 인터페이스에 꽂고 헤드폰을 쓰세요. 기타가 없으면 샘플 연주로 먼저 들어볼 수 있어요.</p>
+            <div className="boot-head">
+              <span className="boot-title">RIG</span>
+              <span className="boot-sub">GUITAR · BASS MULTI-EFFECTS</span>
+            </div>
+            <p>기타 → 오디오 인터페이스 → 헤드폰 순서로 연결하세요. 기타가 없으면 샘플 연주로 켜도 돼요.</p>
             <div className="boot-actions">
               <button
                 className="power big"
@@ -478,7 +487,7 @@ export default function App() {
                 기타 연결하고 켜기
               </button>
               <button
-                className="btn ghost"
+                className="power big"
                 disabled={booting}
                 onClick={() => {
                   const next = { ...prefs, type: 'clip' as const }
@@ -486,7 +495,8 @@ export default function App() {
                   void boot(next)
                 }}
               >
-                샘플 연주로 들어보기
+                <span className="power-led" />
+                샘플 연주로 켜기
               </button>
             </div>
           </div>

@@ -12,6 +12,8 @@ import {
   type ClipShape,
 } from './util'
 import { shapeDecay } from './ir'
+import { levelTaper, opampGain, rcCorner, taper } from './taper'
+import { aligner, shaperLatency } from './latency'
 import { irGainDb, type ModelInfo, type RigNode } from 'rig-engine'
 import { PEDAL_PREFIX, pedalModel, setLegacyModels } from './pedal'
 
@@ -27,10 +29,11 @@ const k = (id: string, label: string, def = 5, extra: Partial<ParamDef> = {}): P
 
 const t10 = (v: number) => v / 10
 
-const levelGain = (v: number, makeupDb: number) => {
-  const t = t10(v)
-  return dbToGain(makeupDb) * (t * 2) * (t * 2)
-}
+const levelGain = (v: number, makeupDb: number) => dbToGain(makeupDb) * levelTaper(t10(v))
+
+const linearLevel = (v: number, makeupDb: number) => dbToGain(makeupDb) * 2 * t10(v)
+
+const db = (x: number) => 20 * Math.log10(x)
 
 interface DriveCore {
   input: GainNode
@@ -43,6 +46,7 @@ interface DriveCore {
   dirty: GainNode
   clean: GainNode
   sum: GainNode
+  latency: number
 }
 
 function driveCore(
@@ -60,9 +64,10 @@ function driveCore(
   const dirty = gainNode(ctx, o.dirty)
   const clean = gainNode(ctx, o.clean ?? 0)
   const sum = gainNode(ctx)
+  const latency = shaperLatency(ctx, sh.oversample)
   chain(input, hp, hump, drive, sh, dc, postLp, dirty, sum)
-  input.connect(clean).connect(sum)
-  return { input, output, hp, hump, drive, shaper: sh, postLp, dirty, clean, sum }
+  chain(input, aligner(ctx, latency), clean, sum)
+  return { input, output, hp, hump, drive, shaper: sh, postLp, dirty, clean, sum, latency }
 }
 
 const preGain = (db: number) => dbToGain(db) / CLIP_SPAN
@@ -83,8 +88,9 @@ const ts808: ModelDef = {
     return {
       input: c.input,
       output: c.output,
+      latency: c.latency,
       update(p) {
-        setParam(c.drive.gain, preGain(20 + t10(p.drive) * 21), ctx)
+        setParam(c.drive.gain, preGain(db(opampGain(t10(p.drive), 51e3, 500e3, 4.7e3, 'A', 0.1))), ctx)
         setParam(toneLp.frequency, expMap(700, 7500, t10(p.tone)), ctx)
         setParam(level.gain, levelGain(p.level, -11.8), ctx)
       },
@@ -108,11 +114,11 @@ const klon: ModelDef = {
     return {
       input: c.input,
       output: c.output,
+      latency: c.latency,
       update(p) {
         const g = t10(p.gain)
-        setParam(c.drive.gain, preGain(6 + g * 30), ctx)
+        setParam(c.drive.gain, preGain(db(1 + 422e3 / (17e3 + 100e3 * (1 - g)))), ctx)
         setParam(c.clean.gain, 1 - g * 0.75, ctx)
-        setParam(c.dirty.gain, 0.2 + g * 0.3, ctx)
         setParam(treble.gain, -9 + t10(p.treble) * 16, ctx)
         setParam(out.gain, levelGain(p.output, -3.9), ctx)
       },
@@ -140,6 +146,7 @@ const bd2: ModelDef = {
     return {
       input: c.input,
       output: c.output,
+      latency: c.latency * 2,
       update(p) {
         setParam(c.drive.gain, preGain(10 + t10(p.gain) * 34), ctx)
         setParam(tone.gain, -10 + t10(p.tone) * 18, ctx)
@@ -147,6 +154,45 @@ const bd2: ModelDef = {
       },
     }
   },
+}
+
+const hp1 = (ctx: BaseAudioContext, fc: number) => {
+  const k = Math.tan((Math.PI * fc) / ctx.sampleRate)
+  return ctx.createIIRFilter([1 / (1 + k), -1 / (1 + k)], [1, (k - 1) / (k + 1)])
+}
+
+function lp1(ctx: BaseAudioContext, fc: number) {
+  const input = gainNode(ctx)
+  const output = gainNode(ctx)
+  let node: IIRFilterNode | null = null
+  let cur = 0
+  const set = (f: number) => {
+    const next = Math.min(f, ctx.sampleRate * 0.45)
+    if (node && Math.abs(next - cur) / cur < 0.01) return
+    cur = next
+    const k = Math.tan((Math.PI * next) / ctx.sampleRate)
+    const fresh = ctx.createIIRFilter([k / (1 + k), k / (1 + k)], [1, (k - 1) / (k + 1)])
+    input.connect(fresh).connect(output)
+    if (node) {
+      input.disconnect(node)
+      node.disconnect()
+    }
+    node = fresh
+  }
+  set(fc)
+  return { input, output, set }
+}
+
+function ratGainAt(r: number, f: number) {
+  const w = 2 * Math.PI * f
+  const branch = (res: number, cap: number) => {
+    const im = -1 / (w * cap)
+    const m = res * res + im * im
+    return [res / m, -im / m]
+  }
+  const [a, b] = branch(560, 4.7e-6)
+  const [c, d] = branch(47, 2.2e-6)
+  return Math.hypot(1 + r * (a + c), r * (b + d))
 }
 
 const rat: ModelDef = {
@@ -158,19 +204,33 @@ const rat: ModelDef = {
   params: [k('dist', 'DISTORTION', 5), k('filter', 'FILTER', 4), k('volume', 'VOLUME', 5)],
   look: { style: 'tall', body: '#1d1d1d', body2: '#111', ink: '#f1f1f1', knob: 'black', logo: 'stencil', title: 'RAT', sub: 'DISTORTION', led: '#ff3b2f' },
   build(ctx) {
-    const c = driveCore(ctx, { hp: 60, hump: [1500, 0.7, 0], clip: 'hard', postLp: 12000, dirty: 0.3 })
-    const filter = biquad(ctx, 'lowpass', 8000, 0.6)
+    const c = driveCore(ctx, { hp: 20, clip: 'hard', postLp: 20000, dirty: 0.3 })
+    c.hump.disconnect()
+    c.drive.disconnect()
+    c.drive.gain.value = 1 / CLIP_SPAN
+    const direct = gainNode(ctx, 1)
+    const g1 = gainNode(ctx, 0)
+    const g2 = gainNode(ctx, 0)
+    c.hump.connect(direct).connect(c.drive)
+    c.hump.connect(hp1(ctx, 1 / (2 * Math.PI * 560 * 4.7e-6))).connect(g1).connect(c.drive)
+    c.hump.connect(hp1(ctx, 1 / (2 * Math.PI * 47 * 2.2e-6))).connect(g2).connect(c.drive)
+    const gbw = lp1(ctx, 20000)
+    c.drive.connect(gbw.input)
+    gbw.output.connect(c.shaper)
+    const filter = lp1(ctx, 8000)
     const vol = gainNode(ctx)
-    chain(c.sum, filter, vol, c.output)
+    c.sum.connect(filter.input)
+    chain(filter.output, vol, c.output)
     return {
       input: c.input,
       output: c.output,
+      latency: c.latency,
       update(p) {
-        const d = t10(p.dist)
-        setParam(c.drive.gain, preGain(8 + d * 58), ctx)
-        setParam(c.hump.gain, d * 7, ctx)
-        setParam(c.postLp.frequency, expMap(14000, 5000, d), ctx)
-        setParam(filter.frequency, expMap(14000, 520, t10(p.filter)), ctx)
+        const r = 100e3 * taper(t10(p.dist), 'A', 0.1)
+        setParam(g1.gain, r / 560, ctx)
+        setParam(g2.gain, r / 47, ctx)
+        gbw.set(316e3 / ratGainAt(r, 1000))
+        filter.set(rcCorner(1.5e3 + 100e3 * taper(t10(p.filter), 'A', 0.1), 3.3e-9))
         setParam(vol.gain, levelGain(p.volume, -10.8), ctx)
       },
     }
@@ -187,8 +247,8 @@ const ds1: ModelDef = {
   look: { style: 'boss', body: '#f06a1d', ink: '#151515', knob: 'boss', title: 'DISTORTION', sub: 'DS-1' },
   build(ctx) {
     const c = driveCore(ctx, { hp: 110, hump: [700, 0.7, 2], clip: 'hard', postLp: 9000, dirty: 0.3 })
-    const lp = biquad(ctx, 'lowpass', 420, 0.5)
-    const hp = biquad(ctx, 'highpass', 1100, 0.5)
+    const lp = biquad(ctx, 'lowpass', 234, 0.5)
+    const hp = biquad(ctx, 'highpass', 1063, 0.5)
     const lpG = gainNode(ctx, 0.5)
     const hpG = gainNode(ctx, 0.5)
     const level = gainNode(ctx)
@@ -198,9 +258,10 @@ const ds1: ModelDef = {
     return {
       input: c.input,
       output: c.output,
+      latency: c.latency,
       update(p) {
         const t = t10(p.tone)
-        setParam(c.drive.gain, preGain(16 + t10(p.dist) * 40), ctx)
+        setParam(c.drive.gain, preGain(16 + db(1 + 20.1 * taper(t10(p.dist), 'A', 0.1))), ctx)
         setParam(lpG.gain, 1.6 * (1 - t), ctx)
         setParam(hpG.gain, 2.2 * t, ctx)
         setParam(level.gain, levelGain(p.level, -13.2), ctx)
@@ -220,13 +281,13 @@ const bigMuff: ModelDef = {
   build(ctx) {
     const c = driveCore(ctx, { hp: 70, clip: 'soft', postLp: 5000, dirty: 1 })
     const inter = biquad(ctx, 'highpass', 120, 0.7)
-    const g2 = gainNode(ctx, 14 / CLIP_SPAN)
+    const g2 = gainNode(ctx, dbToGain(25.2) / CLIP_SPAN)
     const sh2 = shaper(ctx, 'soft')
     const lp2 = biquad(ctx, 'lowpass', 4000, 0.6)
     c.dirty.disconnect()
     chain(c.dirty, inter, g2, sh2, lp2)
-    const lp = biquad(ctx, 'lowpass', 600, 0.5)
-    const hp = biquad(ctx, 'highpass', 1300, 0.5)
+    const lp = biquad(ctx, 'lowpass', 723, 0.5)
+    const hp = biquad(ctx, 'highpass', 1809, 0.5)
     const lpG = gainNode(ctx)
     const hpG = gainNode(ctx)
     const vol = gainNode(ctx)
@@ -236,12 +297,13 @@ const bigMuff: ModelDef = {
     return {
       input: c.input,
       output: c.output,
+      latency: c.latency * 2,
       update(p) {
         const t = t10(p.tone)
-        setParam(c.drive.gain, preGain(14 + t10(p.sustain) * 30), ctx)
+        setParam(c.drive.gain, preGain(23.4 + db(0.02 + 0.98 * t10(p.sustain))), ctx)
         setParam(lpG.gain, 0.5 * (1 - t), ctx)
         setParam(hpG.gain, 0.75 * t, ctx)
-        setParam(vol.gain, levelGain(p.volume, -11.5), ctx)
+        setParam(vol.gain, linearLevel(p.volume, -11.5), ctx)
       },
     }
   },
@@ -262,8 +324,9 @@ const fuzzFace: ModelDef = {
     return {
       input: c.input,
       output: c.output,
+      latency: c.latency,
       update(p) {
-        setParam(c.drive.gain, preGain(14 + t10(p.fuzz) * 32), ctx)
+        setParam(c.drive.gain, preGain(18 + t10(p.fuzz) * 37), ctx)
         setParam(vol.gain, levelGain(p.volume, -10.4), ctx)
       },
     }
@@ -332,6 +395,7 @@ const b7k: ModelDef = {
     return {
       input: c.input,
       output: c.output,
+      latency: c.latency,
       update(p) {
         const b = t10(p.blend)
         setParam(c.drive.gain, preGain(10 + t10(p.drive) * 34), ctx)
@@ -359,8 +423,8 @@ const dynaComp: ModelDef = {
     const input = gainNode(ctx)
     const comp = ctx.createDynamicsCompressor()
     comp.ratio.value = 12
-    comp.attack.value = 0.004
-    comp.release.value = 0.28
+    comp.attack.value = 0.005
+    comp.release.value = 1
     comp.knee.value = 8
     const out = gainNode(ctx)
     chain(input, comp, out)
@@ -495,7 +559,7 @@ const cryBaby: ModelDef = {
       input,
       output: out,
       update(p) {
-        const f = expMap(2200, 380, t10(p.pos))
+        const f = expMap(2200, 400, t10(p.pos))
         setParam(peak.frequency, f, ctx, 0.02)
         setParam(lp.frequency, f * 1.6, ctx, 0.02)
       },
@@ -536,7 +600,7 @@ const ce2: ModelDef = {
       input,
       output: out,
       update(p) {
-        setParam(lfo.frequency, expMap(0.15, 6, t10(p.rate)), ctx)
+        setParam(lfo.frequency, expMap(0.15, 3.5, t10(p.rate)), ctx)
         setParam(depth.gain, t10(p.depth) * 0.0035, ctx)
       },
       dispose() {
@@ -680,7 +744,7 @@ const dd3: ModelDef = {
   params: [
     k('level', 'E.LEVEL', 4),
     k('feedback', 'F.BACK', 4),
-    { id: 'time', label: 'D.TIME', min: 20, max: 800, default: 380, step: 1, unit: 'ms', show: (v) => `${Math.round(v)}ms` },
+    { id: 'time', label: 'D.TIME', min: 12.5, max: 800, default: 380, step: 1, unit: 'ms', show: (v) => `${Math.round(v)}ms` },
   ],
   look: { style: 'boss', body: '#f3f3f0', ink: '#1b1b1b', knob: 'boss', title: 'DIGITAL DELAY', sub: 'DD-3' },
   build(ctx) {

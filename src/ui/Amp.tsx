@@ -1,6 +1,6 @@
 import type { BlockState, AssetStatus } from '../audio/rig'
 import type { AssetRef } from '../audio/library'
-import { MODEL_BY_ID } from '../audio/models'
+import { getModel } from '../audio/models'
 import { Knob } from './Knob'
 
 interface AmpSkin {
@@ -56,7 +56,7 @@ export function AmpHead({
   onToggle: () => void
   onPick: () => void
 }) {
-  const def = MODEL_BY_ID.get(b.model)!
+  const def = getModel(b.model)!
   const maker = asset?.maker
   const skin = skinOf(maker)
   const st = statusText(status)
@@ -77,6 +77,12 @@ export function AmpHead({
             {def.params.map((p) => (
               <Knob key={p.id} p={p} value={b.params[p.id]} onChange={(v) => onParam(p.id, v)} look={skin.knob} size={40} ink={skin.panelInk} />
             ))}
+            {(status?.info?.params ?? []).map((mp, i) => {
+              const p = { id: `m${i}`, label: (asset?.conditioning?.[i] ?? mp.name).toUpperCase().slice(0, 10), min: 0, max: 10, default: mp.default * 10, step: 0.1 }
+              return (
+                <Knob key={p.id} p={p} value={b.params[p.id] ?? p.default} onChange={(v) => onParam(p.id, v)} look={skin.knob} size={40} ink={skin.panelInk} />
+              )
+            })}
           </div>
           <div className="amp-switches">
             <button className={`rocker${b.on ? ' up' : ''}`} onClick={onToggle} title="앰프 켜기/끄기 (끄면 소리가 그대로 지나가요)">
@@ -91,6 +97,11 @@ export function AmpHead({
       {asset?.source === 'tone3000' && (
         <a className="credit" href={asset.toneUrl} target="_blank" rel="noreferrer">
           TONE3000 · {asset.author}
+        </a>
+      )}
+      {asset?.source === 'library' && (
+        <a className="credit" href={asset.sourceUrl} target="_blank" rel="noreferrer" title={asset.attribution}>
+          {asset.format} · {asset.author} · {asset.license}
         </a>
       )}
     </div>
@@ -112,7 +123,7 @@ export function Cabinet({
   onToggle: () => void
   onPick: () => void
 }) {
-  const def = MODEL_BY_ID.get(b.model)!
+  const def = getModel(b.model)!
   const skin = skinOf(asset?.maker)
   const st = statusText(status)
   return (
@@ -147,6 +158,11 @@ export function Cabinet({
       {asset?.source === 'tone3000' && (
         <a className="credit" href={asset.toneUrl} target="_blank" rel="noreferrer">
           TONE3000 · {asset.author}
+        </a>
+      )}
+      {asset?.source === 'library' && (
+        <a className="credit" href={asset.sourceUrl} target="_blank" rel="noreferrer" title={asset.attribution}>
+          IR · {asset.author} · {asset.license?.replace('LicenseRef-Voxengo-IR', 'Voxengo')}
         </a>
       )}
     </div>

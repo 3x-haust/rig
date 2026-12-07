@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import { BUILTIN, importLocalFile, refStore, fileStore, type AssetRef } from '../audio/library'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { BUILTIN, LIBRARY, importLocalFile, refStore, fileStore, type AssetRef } from '../audio/library'
+import { capturesOf, type CatalogPedal } from '../audio/catalog'
+import { soundRef } from '../audio/library'
 import { client, modelsOf, refFrom, selectTone, t3kEnabled, type Pick } from '../t3k/t3k'
 import type { Model, Tone } from '../t3k/types'
 import { skinOf } from './Amp'
@@ -20,6 +22,12 @@ const GEAR: Record<Purpose, Pick> = { amp: 'amp', cab: 'cab', capture: 'pedal', 
 function fits(purpose: Purpose, r: AssetRef) {
   if (r.kind !== KIND[purpose]) return false
   if (r.source === 'local') return true
+  if (r.source === 'library') {
+    if (purpose === 'amp') return r.group === 'amp' || r.group === 'full-rig' || r.group === 'preamp'
+    if (purpose === 'capture') return r.group === 'pedal' || r.group === 'preamp'
+    if (purpose === 'cab') return r.group === 'cab'
+    return r.group === 'reverb'
+  }
   if (purpose === 'amp') return r.group === 'amp' || r.group === 'full-rig' || r.group === 'other'
   if (purpose === 'capture') return r.group !== 'amp' || r.source !== 'builtin'
   if (purpose === 'cab') return r.group === 'cab' || r.group === 'other'
@@ -210,6 +218,104 @@ function ToneBrowser({ purpose, onChoose }: { purpose: Purpose; onChoose: (r: As
   )
 }
 
+const GROUP_LABEL: Record<string, string> = { amp: '앰프', 'full-rig': '앰프+캐비닛', preamp: '프리앰프', pedal: '페달', cab: '캐비닛', reverb: '공간' }
+
+const shortLicense = (l?: string) => {
+  if (!l) return ''
+  if (l.startsWith('LicenseRef-Voxengo')) return 'Voxengo'
+  if (/NC/.test(l)) return `${l.replace(/ \(.*\)$/, '')} · 비상업`
+  return l.replace(/ \(.*\)$/, '')
+}
+
+function LibraryBrowser({ purpose, current, onChoose }: { purpose: Purpose; current?: string; onChoose: (r: AssetRef) => void }) {
+  const all = useMemo(() => LIBRARY.filter((r) => fits(purpose, r)), [purpose])
+  const [q, setQ] = useState('')
+  const [group, setGroup] = useState('')
+  const [inst, setInst] = useState('')
+  const [fmt, setFmt] = useState('')
+  const [brand, setBrand] = useState('')
+  const dq = useDeferredValue(q)
+  const groups = [...new Set(all.map((r) => r.group ?? ''))].filter(Boolean)
+  const formats = [...new Set(all.map((r) => r.format ?? ''))].filter(Boolean)
+  const brands = [...new Set(all.map((r) => r.maker ?? ''))].filter(Boolean).sort((a, b) => a.localeCompare(b))
+  const hasBass = all.some((r) => r.instrument === 'bass')
+  const list = all.filter((r) => {
+    if (group && r.group !== group) return false
+    if (inst && r.instrument !== inst) return false
+    if (fmt && r.format !== fmt) return false
+    if (brand && r.maker !== brand) return false
+    const words = dq.toLowerCase().split(/\s+/).filter(Boolean)
+    const hay = `${r.maker ?? ''} ${r.name} ${r.author ?? ''} ${r.format ?? ''}`.toLowerCase()
+    return words.every((w) => hay.includes(w))
+  })
+  return (
+    <div className="lib">
+      <div className="lib-filters">
+        <input className="shop-search" placeholder="찾기 (브랜드, 모델, 만든 사람)" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="shop-select" value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="브랜드">
+          <option value="">모든 브랜드</option>
+          {brands.map((b) => (
+            <option key={b}>{b}</option>
+          ))}
+        </select>
+      </div>
+      <div className="chips">
+        {groups.length > 1 &&
+          [['', '전체'], ...groups.map((g) => [g, GROUP_LABEL[g] ?? g])].map(([id, label]) => (
+            <button key={`g${id}`} className={group === id ? 'on' : ''} onClick={() => setGroup(id)}>
+              {label}
+            </button>
+          ))}
+        {hasBass &&
+          [
+            ['', '기타·베이스'],
+            ['guitar', '기타'],
+            ['bass', '베이스'],
+          ].map(([id, label]) => (
+            <button key={`i${id}`} className={inst === id ? 'on' : ''} onClick={() => setInst(id)}>
+              {label}
+            </button>
+          ))}
+        {formats.length > 1 &&
+          [['', '모든 형식'], ...formats.map((f) => [f, f])].map(([id, label]) => (
+            <button key={`f${id}`} className={fmt === id ? 'on' : ''} onClick={() => setFmt(id)}>
+              {label}
+            </button>
+          ))}
+      </div>
+      <div className="dim lib-count">{list.length}개</div>
+      <ul className="asset-list">
+        {list.map((r) => (
+          <li key={r.id}>
+            {r.manual ? (
+              <a className="asset-row lib-row" href={r.sourceUrl ?? r.url} target="_blank" rel="noreferrer">
+                <span className="asset-maker">{r.maker ?? r.author}</span>
+                <span className="asset-name">
+                  {r.name}
+                  <span className="lib-meta">직접 받아서 아래에 끌어 놓기 · {r.license}</span>
+                </span>
+                <span className="fmt">받으러 가기 ↗</span>
+              </a>
+            ) : (
+              <button className={`asset-row lib-row${r.id === current ? ' on' : ''}`} onClick={() => onChoose(r)}>
+                <span className="asset-maker">{r.maker ?? '—'}</span>
+                <span className="asset-name">
+                  {r.name}
+                  <span className="lib-meta">
+                    {r.author} · {shortLicense(r.license)}
+                    {r.conditioning?.length ? ` · 노브 ${r.conditioning.join(', ').toUpperCase()}` : ''}
+                  </span>
+                </span>
+                <span className="fmt">{r.format}</span>
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 export function Picker({
   purpose,
   current,
@@ -217,15 +323,19 @@ export function Picker({
   onChoose,
   onClose,
   onLibraryChange,
+  pedal,
+  dspLabel,
 }: {
   purpose: Purpose
+  pedal?: CatalogPedal
+  dspLabel?: string
   current?: string
   userRefs: AssetRef[]
   onChoose: (r: AssetRef | null) => void
   onClose: () => void
   onLibraryChange: () => void
 }) {
-  const [tab, setTab] = useState<'mine' | 't3k'>('mine')
+  const [tab, setTab] = useState<'lib' | 'mine' | 't3k'>(pedal ? 'mine' : purpose === 'amp' ? 'mine' : 'lib')
   const [err, setErr] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const builtin = BUILTIN.filter((r) => fits(purpose, r) && (purpose !== 'capture'))
@@ -247,7 +357,7 @@ export function Picker({
           r.group = 'reverb'
           await refStore.put(r)
         }
-        if (purpose === 'capture' && r.kind === 'nam') {
+        if ((purpose === 'capture' || pedal) && r.kind === 'nam') {
           r.group = 'pedal'
           await refStore.put(r)
         }
@@ -257,7 +367,7 @@ export function Picker({
       }
     }
     onLibraryChange()
-    if (last && last.kind === KIND[purpose]) onChoose(last)
+    if (last && (last.kind === KIND[purpose] || pedal)) onChoose(last)
   }
 
   const row = (r: AssetRef) => {
@@ -286,6 +396,8 @@ export function Picker({
     )
   }
 
+  const own = pedal ? capturesOf(pedal).map(soundRef) : []
+
   return (
     <div className="sheet-back" onClick={onClose}>
       <div
@@ -301,38 +413,73 @@ export function Picker({
         }}
       >
         <div className="sheet-head">
-          <h2>{TITLE[purpose]} 고르기</h2>
+          <h2>{pedal ? `${pedal.brand} ${pedal.name} 소리` : `${TITLE[purpose]} 고르기`}</h2>
           <button className="btn ghost" onClick={onClose} aria-label="닫기">
             닫기
           </button>
         </div>
         <div className="tabs">
           <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>
-            기본 장비 · 내 라이브러리
+            {pedal ? '이 페달' : '기본 · 내 파일'}
+          </button>
+          <button className={tab === 'lib' ? 'on' : ''} onClick={() => setTab('lib')}>
+            라이브러리
           </button>
           <button className={tab === 't3k' ? 'on' : ''} onClick={() => setTab('t3k')}>
             TONE3000
           </button>
         </div>
-        {tab === 'mine' ? (
+        {tab === 'mine' && (
           <div className="sheet-body">
-            {builtin.length > 0 && (
+            {pedal && (
+              <>
+                <ul className="asset-list">
+                  <li>
+                    <button className={`asset-row lib-row${!current ? ' on' : ''}`} onClick={() => onChoose(null)}>
+                      <span className="asset-maker">회로</span>
+                      <span className="asset-name">
+                        {dspLabel ?? '회로를 본뜬 소리'}
+                        <span className="lib-meta">노브가 전부 움직여요 · 바로 켜져요</span>
+                      </span>
+                      <span className="fmt">DSP</span>
+                    </button>
+                  </li>
+                  {own.map((r) => (
+                    <li key={r.id}>
+                      <button className={`asset-row lib-row${r.id === current ? ' on' : ''}`} onClick={() => onChoose(r)}>
+                        <span className="asset-maker">실제 캡처</span>
+                        <span className="asset-name">
+                          {r.name}
+                          <span className="lib-meta">
+                            {r.author} · {r.license}
+                            {r.conditioning?.length ? ` · 노브 ${r.conditioning.join(', ').toUpperCase()} 움직임` : ' · 찍은 설정 그대로'}
+                          </span>
+                        </span>
+                        <span className="fmt">{r.format}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {own.length === 0 && <p className="dim">이 페달은 아직 실제 캡처가 없어요. 라이브러리·TONE3000에서 비슷한 캡처를 고르거나 파일을 넣을 수 있어요.</p>}
+              </>
+            )}
+            {builtin.length > 0 && !pedal && (
               <>
                 <h3>기본 장비</h3>
                 <ul className="asset-list">{builtin.map(row)}</ul>
               </>
             )}
-            <h3>내 라이브러리</h3>
-            {mine.length ? <ul className="asset-list">{mine.map(row)}</ul> : <p className="dim">TONE3000에서 고르거나 파일을 넣으면 여기 쌓여요.</p>}
+            <h3>내 파일</h3>
+            {mine.length ? <ul className="asset-list">{mine.map(row)}</ul> : <p className="dim">넣은 파일과 TONE3000에서 고른 것이 여기 쌓여요.</p>}
             <div className="drop-zone" onClick={() => fileRef.current?.click()}>
-              <b>{KIND[purpose] === 'nam' ? '.nam' : '.wav'} 파일을 여기로 끌어 놓거나 눌러서 고르기</b>
-              <span className="dim">{KIND[purpose] === 'nam' ? 'NAM 캡처 파일' : '캐비닛·공간 IR (wav)'} · 이 브라우저에만 저장돼요</span>
+              <b>{KIND[purpose] === 'nam' ? '.nam · .json' : '.wav'} 파일을 여기로 끌어 놓거나 눌러서 고르기</b>
+              <span className="dim">{KIND[purpose] === 'nam' ? 'NAM · AIDA-X · Proteus 모델' : '캐비닛·공간 IR (wav)'} · 이 브라우저에만 저장돼요</span>
               <input
                 ref={fileRef}
                 type="file"
                 hidden
                 multiple
-                accept={KIND[purpose] === 'nam' ? '.nam' : '.wav,audio/wav'}
+                accept={KIND[purpose] === 'nam' ? '.nam,.json,.aidax' : '.wav,audio/wav'}
                 onChange={(e) => e.target.files && importFiles(e.target.files)}
               />
             </div>
@@ -343,7 +490,13 @@ export function Picker({
               </button>
             )}
           </div>
-        ) : (
+        )}
+        {tab === 'lib' && (
+          <div className="sheet-body">
+            <LibraryBrowser purpose={purpose} current={current} onChoose={onChoose} />
+          </div>
+        )}
+        {tab === 't3k' && (
           <div className="sheet-body">
             <ToneBrowser
               purpose={purpose}

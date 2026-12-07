@@ -1,54 +1,129 @@
-import { useEffect } from 'react'
-import { CATEGORY_LABEL, PEDAL_MODELS, defaultParams } from '../audio/models'
-import { Pedal } from './Pedal'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { BRANDS, CATEGORY_KO, CATEGORY_ORDER, PEDALS, capturesOf, type CatalogPedal } from '../audio/catalog'
+import { PEDAL_PREFIX } from '../audio/pedal'
+import { MODEL_BY_ID } from '../audio/models'
+import { pedalSize, usePhoto } from './PhotoPedal'
+import type { Zone } from './Board'
 
-const ORDER = ['dynamics', 'filter', 'drive', 'capture', 'eq', 'mod', 'delay', 'reverb', 'utility']
+const SHOP_PPI = 26
 
-export function Shop({ onPick, onClose, zone }: { onPick: (model: string) => void; onClose: () => void; zone: 'pre' | 'loop' }) {
+const EXTRA = ['nam-capture', 'ir-reverb', 'boss-fv500', 'isp-decimator']
+
+function Item({ p, onPick }: { p: CatalogPedal; onPick: () => void }) {
+  const { src, onError } = usePhoto(p.id)
+  const { W, H } = pedalSize(p, SHOP_PPI)
+  const caps = capturesOf(p).length
+  return (
+    <button className="shelf-item" onClick={onPick} title={`${p.brand} ${p.name} — 눌러서 보드에 놓기`}>
+      <span className="shelf-photo" style={{ width: W, height: H }}>
+        <img src={src} onError={onError} alt="" width={W} height={H} loading="lazy" draggable={false} />
+        {caps > 0 && <span className="tag-cap">실제 캡처{caps > 1 ? ` ${caps}` : ''}</span>}
+      </span>
+      <span className="shelf-name">
+        <b>{p.brand}</b>
+        {p.name}
+      </span>
+    </button>
+  )
+}
+
+export function Shop({ zone, onPick, onClose }: { zone: Zone; onPick: (model: string, zone: Zone) => void; onClose: () => void }) {
+  const [q, setQ] = useState('')
+  const [cat, setCat] = useState('')
+  const [brand, setBrand] = useState('')
+  const [onlyCap, setOnlyCap] = useState(false)
+  const [to, setTo] = useState<Zone>(zone)
+  const dq = useDeferredValue(q)
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  const counts = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const p of PEDALS) m.set(p.category, (m.get(p.category) ?? 0) + 1)
+    return m
+  }, [])
+
+  const list = useMemo(() => {
+    const words = dq.toLowerCase().split(/\s+/).filter(Boolean)
+    return PEDALS.filter((p) => {
+      if (cat && p.category !== cat) return false
+      if (brand && p.brand !== brand) return false
+      if (onlyCap && !p.captures.length) return false
+      if (!words.length) return true
+      const hay = `${p.brand} ${p.name} ${p.id} ${CATEGORY_KO[p.category] ?? ''} ${p.category}`.toLowerCase()
+      return words.every((w) => hay.includes(w))
+    }).sort((a, b) => Number(b.captures.length > 0) - Number(a.captures.length > 0) || a.brand.localeCompare(b.brand) || a.name.localeCompare(b.name))
+  }, [dq, cat, brand, onlyCap])
+
   return (
-    <div className="sheet-back" onClick={onClose}>
-      <div className="sheet wide" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-head">
-          <h2>{zone === 'pre' ? '앰프 앞 보드에' : 'FX 루프에'} 페달 추가</h2>
-          <button className="btn ghost" onClick={onClose}>
+    <div className="shop-back" onClick={onClose}>
+      <div className="shop" onClick={(e) => e.stopPropagation()}>
+        <div className="shop-top">
+          <div className="shop-title">페달 가게</div>
+          <input className="shop-search" autoFocus placeholder="이름·브랜드 찾기 (예: tube screamer, 딜레이)" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select className="shop-select" value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="브랜드">
+            <option value="">모든 브랜드</option>
+            {BRANDS.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+          <label className="check">
+            <input type="checkbox" checked={onlyCap} onChange={(e) => setOnlyCap(e.target.checked)} />
+            캡처 있는 것만
+          </label>
+          <div className="shop-to">
+            <span>놓을 곳</span>
+            <button className={to === 'pre' ? 'on' : ''} onClick={() => setTo('pre')}>
+              앰프 앞
+            </button>
+            <button className={to === 'loop' ? 'on' : ''} onClick={() => setTo('loop')}>
+              FX 루프
+            </button>
+          </div>
+          <button className="btn ghost small" onClick={onClose}>
             닫기
           </button>
         </div>
-        <div className="sheet-body shop">
-          {ORDER.map((cat) => {
-            const list = PEDAL_MODELS.filter((m) => m.category === cat)
-            if (!list.length) return null
-            return (
-              <section key={cat}>
-                <h3>{CATEGORY_LABEL[cat]}</h3>
-                <div className="shop-row">
-                  {list.map((m) => (
-                    <div
-                      key={m.id}
-                      className="shop-item"
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => onPick(m.id)}
-                      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onPick(m.id)}
-                    >
-                      <div className="shop-pedal">
-                        <Pedal preview b={{ uid: m.id, model: m.id, on: true, params: defaultParams(m) }} def={m} onToggle={() => {}} onParam={() => {}} />
-                      </div>
-                      <div className="shop-name">
-                        <b>{m.brand}</b> {m.name}
-                      </div>
-                      <div className="shop-blurb">{m.blurb}</div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )
-          })}
+        <div className="shop-cats">
+          <button className={cat === '' ? 'on' : ''} onClick={() => setCat('')}>
+            전체 {PEDALS.length}
+          </button>
+          {CATEGORY_ORDER.filter((c) => counts.get(c)).map((c) => (
+            <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c === cat ? '' : c)}>
+              {CATEGORY_KO[c]} {counts.get(c)}
+            </button>
+          ))}
+        </div>
+        <div className="shop-wall">
+          {list.length === 0 && <p className="dim shop-empty">맞는 페달이 없어요.</p>}
+          <div className="shelf">
+            {list.map((p) => (
+              <Item key={p.id} p={p} onPick={() => onPick(PEDAL_PREFIX + p.id, to)} />
+            ))}
+          </div>
+          {!q && !cat && !brand && !onlyCap && (
+            <>
+              <h3 className="shop-h">사진 없는 기본 장비</h3>
+              <div className="shop-extra">
+                {EXTRA.map((id) => {
+                  const m = MODEL_BY_ID.get(id)
+                  if (!m) return null
+                  return (
+                    <button key={id} className="extra-item" onClick={() => onPick(id, to)}>
+                      <b>{m.brand}</b> {m.name}
+                      <span className="dim">{m.blurb}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

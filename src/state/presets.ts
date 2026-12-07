@@ -118,13 +118,39 @@ export function factoryPatches(): Patch[] {
     {
       id: uid(),
       name: 'BASS · DARKGLASS',
+      instrument: 'bass',
       pre: [P('mxr-m102', true, { sustain: 3, level: 5 }), P('darkglass-microtubes-b7k', true, { blend: 4.5, drive: 5 }), P('boss-geb7', false)],
       amp: amp('builtin:nam:ampeg'),
       cab: cab('builtin:ir:ampeg', { lowcut: 35, highcut: 7000 }),
       loop: [],
       volume: 9,
+    },    {
+      id: uid(),
+      name: 'BASS · SVT CLEAN',
+      instrument: 'bass',
+      pre: [P('origin-cali76-bass', true), P('mxr-m82', false)],
+      amp: amp('builtin:nam:ampeg', { gain: 3.5 }),
+      cab: cab('builtin:ir:ampeg', { lowcut: 35, highcut: 6500 }),
+      loop: [],
+      volume: 9,
+    },
+    {
+      id: uid(),
+      name: 'BASS · SANSAMP',
+      instrument: 'bass',
+      pre: [P('mxr-m87', true), P('tech21-sansamp-bass-driver', true), P('mxr-m288', false)],
+      amp: amp('builtin:nam:ampeg', { gain: 3 }),
+      cab: cab('builtin:ir:ampeg', { lowcut: 35, highcut: 7000 }),
+      loop: [],
+      volume: 6,
     },
   ]
+}
+
+export function initPatch(instrument: 'guitar' | 'bass'): Patch {
+  return instrument === 'bass'
+    ? { id: uid(), name: 'NEW BASS', instrument, pre: [], amp: amp('builtin:nam:ampeg'), cab: cab('builtin:ir:ampeg', { lowcut: 35, highcut: 7000 }), loop: [], volume: 6 }
+    : { id: uid(), name: 'NEW PATCH', instrument, pre: [], amp: amp('builtin:nam:deluxe'), cab: cab('builtin:ir:celestion'), loop: [], volume: 0 }
 }
 
 function migrateBlock(b: BlockState): BlockState {

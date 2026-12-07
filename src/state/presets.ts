@@ -1,19 +1,24 @@
-import { MODEL_BY_ID, defaultParams } from '../audio/models'
+import { getModel, defaultParams, MODEL_BY_ID } from '../audio/models'
+import { PHOTO_OF_LEGACY, PEDAL_PREFIX } from '../audio/pedal'
+import { familyOf, roleOf } from '../audio/families'
 import type { BlockState, Patch } from '../audio/rig'
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
 
-export function block(model: string, on = true, params: Record<string, number> = {}, asset?: string): BlockState {
-  const def = MODEL_BY_ID.get(model)
+export function block(model: string, on = true, params: Record<string, number> = {}, asset?: string | null): BlockState {
+  const def = getModel(model)
   if (!def) throw new Error(model)
   return {
     uid: uid(),
     model,
     on,
     params: { ...defaultParams(def), ...params },
-    asset: asset ?? def.defaultAsset ?? undefined,
+    asset: asset === null ? undefined : (asset ?? def.defaultAsset ?? undefined),
   }
 }
+
+const P = (id: string, on = true, params: Record<string, number> = {}, asset?: string | null) => block(PEDAL_PREFIX + id, on, params, asset)
+const DSP = null
 
 const amp = (asset: string, params: Record<string, number> = {}) => block('nam-amp', true, params, asset)
 const cab = (asset: string, params: Record<string, number> = {}) => block('ir-cab', true, params, asset)
@@ -23,86 +28,132 @@ export function factoryPatches(): Patch[] {
     {
       id: uid(),
       name: 'TEXAS BLUES',
-      pre: [
-        block('mxr-dyna-comp', false, { sens: 4, output: 5 }),
-        block('ibanez-ts808', true, { drive: 3.5, tone: 5.5, level: 6.5 }),
-        block('dunlop-crybaby', false),
-      ],
+      pre: [P('xotic-sp', false), P('ibanez-ts9', true, { drive: 4, tone: 5.5, level: 6 }), P('dunlop-gcb95', false)],
       amp: amp('builtin:nam:deluxe', { bass: 5, mid: 6, treble: 5.5 }),
       cab: cab('builtin:ir:celestion'),
-      loop: [block('fender-spring', true, { mix: 2.6, decay: 7 })],
-      volume: 0,
+      loop: [P('fender-marine-layer', true, { mix: 3, decay: 5 })],
+      volume: -3,
     },
     {
       id: uid(),
       name: 'BRIT CRUNCH',
-      pre: [block('klon-centaur', true, { gain: 3, treble: 5.5, output: 6.5 }), block('mxr-phase90', false)],
+      pre: [P('klon-centaur', true, { gain: 4, treble: 5.5, level: 5.5 }), P('mxr-m101', false)],
       amp: amp('builtin:nam:jcm'),
       cab: cab('builtin:ir:celestion'),
-      loop: [block('boss-dd3', false, { level: 3, feedback: 3, time: 360 }), block('emt-140', true, { mix: 1.8 })],
+      loop: [P('boss-dd3', false, { level: 3, feedback: 3, time: 5, mode: 2 }), P('ehx-holy-grail-nano', true, { mode: 1, reverb: 3 })],
       volume: 0,
     },
     {
       id: uid(),
       name: 'MODERN HIGH GAIN',
-      pre: [
-        block('isp-decimator', true, { thr: 4.5 }),
-        block('ibanez-ts808', true, { drive: 0, tone: 6, level: 8 }),
-        block('boss-ge7', false, { b2: 4, b4: 3 }),
-      ],
+      pre: [P('boss-ns2', true, { threshold: 4.5 }), P('ibanez-ts808', true, { drive: 0, tone: 6, level: 8 }, DSP), P('boss-ge7', false, { band_400: 4, band_1600: 3 })],
       amp: amp('builtin:nam:5153', { bass: 5.5, mid: 5, treble: 5.5 }),
       cab: cab('builtin:ir:mesa', { lowcut: 85, highcut: 8000 }),
-      loop: [block('boss-dd3', false, { level: 2.5, feedback: 2, time: 420 })],
-      volume: 0,
+      loop: [P('boss-dd3', false, { level: 2.5, feedback: 2, time: 5.5, mode: 2 })],
+      volume: 1.5,
     },
     {
       id: uid(),
       name: 'JAZZ CHORUS CLEAN',
-      pre: [block('mxr-dyna-comp', true, { sens: 3.5, output: 5 }), block('boss-ce2', true, { rate: 2.5, depth: 6 })],
+      pre: [P('mxr-m102', true, { sustain: 3.5, level: 5 }), P('boss-ce2w', true, { rate: 2.5, depth: 6 })],
       amp: amp('builtin:nam:jc'),
       cab: cab('builtin:ir:eminence'),
-      loop: [block('emt-140', true, { mix: 2.8, decay: 6 })],
-      volume: 0,
+      loop: [P('boss-rv6', true, { level: 3, time: 5, tone: 5, mode: 4 })],
+      volume: 10,
     },
     {
       id: uid(),
       name: 'FUZZ & SPRING',
-      pre: [block('dunlop-fuzz-face', true, { fuzz: 7.5, volume: 5 }), block('boss-tr2', false)],
+      pre: [P('dunlop-ffm1', true, { fuzz: 7.5, volume: 5 }), P('boss-tr2', false)],
       amp: amp('builtin:nam:ac10'),
       cab: cab('builtin:ir:celestion'),
-      loop: [block('fender-spring', true, { mix: 3.5 })],
-      volume: 0,
+      loop: [P('fender-marine-layer', true, { mix: 4 })],
+      volume: -8,
     },
     {
       id: uid(),
       name: 'DUMBLE LEAD',
-      pre: [block('xotic-ep-booster', true, { boost: 4 }), block('boss-bd2', false)],
+      pre: [P('xotic-ep', true), P('boss-bd2', false)],
       amp: amp('builtin:nam:dumble'),
       cab: cab('builtin:ir:celestion'),
-      loop: [block('mxr-carbon-copy', true, { regen: 3.5, mix: 3.5, time: 380 }), block('emt-140', true, { mix: 2.5 })],
+      loop: [P('mxr-m169', true, { feedback: 3.5, mix: 3.5, time: 5 }), P('ehx-holy-grail-nano', true, { mode: 1, reverb: 2.5 })],
       volume: 0,
     },
     {
       id: uid(),
       name: 'RAT & MUFF',
-      pre: [block('proco-rat2', true, { dist: 5.5, filter: 3.5 }), block('ehx-big-muff', false), block('mxr-m117r', false)],
+      pre: [P('proco-rat-2', true, { gain: 5.5, filter: 3.5 }), P('ehx-big-muff-box', false), P('mxr-m117r', false)],
       amp: amp('builtin:nam:jcm', { gain: 3.5 }),
       cab: cab('builtin:ir:mesa'),
-      loop: [block('boss-dd3', false)],
+      loop: [P('boss-dd3', false, { mode: 2 })],
+      volume: 2.5,
+    },
+    {
+      id: uid(),
+      name: 'ORANGE CRUNCH',
+      pre: [P('ibanez-tube-screamer-mini', false), P('mxr-m169', false, { mix: 3 })],
+      amp: amp('lib:aidax-orange-rockerverb-50-crunchy1'),
+      cab: cab('builtin:ir:celestion'),
+      loop: [P('strymon-bigsky', true, { mix: 3, decay: 5, type: 1 })],
+      volume: 1,
+    },
+    {
+      id: uid(),
+      name: 'FRIEDMAN + DS-1',
+      pre: [P('boss-ns2', true, { threshold: 4 }), P('boss-ds1', true, { gain: 4, tone: 5, level: 5 })],
+      amp: amp('lib:proteus-tonelibrary-friedmansmallbox-gainknob', { m0: 5 }),
+      cab: cab('builtin:ir:mesa', { lowcut: 80, highcut: 8500 }),
+      loop: [P('boss-dd3', false, { mode: 2 })],
       volume: 0,
     },
     {
       id: uid(),
+      name: 'SWEDE HM-2',
+      pre: [P('boss-ns2', true, { threshold: 5 }), P('boss-hm2w', true)],
+      amp: amp('builtin:nam:jcm', { gain: 4 }),
+      cab: cab('builtin:ir:mesa', { lowcut: 90 }),
+      loop: [],
+      volume: 2,
+    },
+    {
+      id: uid(),
       name: 'BASS · DARKGLASS',
-      pre: [
-        block('mxr-dyna-comp', true, { sens: 3, output: 5 }),
-        block('darkglass-b7k', true, { blend: 4.5, drive: 5 }),
-        block('boss-geb7', false),
-      ],
+      pre: [P('mxr-m102', true, { sustain: 3, level: 5 }), P('darkglass-microtubes-b7k', true, { blend: 4.5, drive: 5 }), P('boss-geb7', false)],
       amp: amp('builtin:nam:ampeg'),
       cab: cab('builtin:ir:ampeg', { lowcut: 35, highcut: 7000 }),
       loop: [],
-      volume: 0,
+      volume: 9,
     },
   ]
+}
+
+function migrateBlock(b: BlockState): BlockState {
+  const photo = PHOTO_OF_LEGACY[b.model]
+  const legacy = MODEL_BY_ID.get(b.model)
+  const next = photo ? getModel(PEDAL_PREFIX + photo) : undefined
+  if (!photo || !legacy || !next?.pedal) return b
+  const fam = familyOf(next.pedal)
+  const lnames = legacy.params.map((p) => p.id)
+  const nnames = next.params.map((p) => p.id)
+  const lroles = new Map(
+    legacy.params.map((lp) => {
+      const band = /^b\d$/.test(lp.id) ? lp.label.toLowerCase().match(/^([\d.]+)(k?)$/) : null
+      const role = band ? `band:${Math.round(Number(band[1]) * (band[2] ? 1000 : 1))}` : roleOf(fam, lp.id, lnames)
+      return [role, lp]
+    }),
+  )
+  const params: Record<string, number> = { ...defaultParams(next) }
+  for (const np of next.params) {
+    const lp = lroles.get(roleOf(fam, np.id, nnames))
+    const v = lp ? b.params[lp.id] : undefined
+    if (lp && v !== undefined) {
+      if (np.unit === 'dB' && lp.unit === 'dB') params[np.id] = Math.min(np.max, Math.max(np.min, v))
+      else params[np.id] = np.min + ((v - lp.min) / (lp.max - lp.min || 1)) * (np.max - np.min)
+    }
+  }
+  return { uid: b.uid, model: next.id, on: b.on, params }
+}
+
+export function migratePatch(p: Patch): Patch {
+  return { ...p, pre: p.pre.map(migrateBlock), loop: p.loop.map(migrateBlock) }
 }

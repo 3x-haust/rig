@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Rig, type AssetStatus, type BlockState, type Patch, type InputMode } from './audio/rig'
-import { BUILTIN, DI_CLIPS, refStore, type AssetRef } from './audio/library'
-import { MODEL_BY_ID } from './audio/models'
-import { block, factoryPatches, uid } from './state/presets'
+import { BUILTIN, DI_CLIPS, LIBRARY, refStore, type AssetRef } from './audio/library'
+import { getModel } from './audio/models'
+import { familyOf } from './audio/families'
+import { block, factoryPatches, migratePatch, uid } from './state/presets'
+import { Credits } from './ui/Credits'
 import { AmpHead, Cabinet } from './ui/Amp'
 import { Board, type Zone } from './ui/Board'
 import { Lcd, MasterKnob, Meter, Tuner } from './ui/Header'
@@ -12,7 +14,7 @@ import { Shop } from './ui/Shop'
 import { t3kFetch } from './t3k/t3k'
 
 interface Saved {
-  v: 1
+  v: 2
   patches: Patch[]
   cur: number
   master: number
@@ -25,14 +27,31 @@ function load(): Saved {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) {
-      const s = JSON.parse(raw) as Saved
-      if (s.v === 1 && s.patches?.length) return { ...s, input: { ...defaultInput, ...s.input } }
+      const s = JSON.parse(raw) as Omit<Saved, 'v'> & { v: number }
+      if (s.v === 1 && s.patches?.length) {
+        const patches = s.patches.map(migratePatch).filter(valid)
+        if (patches.length) return { ...s, v: 2, patches, cur: Math.min(s.cur, patches.length - 1), input: { ...defaultInput, ...s.input } }
+      }
+      if (s.v === 2 && s.patches?.length) {
+        const patches = s.patches.filter(valid)
+        if (patches.length) return { ...s, v: 2, patches, cur: Math.min(s.cur, patches.length - 1), input: { ...defaultInput, ...s.input } }
+      }
     }
   } catch {
     localStorage.removeItem(KEY)
   }
-  return { v: 1, patches: factoryPatches(), cur: 0, master: 6, input: defaultInput }
+  return { v: 2, patches: factoryPatches(), cur: 0, master: 6, input: defaultInput }
 }
+
+function valid(p: Patch) {
+  const ok = (b: BlockState) => Boolean(getModel(b.model))
+  if (!ok(p.amp) || !ok(p.cab)) return false
+  p.pre = p.pre.filter(ok)
+  p.loop = p.loop.filter(ok)
+  return true
+}
+
+const ppiFor = (w: number) => Math.round(Math.min(44, Math.max(30, w / 34)))
 
 const HOTKEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']
 
@@ -53,6 +72,8 @@ export default function App() {
   const [picker, setPicker] = useState<{ purpose: Purpose; uid: string } | null>(null)
   const [shop, setShop] = useState<Zone | null>(null)
   const [ioOpen, setIoOpen] = useState(false)
+  const [credits, setCredits] = useState(false)
+  const [ppi, setPpi] = useState(() => ppiFor(window.innerWidth))
   const [ioError, setIoError] = useState<string | null>(null)
   const [channels, setChannels] = useState(1)
   const [tuner, setTuner] = useState(false)
@@ -75,7 +96,13 @@ export default function App() {
   }, [])
   useEffect(refreshLibrary, [refreshLibrary])
 
-  const assetMap = useMemo(() => new Map([...BUILTIN, ...userRefs].map((r) => [r.id, r])), [userRefs])
+  useEffect(() => {
+    const onResize = () => setPpi(ppiFor(window.innerWidth))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const assetMap = useMemo(() => new Map([...BUILTIN, ...LIBRARY, ...userRefs].map((r) => [r.id, r])), [userRefs])
   const assetMapRef = useRef(assetMap)
   assetMapRef.current = assetMap
   const assetOf = useCallback((id?: string) => (id ? assetMap.get(id) : undefined), [assetMap])
@@ -189,21 +216,30 @@ export default function App() {
 
   const remove = (id: string) => update((p) => ({ ...p, pre: p.pre.filter((b) => b.uid !== id), loop: p.loop.filter((b) => b.uid !== id) }))
 
-  const addPedal = (model: string) => {
-    const z = shop ?? 'pre'
+  const addPedal = (model: string, z: Zone) => {
     const b = block(model, true)
     update((p) => ({ ...p, [z]: [...p[z], b] }))
     setShop(null)
-    const def = MODEL_BY_ID.get(model)
+    const def = getModel(model)
     if (def?.category === 'capture') setPicker({ purpose: 'capture', uid: b.uid })
   }
 
   const pickFor = (id: string) => {
     const b = findBlock(patch, id)
     if (!b) return
-    const def = MODEL_BY_ID.get(b.model)
+    const def = getModel(b.model)
     if (!def?.asset) return
-    const purpose: Purpose = def.category === 'amp' ? 'amp' : def.category === 'cab' ? 'cab' : def.category === 'reverb' ? 'reverb' : 'capture'
+    const purpose: Purpose = def.pedal
+      ? familyOf(def.pedal) === 'reverb'
+        ? 'reverb'
+        : 'capture'
+      : def.category === 'amp'
+        ? 'amp'
+        : def.category === 'cab'
+          ? 'cab'
+          : def.category === 'reverb'
+            ? 'reverb'
+            : 'capture'
     setPicker({ purpose, uid: id })
   }
 
@@ -224,7 +260,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       if (t.closest('input, select, textarea') || e.metaKey || e.ctrlKey || e.altKey) return
-      if (picker || shop || ioOpen) return
+      if (picker || shop || ioOpen || credits) return
       const i = HOTKEYS.indexOf(e.key)
       if (i >= 0 && allPedals[i]) {
         e.preventDefault()
@@ -252,9 +288,13 @@ export default function App() {
         const cc = d[1]
         const val = d[2]
         if (cc === 11 || cc === 7) {
-          s.allPedals.filter((b) => b.model === 'dunlop-crybaby' || b.model === 'boss-fv500').forEach((b) => {
-            const key = b.model === 'dunlop-crybaby' ? 'pos' : 'vol'
-            if ((cc === 11 && key === 'pos') || (cc === 7 && key === 'vol')) s.setParamOf(b.uid, key, (val / 127) * 10)
+          s.allPedals.forEach((b) => {
+            const def = getModel(b.model)
+            if (!def) return
+            const want = cc === 11 ? 'filter' : 'utility'
+            if (def.category !== want) return
+            const p = def.params.find((x) => x.kind === 'treadle' || x.id === 'pos' || x.id === 'vol' || x.id === 'position')
+            if (p) s.setParamOf(b.uid, p.id, p.min + (val / 127) * (p.max - p.min))
           })
         } else if (cc >= 80 && cc < 90 && val > 63) {
           const b = s.allPedals[cc - 80]
@@ -373,6 +413,7 @@ export default function App() {
             zone="loop"
             label="FX LOOP · 앰프 뒤"
             startLabel="CAB"
+            ppi={ppi}
             endLabel="OUT"
             blocks={patch.loop}
             statuses={statuses}
@@ -390,6 +431,7 @@ export default function App() {
           zone="pre"
           label="PEDALBOARD · 앰프 앞"
           startLabel="GUITAR"
+          ppi={ppi}
           endLabel="AMP"
           blocks={patch.pre}
           statuses={statuses}
@@ -410,7 +452,10 @@ export default function App() {
           <kbd>→</kbd> 패치 · <kbd>T</kbd> 튜너 · 노브는 위아래로 끌기(Shift 미세), 두 번 누르면 처음 값 · 페달은 끌어서 순서 바꾸기
         </span>
         <span className="dim">
-          앰프·캐비닛 소리: Neural Amp Modeler · TONE3000. 제품 이름은 각 회사의 상표이고, 이 앱은 그 회사들과 관계없어요.
+          제품 이름은 각 회사의 상표이고, 이 앱은 그 회사들과 관계없어요.{' '}
+          <button className="linkish" onClick={() => setCredits(true)}>
+            만든 사람들 · 라이선스
+          </button>
         </span>
       </footer>
 
@@ -451,6 +496,8 @@ export default function App() {
       {picker && pickerBlock && (
         <Picker
           purpose={picker.purpose}
+          pedal={getModel(pickerBlock.model)?.pedal}
+          dspLabel={picker.purpose === 'reverb' ? '기본 공간' : undefined}
           current={pickerBlock.asset}
           userRefs={userRefs}
           onChoose={choose}
@@ -459,6 +506,7 @@ export default function App() {
         />
       )}
       {shop && <Shop zone={shop} onPick={addPedal} onClose={() => setShop(null)} />}
+      {credits && <Credits onClose={() => setCredits(false)} />}
       {ioOpen && <InputPanel prefs={prefs} onChange={changePrefs} onClose={() => setIoOpen(false)} error={ioError} channels={channels} />}
     </div>
   )

@@ -1,5 +1,7 @@
+import { detectFormat } from 'rig-engine'
 import type { AssetData, AssetKind } from './types'
 import { toMono } from './ir'
+import { FORMAT_LABEL, SOUNDS, libraryUrls, type CatalogSound } from './catalog'
 
 const GH = 'https://raw.githubusercontent.com/tone-3000/neural-amp-modeler-wasm/refs/heads/main/ui/public'
 
@@ -8,9 +10,18 @@ export interface AssetRef {
   kind: AssetKind
   name: string
   maker?: string
-  source: 'builtin' | 'tone3000' | 'local'
-  group?: 'amp' | 'cab' | 'reverb' | 'pedal' | 'full-rig' | 'other'
+  source: 'builtin' | 'tone3000' | 'local' | 'library'
+  group?: 'amp' | 'cab' | 'reverb' | 'pedal' | 'full-rig' | 'preamp' | 'other'
   url?: string
+  urls?: string[]
+  format?: string
+  instrument?: 'guitar' | 'bass'
+  attribution?: string
+  sourceUrl?: string
+  manual?: boolean
+  conditioning?: string[]
+  settings?: string
+  pedalId?: string
   toneId?: number
   modelId?: number
   author?: string
@@ -35,6 +46,42 @@ export const BUILTIN: AssetRef[] = [
   { id: 'builtin:ir:plate', kind: 'ir', name: '140 Plate', maker: 'EMT', group: 'reverb', source: 'builtin', url: `${GH}/irs/plate.wav` },
   { id: 'builtin:ir:spring', kind: 'ir', name: 'Spring Tank', maker: 'Fender', group: 'reverb', source: 'builtin', url: `${GH}/irs/spring.wav` },
 ]
+
+const GEAR_GROUP: Record<CatalogSound['gear'], NonNullable<AssetRef['group']>> = {
+  amp: 'amp',
+  'amp+cab': 'full-rig',
+  pedal: 'pedal',
+  preamp: 'preamp',
+  bass: 'amp',
+  'cab-ir': 'cab',
+  'reverb-ir': 'reverb',
+}
+
+export function soundRef(s: CatalogSound): AssetRef {
+  const urls = s.path ? libraryUrls(s.path) : s.url && !s.manual ? [s.url] : []
+  return {
+    id: `lib:${s.id}`,
+    kind: s.kind === 'ir' ? 'ir' : 'nam',
+    format: FORMAT_LABEL[s.kind],
+    name: s.model ? `${s.model}${s.settings && s.settings !== s.model ? ` · ${s.settings}` : ''}` : s.settings || s.id,
+    maker: s.brand,
+    source: 'library',
+    group: GEAR_GROUP[s.gear],
+    url: urls[0],
+    urls,
+    instrument: s.gear === 'bass' ? 'bass' : s.instrument,
+    author: s.author,
+    license: s.license,
+    attribution: s.attribution,
+    sourceUrl: s.sourceUrl,
+    manual: Boolean(s.manual) || urls.length === 0,
+    conditioning: s.conditioning,
+    settings: s.settings,
+    pedalId: s.pedalId,
+  }
+}
+
+export const LIBRARY: AssetRef[] = SOUNDS.map(soundRef)
 
 const DI_NAMES = [
   'Brit - Guitar',
@@ -110,8 +157,22 @@ async function fetchRaw(ref: AssetRef, t3kFetch?: (url: string) => Promise<Blob>
     const blob = await t3kFetch(ref.url)
     data = ref.kind === 'nam' ? await blob.text() : await blob.arrayBuffer()
   } else if (ref.url) {
-    const res = await fetch(ref.url)
-    if (!res.ok) throw new Error(`불러오기 실패 (${res.status})`)
+    const urls = ref.urls?.length ? ref.urls : [ref.url]
+    let res: Response | null = null
+    let last = ''
+    for (const u of urls) {
+      try {
+        const r = await fetch(u)
+        if (r.ok) {
+          res = r
+          break
+        }
+        last = `${r.status}`
+      } catch (e) {
+        last = e instanceof Error ? e.message : String(e)
+      }
+    }
+    if (!res) throw new Error(`불러오기 실패 (${last})`)
     data = ref.kind === 'nam' ? await res.text() : await res.arrayBuffer()
   } else {
     throw new Error('파일을 찾을 수 없어요')
@@ -136,7 +197,7 @@ export async function loadAsset(
   const data = await p
   if (ref.kind === 'nam') {
     const json = typeof data === 'string' ? data : new TextDecoder().decode(data)
-    return { kind: 'nam', json }
+    return { kind: 'nam', json, name: ref.name, ref: ref.id }
   }
   let m = decoded.get(ctx)
   if (!m) {
@@ -150,27 +211,29 @@ export async function loadAsset(
     m.set(ref.id, b)
     b.catch(() => m!.delete(ref.id))
   }
-  return { kind: 'ir', buffer: await b }
+  return { kind: 'ir', buffer: await b, ref: ref.id }
 }
+
+const FORMAT_NAME = { nam: 'NAM', aidax: 'AIDA-X', proteus: 'Proteus' } as const
 
 export async function importLocalFile(file: File): Promise<AssetRef> {
   const lower = file.name.toLowerCase()
-  const kind: AssetKind | null = lower.endsWith('.nam') ? 'nam' : lower.endsWith('.wav') ? 'ir' : null
-  if (!kind) throw new Error('.nam 이나 .wav 파일만 넣을 수 있어요')
+  const kind: AssetKind | null = /\.(nam|json|aidax)$/.test(lower) ? 'nam' : lower.endsWith('.wav') ? 'ir' : null
+  if (!kind) throw new Error('.nam · .json(AIDA-X, Proteus) · .wav 파일만 넣을 수 있어요')
   const id = `local:${kind}:${crypto.randomUUID()}`
   const data = kind === 'nam' ? await file.text() : await file.arrayBuffer()
+  let format: string | undefined
   if (kind === 'nam') {
-    try {
-      JSON.parse(data as string)
-    } catch {
-      throw new Error('.nam 파일이 깨져 있어요')
-    }
+    const f = detectFormat(data as string)
+    if (!f) throw new Error(`${file.name}: 모르는 형식이에요 (NAM · AIDA-X · Proteus만 돼요)`)
+    format = FORMAT_NAME[f]
   }
   await fileStore.put(id, data)
   const ref: AssetRef = {
     id,
     kind,
-    name: file.name.replace(/\.(nam|wav)$/i, ''),
+    format: format ?? 'IR',
+    name: file.name.replace(/\.(nam|wav|json|aidax)$/i, ''),
     source: 'local',
     group: kind === 'nam' ? 'amp' : 'cab',
     addedAt: Date.now(),

@@ -1,37 +1,3 @@
-import { clamp } from './util'
-
-const LO = 100
-const HI = 5000
-const POINTS = 48
-
-export function irGainDb(buffer: AudioBuffer) {
-  const taps = buffer.getChannelData(0)
-  const n = Math.min(taps.length, Math.round(buffer.sampleRate * 0.5))
-  let acc = 0
-  for (let k = 0; k < POINTS; k++) {
-    const f = LO * Math.pow(HI / LO, k / (POINTS - 1))
-    const w = (2 * Math.PI * f) / buffer.sampleRate
-    const cw = Math.cos(w)
-    const sw = Math.sin(w)
-    let c = 1
-    let s = 0
-    let re = 0
-    let im = 0
-    for (let i = 0; i < n; i++) {
-      const x = taps[i]
-      re += x * c
-      im += x * s
-      const c2 = c * cw - s * sw
-      s = s * cw + c * sw
-      c = c2
-    }
-    acc += re * re + im * im
-  }
-  const mean = acc / POINTS
-  if (!(mean > 0) || !Number.isFinite(mean)) return 0
-  return clamp(-10 * Math.log10(mean), -36, 36)
-}
-
 export function shapeDecay(ctx: BaseAudioContext, src: AudioBuffer, t: number) {
   const len = src.length
   const keep = Math.max(0.15, t)

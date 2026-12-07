@@ -1,4 +1,4 @@
-import type { NamEngine } from 'neural-amp-modeler-wasm/engine'
+import type { RigEngine, ModelParam } from 'rig-engine'
 
 export type Category =
   | 'dynamics'
@@ -20,7 +20,7 @@ export interface ParamDef {
   max: number
   default: number
   step?: number
-  kind?: 'knob' | 'switch' | 'mini'
+  kind?: 'knob' | 'switch' | 'mini' | 'slider' | 'treadle' | 'button'
   options?: string[]
   unit?: string
   show?: (v: number) => string
@@ -44,11 +44,12 @@ export interface Look {
 
 export type AssetKind = 'nam' | 'ir'
 
-export type AssetData = { kind: 'nam'; json: string } | { kind: 'ir'; buffer: AudioBuffer }
+export type AssetData = { kind: 'nam'; json: string; name?: string; ref?: string } | { kind: 'ir'; buffer: AudioBuffer; ref?: string }
 
 export interface AssetInfo {
-  slimmable?: boolean
-  loudness?: number
+  format?: 'nam' | 'aidax' | 'proteus' | 'ir'
+  architecture?: string
+  params?: ModelParam[]
   sampleRate?: number
   seconds?: number
 }
@@ -62,8 +63,9 @@ export interface DSP {
 }
 
 export interface Services {
-  nam(): Promise<NamEngine>
+  engine(): Promise<RigEngine>
   worklets: Promise<void>
+  ir(id: string): Promise<AudioBuffer>
 }
 
 export interface ModelDef {
@@ -76,5 +78,6 @@ export interface ModelDef {
   look: Look
   asset?: AssetKind
   defaultAsset?: string
+  pedal?: import('./catalog').CatalogPedal
   build(ctx: AudioContext, svc: Services): DSP
 }

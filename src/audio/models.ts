@@ -11,7 +11,9 @@ import {
   softSquareWave,
   type ClipShape,
 } from './util'
-import { irGainDb, shapeDecay } from './ir'
+import { shapeDecay } from './ir'
+import { irGainDb, type ModelInfo, type RigNode } from 'rig-engine'
+import { PEDAL_PREFIX, pedalModel, setLegacyModels } from './pedal'
 
 const k = (id: string, label: string, def = 5, extra: Partial<ParamDef> = {}): ParamDef => ({
   id,
@@ -869,7 +871,9 @@ const volume: ModelDef = {
   },
 }
 
-function namBlock(ctx: AudioContext, svc: Services, opts: { eq: boolean }): DSP & { nodes: Record<string, AudioNode> } {
+const loudnessCache = new Map<string, number>()
+
+function namBlock(ctx: AudioContext, svc: Services, opts: { eq: boolean }): DSP {
   const input = gainNode(ctx)
   const trim = gainNode(ctx)
   const post = gainNode(ctx)
@@ -882,13 +886,19 @@ function namBlock(ctx: AudioContext, svc: Services, opts: { eq: boolean }): DSP 
   trim.connect(post)
   if (opts.eq) chain(post, bass, mid, treble, presence, level)
   else post.connect(level)
-  let nam: Awaited<ReturnType<Awaited<ReturnType<Services['nam']>>['createNode']>> | null = null
-  let loaded = false
+  let nodeP: Promise<RigNode> | null = null
+  let node: RigNode | null = null
+  let info: ModelInfo | null = null
+  let last: Record<string, number> = {}
+  const applyModelParams = () => {
+    if (!node || !info) return
+    info.params.forEach((mp, i) => node!.setParam(i, Math.min(1, Math.max(0, (last[`m${i}`] ?? mp.default * 10) / 10))))
+  }
   return {
     input,
     output: level,
-    nodes: { trim, level },
     update(p) {
+      last = p
       setParam(trim.gain, dbToGain(((p.gain ?? 5) - 5) * 2.4), ctx)
       if (opts.eq) {
         setParam(bass.gain, ((p.bass ?? 5) - 5) * 2.4, ctx)
@@ -897,29 +907,32 @@ function namBlock(ctx: AudioContext, svc: Services, opts: { eq: boolean }): DSP 
         setParam(presence.gain, ((p.presence ?? 5) - 5) * 2, ctx)
       }
       setParam(level.gain, levelGain(p.master ?? p.level ?? 5, 0), ctx)
+      applyModelParams()
     },
     async setAsset(a, p) {
+      last = p
       if (!a || a.kind !== 'nam') {
-        if (nam && loaded) await nam.unloadModel()
-        loaded = false
+        if (node && info) await node.unload()
+        info = null
         return
       }
-      if (!nam) {
-        const engine = await svc.nam()
-        nam = await engine.createNode()
-        trim.disconnect()
-        trim.connect(nam).connect(post)
+      if (!nodeP) {
+        nodeP = svc.engine().then(async (e) => {
+          const n = await e.createNode()
+          trim.disconnect()
+          trim.connect(n).connect(post)
+          return n
+        })
       }
-      const info = await nam.loadModel(a.json, { slimSize: (p.quality ?? 1) >= 0.5 ? 1 : 0.3 })
-      loaded = true
-      return {
-        slimmable: info.slimmable,
-        loudness: info.hasLoudness ? info.loudness : undefined,
-        sampleRate: info.expectedSampleRate,
-      }
+      node = await nodeP
+      const key = a.ref
+      info = await node.load(a.json, { fileName: a.name, loudnessDb: key ? loudnessCache.get(key) : undefined })
+      if (key && info.loudnessDb !== undefined && info.loudnessSource === 'estimated') loudnessCache.set(key, info.loudnessDb)
+      applyModelParams()
+      return { format: info.format, architecture: info.architecture, params: info.params, sampleRate: info.sampleRate }
     },
     dispose() {
-      void nam?.dispose()
+      void nodeP?.then((n) => n.dispose())
     },
   }
 }
@@ -929,7 +942,7 @@ const amp: ModelDef = {
   category: 'amp',
   brand: 'NAM',
   name: 'Amp',
-  blurb: '실제 앰프를 녹음해서 학습한 모델(NAM)을 불러와요.',
+  blurb: '실제 앰프를 녹음해서 학습한 모델(NAM · AIDA-X · Proteus)을 불러와요.',
   asset: 'nam',
   defaultAsset: 'builtin:nam:jcm',
   params: [
@@ -951,7 +964,7 @@ const capture: ModelDef = {
   category: 'capture',
   brand: 'TONE3000',
   name: 'Pedal Capture',
-  blurb: '실제 페달을 캡처한 NAM 모델을 넣는 자리. TONE3000에서 골라요.',
+  blurb: '실제 페달을 캡처한 모델(NAM · AIDA-X · Proteus)을 넣는 자리.',
   asset: 'nam',
   params: [k('gain', 'INPUT'), k('level', 'LEVEL')],
   look: { style: 'stomp', body: '#34363a', body2: '#26282b', ink: '#f0f0f0', knob: 'black', logo: 'mono', title: 'CAPTURE', sub: 'NEURAL AMP MODELER' },
@@ -1039,6 +1052,11 @@ export const MODELS: ModelDef[] = [
 ]
 
 export const MODEL_BY_ID = new Map(MODELS.map((m) => [m.id, m]))
+setLegacyModels(MODEL_BY_ID)
+
+export function getModel(id: string): ModelDef | undefined {
+  return MODEL_BY_ID.get(id) ?? (id.startsWith(PEDAL_PREFIX) ? pedalModel(id) : undefined)
+}
 
 export const CATEGORY_LABEL: Record<string, string> = {
   dynamics: '컴프·게이트',

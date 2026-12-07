@@ -1,6 +1,6 @@
-import { NamEngine } from 'neural-amp-modeler-wasm/engine'
-import { MODEL_BY_ID } from './models'
-import type { DSP, Services } from './types'
+import { RigEngine } from 'rig-engine'
+import { getModel } from './models'
+import type { AssetInfo, DSP, Services } from './types'
 import { loadAsset, type AssetRef } from './library'
 import { dbToGain, gainNode, setParam } from './util'
 
@@ -27,7 +27,7 @@ export type InputMode =
   | { type: 'live'; deviceId?: string; channel: number }
   | { type: 'clip'; url: string }
 
-export type AssetStatus = { state: 'loading' | 'ready' | 'error'; message?: string; seconds?: number }
+export type AssetStatus = { state: 'loading' | 'ready' | 'error'; message?: string; seconds?: number; info?: AssetInfo }
 
 interface Slot {
   uid: string
@@ -45,7 +45,7 @@ interface Slot {
 
 export class Rig {
   ctx: AudioContext
-  private engine: Promise<NamEngine> | null = null
+  private engine: Promise<RigEngine> | null = null
   private svc: Services
   private head: GainNode
   private trim: GainNode
@@ -71,8 +71,15 @@ export class Rig {
     this.ctx = new AudioContext({ latencyHint: latency === 'low' ? 0 : 'balanced', sampleRate: 48000 })
     const ctx = this.ctx
     this.svc = {
-      nam: () => (this.engine ??= NamEngine.attach(ctx, { assetBaseUrl: '/engine/' })),
+      engine: () => (this.engine ??= RigEngine.attach(ctx)),
       worklets: ctx.audioWorklet.addModule('/worklets/gate.js'),
+      ir: async (id) => {
+        const ref = this.resolveAsset(id)
+        if (!ref) throw new Error(`IR ${id} 없음`)
+        const a = await loadAsset(ctx, ref, this.t3kFetch)
+        if (a.kind !== 'ir') throw new Error('IR이 아니에요')
+        return a.buffer
+      },
     }
     this.head = gainNode(ctx)
     this.trim = gainNode(ctx)
@@ -196,7 +203,7 @@ export class Rig {
   }
 
   private makeSlot(b: BlockState): Slot {
-    const def = MODEL_BY_ID.get(b.model)
+    const def = getModel(b.model)
     if (!def) throw new Error(`unknown model ${b.model}`)
     const dsp = def.build(this.ctx, this.svc)
     const inG = gainNode(this.ctx)
@@ -236,7 +243,7 @@ export class Rig {
       if (job !== s.assetJob) return
       const info = await s.dsp.setAsset(data, s.params)
       if (job !== s.assetJob) return
-      this.onAsset(s.uid, { state: 'ready', seconds: info ? info.seconds : undefined })
+      this.onAsset(s.uid, { state: 'ready', seconds: info ? info.seconds : undefined, info: info || undefined })
     } catch (e) {
       if (job !== s.assetJob) return
       this.onAsset(s.uid, { state: 'error', message: e instanceof Error ? e.message : String(e) })

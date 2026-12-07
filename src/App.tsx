@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Rig, type AssetStatus, type BlockState, type Patch, type InputMode } from './audio/rig'
 import { BUILTIN, DI_CLIPS, LIBRARY, refStore, type AssetRef } from './audio/library'
 import { getModel } from './audio/models'
+import { ensureGear } from './audio/catalog'
 import { measureLatency } from './audio/latency'
 import { familyOf, remapParams } from './audio/families'
 import { PEDAL_PREFIX } from './audio/pedal'
@@ -18,7 +19,7 @@ import { linkFor, linkFromTone, linkRefs, loadLinks, saveLink, useLinks, type T3
 import { blockInfo, chainOf, paramsOf, shortName, stompsOf, zoneOf, type Zone } from './unit/blocks'
 import { Chain } from './unit/Chain'
 import { Edit } from './unit/Edit'
-import { Browser } from './unit/Browser'
+import { Browser, type BrowseZone } from './unit/Browser'
 import { Patches, BANK, patchNo } from './unit/Patches'
 import { TunerView } from './unit/TunerView'
 import { T3kView } from './unit/T3kView'
@@ -110,7 +111,7 @@ export default function App() {
   const [userRefs, setUserRefs] = useState<AssetRef[]>([])
   const [view, setView] = useState<View>('home')
   const [sel, setSel] = useState('')
-  const [browse, setBrowse] = useState<{ zone: Zone; replace?: string }>({ zone: 'pre' })
+  const [browse, setBrowse] = useState<{ zone: BrowseZone; replace?: string }>({ zone: 'pre' })
   const [picker, setPicker] = useState<{ purpose: Purpose; uid: string } | null>(null)
   const [captureOpen, setCaptureOpen] = useState(false)
   const [ioError, setIoError] = useState<string | null>(null)
@@ -301,9 +302,28 @@ export default function App() {
     return l && client.isConnected() && l.models[0] ? t3kRef(l.models[0].id) : undefined
   }
 
-  const placeModel = (model: string) => {
+  const placeModel = async (model: string) => {
+    if (model.startsWith(PEDAL_PREFIX)) {
+      try {
+        await ensureGear([model.slice(PEDAL_PREFIX.length)])
+      } catch {
+        setNote('장비 정보를 못 불러왔어요')
+        return
+      }
+    }
     const t3k = t3kAssetFor(model)
     const def = getModel(model)
+    if (!def) return
+    if (browse.zone === 'amp' || browse.zone === 'cab') {
+      const slot = browse.zone
+      const old = patch[slot]
+      const b = block(model, old.on, {}, t3k)
+      const full = slot === 'amp' && b.asset ? assetOf(b.asset)?.group === 'full-rig' : false
+      update((p) => (slot === 'amp' ? { ...p, amp: b, cab: { ...p.cab, on: !full } } : { ...p, cab: b }))
+      setSel(b.uid)
+      setView('home')
+      return
+    }
     if (browse.replace) {
       const old = findBlock(patch, browse.replace)
       const b = block(model, old?.on ?? true, {}, t3k)
@@ -311,7 +331,8 @@ export default function App() {
       setSel(b.uid)
     } else {
       const b = block(model, true, {}, t3k)
-      update((p) => ({ ...p, [browse.zone]: [...p[browse.zone], b] }))
+      const zone: Zone = browse.zone === 'loop' ? 'loop' : 'pre'
+      update((p) => ({ ...p, [zone]: [...p[zone], b] }))
       setSel(b.uid)
       if (def?.category === 'capture') {
         setPicker({ purpose: 'capture', uid: b.uid })
@@ -325,17 +346,10 @@ export default function App() {
   const purposeOf = (b: BlockState): Purpose | null => {
     const def = getModel(b.model)
     if (!def?.asset) return null
-    return def.pedal
-      ? familyOf(def.pedal) === 'reverb'
-        ? 'reverb'
-        : 'capture'
-      : def.category === 'amp'
-        ? 'amp'
-        : def.category === 'cab'
-          ? 'cab'
-          : def.category === 'reverb'
-            ? 'reverb'
-            : 'capture'
+    if (def.category === 'amp') return 'amp'
+    if (def.category === 'cab') return 'cab'
+    if (def.pedal) return familyOf(def.pedal) === 'reverb' ? 'reverb' : 'capture'
+    return def.category === 'reverb' ? 'reverb' : 'capture'
   }
 
   const openSound = (id: string) => {
@@ -412,7 +426,8 @@ export default function App() {
     rigRef.current?.reload(id)
   }
 
-  const useLink = (gearId: string, l: T3kLink) => {
+  const useLink = async (gearId: string, l: T3kLink) => {
+    await ensureGear([gearId])
     const b = block(PEDAL_PREFIX + gearId, true, {}, l.models[0] ? t3kRef(l.models[0].id) : undefined)
     update((p) => ({ ...p, pre: [...p.pre, b] }))
     setSel(b.uid)
@@ -749,7 +764,7 @@ export default function App() {
                           onParam={(k, v) => setParamOf(selUid, k, v)}
                           onSound={() => openSound(selUid)}
                           onReplace={() => {
-                            setBrowse({ zone: selZone === 'loop' ? 'loop' : 'pre', replace: selUid })
+                            setBrowse({ zone: selZone === 'amp' || selZone === 'cab' ? selZone : selZone === 'loop' ? 'loop' : 'pre', replace: selUid })
                             setView('browse')
                           }}
                           onRemove={selZone === 'pre' || selZone === 'loop' ? () => remove(selUid) : undefined}
@@ -765,7 +780,7 @@ export default function App() {
                         replacing={browse.replace}
                         mode={saved.instrument}
                         onZone={(zone) => setBrowse({ zone })}
-                        onPick={placeModel}
+                        onPick={(m) => void placeModel(m)}
                         onClose={() => setView('home')}
                       />
                     )}
@@ -785,11 +800,11 @@ export default function App() {
                     {view === 'tuner' && <TunerView rig={rig} muted={prefs.tunerMute} onClose={() => setView('home')} />}
                     {view === 'io' && <InputPanel prefs={prefs} onChange={changePrefs} onClose={() => setView('home')} error={ioError} channels={channels} />}
                     {view === 'credits' && <Credits onClose={() => setView('home')} />}
-                    {view === 't3k' && <T3kView onUse={useLink} onClose={() => setView('home')} />}
+                    {view === 't3k' && <T3kView onUse={(g, l) => void useLink(g, l)} onClose={() => setView('home')} />}
                     {view === 'sound' && picker && pickerBlock && (
                       <Picker
                         purpose={picker.purpose}
-                        pedal={getModel(pickerBlock.model)?.pedal}
+                        pedal={picker.purpose === 'cab' ? undefined : getModel(pickerBlock.model)?.pedal}
                         dspLabel={picker.purpose === 'reverb' ? '기본 공간' : undefined}
                         current={pickerBlock.asset}
                         userRefs={userRefs}

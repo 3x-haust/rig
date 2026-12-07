@@ -9,7 +9,6 @@ import { chain, clamp, dbToGain, gainNode, setParam } from './util'
 import calibration from '../data/calibration.json'
 
 interface Calibration {
-  dsp: Record<string, number>
   capture: Record<string, number>
   captureDefault: number
 }
@@ -123,7 +122,7 @@ function pedalDsp(ctx: BaseAudioContext, svc: Services, p: CatalogPedal, params:
   const input = gainNode(ctx)
   const output = gainNode(ctx)
   const dspIn = gainNode(ctx, 1)
-  const dspOut = gainNode(ctx, dbToGain(CAL.dsp[p.id] ?? 0))
+  const dspOut = gainNode(ctx, dbToGain(p.cal ?? 0))
   const capIn = gainNode(ctx, 0)
   const capOut = gainNode(ctx, 0)
   input.connect(dspIn)
@@ -183,7 +182,7 @@ function pedalDsp(ctx: BaseAudioContext, svc: Services, p: CatalogPedal, params:
     setParam(dspIn.gain, m === 'dsp' ? 1 : 0, ctx, 0.01)
     setParam(capIn.gain, m === 'capture' ? 1 : 0, ctx, 0.01)
     setParam(capOut.gain, m === 'capture' ? 1 : 0, ctx, 0.01)
-    setParam(dspOut.gain, m === 'dsp' ? dbToGain(CAL.dsp[p.id] ?? 0) : 0, ctx, 0.01)
+    setParam(dspOut.gain, m === 'dsp' ? dbToGain(p.cal ?? 0) : 0, ctx, 0.01)
   }
   const nodeFor = async (s: Slot) => {
     if (s.node) return s.node
@@ -283,7 +282,7 @@ function pedalDsp(ctx: BaseAudioContext, svc: Services, p: CatalogPedal, params:
       for (const r of conditioned.keys()) snapRange.delete(r)
       const idx = Math.max(0, snaps.findIndex((x) => x.sound.id === sound?.id))
       s0.idx = snaps.length ? idx : 0
-      setParam(s0.trim.gain, trimOf(sound?.id), ctx, 0.01)
+      setParam(s0.trim.gain, trimOf(sound?.id ?? a.ref), ctx, 0.01)
       setParam(s0.gain.gain, 1, ctx, 0.01)
       updateCapture(last)
       route('capture')
@@ -302,23 +301,31 @@ function pedalDsp(ctx: BaseAudioContext, svc: Services, p: CatalogPedal, params:
 
 const cache = new Map<string, ModelDef>()
 
+let cabBase: ModelDef | undefined
+export const setCabBase = (m: ModelDef) => (cabBase = m)
+
 export function pedalModel(id: string): ModelDef | undefined {
   const hit = cache.get(id)
   if (hit) return hit
   const p = PEDAL_BY_ID.get(id.slice(PEDAL_PREFIX.length))
   if (!p) return undefined
+  if (p.kind === 'cab' && cabBase) {
+    const def: ModelDef = { ...cabBase, id, brand: p.brand, name: p.name, defaultAsset: p.alt ? `lib:${p.alt}` : cabBase.defaultAsset, pedal: p }
+    cache.set(id, def)
+    return def
+  }
   const { params, roles } = pedalParams(p)
   const cap = defaultCapture(p)
   const def: ModelDef = {
     id,
-    category: CATEGORY_OF[p.category] ?? 'utility',
+    category: p.kind === 'amp' ? 'amp' : (CATEGORY_OF[p.category] ?? 'utility'),
     brand: p.brand,
     name: p.name,
     blurb: '',
     params,
     look: { style: 'stomp', body: '#222', ink: '#eee', knob: 'black' },
     asset: 'nam',
-    defaultAsset: cap ? `lib:${cap.id}` : undefined,
+    defaultAsset: cap ? `lib:${cap.id}` : p.alt?.startsWith('builtin:') ? p.alt : undefined,
     pedal: p,
     build: (ctx, svc) => pedalDsp(ctx, svc, p, params, roles),
   }

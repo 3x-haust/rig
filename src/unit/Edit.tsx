@@ -76,7 +76,7 @@ export function Edit(props: EditProps) {
   if (p) {
     const hIn = (p.widthIn * p.px[1]) / p.px[0]
     const native = (p.px[0] / p.widthIn) * 1.35
-    ppi = Math.max(20, Math.min(native, (box.w - 40) / p.widthIn, (box.h - 26) / hIn))
+    ppi = Math.max(4, Math.min(native, (box.w - 40) / p.widthIn, (box.h - 26) / hIn))
   }
   const src = p ? sourceLabel(def, b, asset, status) : status?.state === 'loading' ? '불러오는 중…' : status?.state === 'error' ? (status.message ?? '오류') : asset ? `${asset.format ?? (asset.kind === 'ir' ? 'IR' : 'NAM')}` : ''
   const caps = p ? capturesOf(p).length : 0
@@ -95,8 +95,8 @@ export function Edit(props: EditProps) {
         <span className={`edit-src${status?.state === 'error' ? ' bad' : ''}`}>{src}</span>
         <div className="edit-keys">
           <button onClick={props.onToggle}>{b.on ? '끄기' : '켜기'}</button>
-          {def.asset && <button onClick={props.onSound}>{p ? `소리${caps ? ` · 캡처 ${caps}` : ''}` : info.kind === 'cab' ? 'IR 바꾸기' : info.kind === 'amp' ? '앰프 바꾸기' : '파일 바꾸기'}</button>}
-          {info.kind === 'pedal' && <button onClick={props.onReplace}>다른 장비</button>}
+          {def.asset && <button onClick={props.onSound}>{info.kind === 'cab' ? 'IR 바꾸기' : p ? `소리${caps ? ` · 캡처 ${caps}` : ''}` : info.kind === 'amp' ? '캡처 바꾸기' : '파일 바꾸기'}</button>}
+          <button onClick={props.onReplace}>{info.kind === 'amp' ? '다른 앰프' : info.kind === 'cab' ? '다른 캐비닛' : '다른 장비'}</button>
           {props.t3kOn && (
             <button className="t3k-key" onClick={props.onT3k} disabled={props.t3kBusy}>
               <img src={t3kMark} alt="" />
@@ -113,7 +113,7 @@ export function Edit(props: EditProps) {
       <div className="edit-stage" ref={stage}>
         {p ? (
           <div className="edit-photo">
-            <PhotoPedal b={b} def={def} ppi={ppi} asset={asset} status={status} onToggle={props.onToggle} onParam={props.onParam} onPickAsset={props.onSound} />
+            <PhotoPedal b={b} def={def} ppi={ppi} asset={asset} status={status} onToggle={props.onToggle} onParam={props.onParam} onPickAsset={props.onSound} bare />
           </div>
         ) : info.kind === 'amp' ? (
           <Fit max={1.5}>

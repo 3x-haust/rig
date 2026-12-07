@@ -42,19 +42,40 @@ export interface BlockInfo {
 export function blockInfo(b: BlockState, asset?: AssetRef): BlockInfo {
   const def = getModel(b.model)
   if (!def) return { kind: 'pedal', sub: 'utility', subKo: '?', color: '#888', brand: '', name: b.model }
-  if (def.category === 'amp')
-    return { kind: 'amp', sub: 'amp', subKo: asset?.group === 'full-rig' ? '앰프+캐비닛' : '앰프', color: AMP_COLOR, brand: asset?.maker ?? '', name: asset?.name ?? '앰프 없음' }
-  if (def.category === 'cab') return { kind: 'cab', sub: 'cab', subKo: '캐비닛', color: CAB_COLOR, brand: asset?.maker ?? '', name: asset?.name ?? '비어 있음' }
+  const g = def.pedal
+  if (def.category === 'amp') {
+    const subKo = asset?.group === 'full-rig' ? '앰프+캐비닛' : '앰프'
+    return g ? { kind: 'amp', sub: 'amp', subKo, color: AMP_COLOR, brand: g.brand, name: g.name } : { kind: 'amp', sub: 'amp', subKo, color: AMP_COLOR, brand: asset?.maker ?? '', name: asset?.name ?? '앰프 없음' }
+  }
+  if (def.category === 'cab')
+    return g
+      ? { kind: 'cab', sub: 'cab', subKo: `캐비닛 ${g.subcategory ?? ''}`.trim(), color: CAB_COLOR, brand: g.brand, name: g.name }
+      : { kind: 'cab', sub: 'cab', subKo: '캐비닛', color: CAB_COLOR, brand: asset?.maker ?? '', name: asset?.name ?? '비어 있음' }
   const sub = subOfDef(def)
   const name = def.pedal ? def.pedal.name : def.id === 'nam-capture' && asset ? asset.name : def.name
   return { kind: 'pedal', sub, subKo: SUB_BY_ID.get(sub)?.ko ?? sub, color: colorOfSub(sub), brand: def.brand, name }
 }
 
+const AMP_ORDER = [/GAIN|DRIVE/, /BASS/, /MID/, /TREB/, /PRES/, /MASTER|VOL/]
+
 export function paramsOf(def: ModelDef, status?: AssetStatus, asset?: AssetRef): ParamDef[] {
   const own = def.params
   if (def.pedal) {
-    const rank = (p: ParamDef) => (p.kind === 'switch' || p.kind === 'button' ? 2 : (p.options?.length ?? 0) > 0 ? 1 : 0)
-    return [...own].sort((a, b) => rank(a) - rank(b))
+    const amp = def.pedal.kind === 'amp'
+    const rank = (p: ParamDef) => {
+      const base = p.kind === 'switch' || p.kind === 'button' ? 20 : (p.options?.length ?? 0) > 0 ? 10 : 0
+      if (!amp) return base
+      const i = AMP_ORDER.findIndex((r) => r.test(p.label))
+      return base + (i < 0 ? AMP_ORDER.length : i)
+    }
+    const seen = new Map<string, number>()
+    return [...own]
+      .sort((a, b) => rank(a) - rank(b))
+      .map((p) => {
+        const n = (seen.get(p.label) ?? 0) + 1
+        seen.set(p.label, n)
+        return n > 1 ? { ...p, label: `${p.label} ${n}` } : p
+      })
   }
   const model = (status?.info?.params ?? []).map<ParamDef>((mp, i) => ({
     id: `m${i}`,

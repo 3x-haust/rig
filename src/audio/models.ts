@@ -15,7 +15,7 @@ import { shapeDecay } from './ir'
 import { levelTaper, opampGain, rcCorner, taper } from './taper'
 import { aligner, shaperLatency } from './latency'
 import { irGainDb, type ModelInfo, type RigNode } from 'rig-engine'
-import { PEDAL_PREFIX, pedalModel, setLegacyModels } from './pedal'
+import { PEDAL_PREFIX, pedalModel, setCabBase, setLegacyModels } from './pedal'
 
 const k = (id: string, label: string, def = 5, extra: Partial<ParamDef> = {}): ParamDef => ({
   id,
@@ -1117,6 +1117,7 @@ export const MODELS: ModelDef[] = [
 
 export const MODEL_BY_ID = new Map(MODELS.map((m) => [m.id, m]))
 setLegacyModels(MODEL_BY_ID)
+setCabBase(cab)
 
 export function getModel(id: string): ModelDef | undefined {
   return MODEL_BY_ID.get(id) ?? (id.startsWith(PEDAL_PREFIX) ? pedalModel(id) : undefined)

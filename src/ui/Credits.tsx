@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { PHOTO_CREDIT, SOUNDS } from '../audio/catalog'
+import { GEAR_CREDITS, PHOTO_CREDIT, SOUNDS } from '../audio/catalog'
 
 export function Credits({ onClose }: { onClose: () => void }) {
   useEffect(() => {
@@ -37,6 +37,9 @@ export function Credits({ onClose }: { onClose: () => void }) {
             </a>{' '}
             모음에서 가져왔고, 제품 사진의 권리는 각 제조사에 있어요.
           </p>
+          <h3>앰프 · 캐비닛 사진</h3>
+          <p>각 제조사 제품 사진이에요. 권리는 각 제조사에 있어요.</p>
+          <p className="dim small-text">{GEAR_CREDITS.join(' · ')}</p>
           <h3>소리 엔진</h3>
           <p>
             <a href="https://github.com/3x-haust/rig-engine" target="_blank" rel="noreferrer">

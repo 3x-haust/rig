@@ -347,6 +347,7 @@ export interface PhotoPedalProps {
   dragging?: boolean
   onDragStart?: (e: React.DragEvent) => void
   onDragEnd?: () => void
+  bare?: boolean
 }
 
 const CONTROL = '.pk, .psw, .pbtn, .psl, .ptread, .pfoot, .pstrip, button, .dymo'
@@ -354,6 +355,8 @@ const CONTROL = '.pk, .psw, .pbtn, .psl, .ptread, .pfoot, .pstrip, button, .dymo
 export function sourceLabel(def: ModelDef, b: BlockState, asset?: AssetRef, status?: AssetStatus) {
   if (status?.state === 'loading') return '불러오는 중…'
   if (status?.state === 'error') return status.message ?? '오류'
+  if (b.asset && asset?.kind === 'nam' && def.pedal && !def.pedal.captures.length && b.asset === def.defaultAsset) return `비슷한 소리 · ${asset.maker ? `${asset.maker} ` : ''}${asset.name}`
+  if (b.asset && asset?.kind === 'ir' && def.pedal?.kind === 'cab' && b.asset === def.defaultAsset) return `비슷한 IR · ${asset.name}`
   if (b.asset && asset?.kind === 'nam') return `캡처 · ${asset.format ?? 'NAM'}`
   if (b.asset && asset?.kind === 'ir') return `IR · ${asset.name}`
   return def.pedal?.captures.length ? `회로 · 캡처 ${def.pedal.captures.length}` : '회로'
@@ -383,7 +386,8 @@ export function PhotoPedal(props: PhotoPedalProps) {
   const leds = controls.filter((c) => c.type === 'led')
   const ledCol = useLedColors(p.id, src, leds)
   const hasFoot = controls.some((c) => c.type === 'footswitch' && isMainBypass(c))
-  const strip = !p.controls
+  const strip = !p.controls && !props.bare
+  const gear = p.kind === 'amp' || p.kind === 'cab'
 
   return (
     <div className={`pp${b.on ? ' on' : ''}${props.dragging ? ' dragging' : ''}`} title={`${p.brand} ${p.name}`}>
@@ -396,7 +400,7 @@ export function PhotoPedal(props: PhotoPedalProps) {
         onDragEnd={props.onDragEnd}
       >
         <img className="pp-photo" src={src} onError={onError} alt={`${p.brand} ${p.name}`} width={W} height={H} draggable={false} />
-        {!hasFoot && !controls.some((c) => c.type === 'treadle') && (
+        {!gear && !hasFoot && !controls.some((c) => c.type === 'treadle') && (
           <button
             className="pfoot zone"
             style={{ left: W * 0.15, top: H * 0.62, width: W * 0.7, height: H * 0.32 }}

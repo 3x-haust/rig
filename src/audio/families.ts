@@ -588,13 +588,15 @@ export function photoAngle(c: Control, n?: number) {
   return c.angle ?? 0
 }
 
+const AMP_DECOR = /^(power|standby|output|impedance|ohms|speaker_out|bias|line_out|di_.*)(_\d)?$/
+
 export function pedalParams(p: CatalogPedal): PedalParams {
   const fam = familyOf(p)
   const params: ParamDef[] = []
   const roles: Record<string, string> = {}
   const controls = new Map<string, Control>()
   const ids = controlIds(p)
-  const cs = (p.controls ?? []).map((c, i) => ({ c, id: ids[i] })).filter((x): x is { c: Control; id: string } => Boolean(x.id))
+  const cs = (p.controls ?? []).map((c, i) => ({ c, id: ids[i] })).filter((x): x is { c: Control; id: string } => Boolean(x.id) && !(p.kind === 'amp' && AMP_DECOR.test(x.c.param ?? '')))
   const names = cs.map((x) => x.c.param || x.id)
   const range = typeof p.dsp.voicing.rangeDb === 'number' ? p.dsp.voicing.rangeDb : 15
   for (const { c, id } of cs) {
@@ -612,7 +614,7 @@ export function pedalParams(p: CatalogPedal): PedalParams {
       def = { id, label, min: -range, max: range, default: typeof c.value === 'number' ? Math.round((c.value * 2 - 1) * range * 2) / 2 : 0, step: 0.5, kind: 'slider', unit: 'dB' }
     } else {
       const kind = c.type === 'slider' ? 'slider' : c.type === 'treadle' ? 'treadle' : undefined
-      const t = Math.min(Math.max(c.type === 'knob' ? photoT(c) : typeof c.value === 'number' ? clamp(c.value, 0, 1) : (ROLE_DEFAULT[role] ?? 5) / 10, FLOOR[role] ?? 0), CEIL[role] ?? 1)
+      const t = Math.min(Math.max(c.type === 'knob' && p.kind !== 'amp' ? photoT(c) : typeof c.value === 'number' ? clamp(c.value, 0, 1) : (ROLE_DEFAULT[role] ?? 5) / 10, FLOOR[role] ?? 0), CEIL[role] ?? 1)
       def = k(id, label, Math.round(t * 100) / 10, kind ? { kind } : {})
     }
     params.push(def)

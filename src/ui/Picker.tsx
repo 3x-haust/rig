@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { BUILTIN, LIBRARY, importLocalFile, refStore, fileStore, type AssetRef } from '../audio/library'
-import { capturesOf, type CatalogPedal } from '../audio/catalog'
+import { SOUND_BY_ID, capturesOf, type CatalogPedal } from '../audio/catalog'
 import { soundRef } from '../audio/library'
 import { client, modelsOf, refFrom, selectTone, t3kEnabled, type Pick } from '../t3k/t3k'
 import type { Model, Tone } from '../t3k/types'
@@ -406,6 +406,8 @@ export function Picker({
   }
 
   const own = pedal ? capturesOf(pedal).map(soundRef) : []
+  const altSound = pedal?.alt ? SOUND_BY_ID.get(pedal.alt) : undefined
+  const alt = !own.length && pedal?.alt ? (altSound ? soundRef(altSound) : BUILTIN.find((r) => r.id === pedal.alt)) : undefined
 
   return (
     <div className="sheet-back" onClick={onClose}>
@@ -429,7 +431,7 @@ export function Picker({
         </div>
         <div className="tabs">
           <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>
-            {pedal ? '이 페달' : '기본 · 내 파일'}
+            {pedal ? (pedal.kind === 'amp' ? '이 앰프' : '이 페달') : '기본 · 내 파일'}
           </button>
           <button className={tab === 'lib' ? 'on' : ''} onClick={() => setTab('lib')}>
             라이브러리
@@ -468,8 +470,21 @@ export function Picker({
                       </button>
                     </li>
                   ))}
+                  {alt && (
+                    <li>
+                      <button className={`asset-row lib-row${alt.id === current ? ' on' : ''}`} onClick={() => onChoose(alt)}>
+                        <span className="asset-maker">비슷한 소리</span>
+                        <span className="asset-name">
+                          {alt.maker ? `${alt.maker} ` : ''}
+                          {alt.name}
+                          <span className="lib-meta">이 앰프 캡처가 아직 없어서 같은 계열 앰프 캡처를 써요</span>
+                        </span>
+                        <span className="fmt">{alt.format ?? 'NAM'}</span>
+                      </button>
+                    </li>
+                  )}
                 </ul>
-                {own.length === 0 && <p className="dim">이 페달은 아직 실제 캡처가 없어요. 라이브러리·TONE3000에서 비슷한 캡처를 고르거나 파일을 넣을 수 있어요.</p>}
+                {own.length === 0 && !alt && <p className="dim">이 페달은 아직 실제 캡처가 없어요. 라이브러리·TONE3000에서 비슷한 캡처를 고르거나 파일을 넣을 수 있어요.</p>}
               </>
             )}
             {builtin.length > 0 && !pedal && (

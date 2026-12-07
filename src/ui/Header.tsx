@@ -10,7 +10,7 @@ function noteOf(hz: number, a4 = 440) {
   return { name: NOTES[((r % 12) + 12) % 12], octave: Math.floor(r / 12) - 1, cents: (n - r) * 100 }
 }
 
-function useRaf(fn: () => void, on: boolean, fps = 30) {
+export function useRaf(fn: () => void, on: boolean, fps = 30) {
   const ref = useRef(fn)
   ref.current = fn
   useEffect(() => {
@@ -60,8 +60,15 @@ export function Meter({ rig, label, which }: { rig: Rig | null; label: string; w
   )
 }
 
-export function Tuner({ rig, on }: { rig: Rig | null; on: boolean }) {
-  const [read, setRead] = useState<{ name: string; octave: number; cents: number; hz: number } | null>(null)
+export interface PitchRead {
+  name: string
+  octave: number
+  cents: number
+  hz: number
+}
+
+export function usePitch(rig: Rig | null, on: boolean) {
+  const [read, setRead] = useState<PitchRead | null>(null)
   const smooth = useRef<number | null>(null)
   const miss = useRef(0)
   useRaf(
@@ -85,83 +92,7 @@ export function Tuner({ rig, on }: { rig: Rig | null; on: boolean }) {
     Boolean(rig) && on,
     20,
   )
-  const segs = 21
-  const center = 10
-  const pos = read ? Math.max(0, Math.min(segs - 1, Math.round(center + read.cents / 5))) : -1
-  const inTune = read && Math.abs(read.cents) < 3
-  return (
-    <div className={`tuner${on ? ' on' : ''}`}>
-      <div className="tuner-note">
-        {read ? read.name : '–'}
-        <sub>{read ? read.octave : ''}</sub>
-      </div>
-      <div className="tuner-leds">
-        {Array.from({ length: segs }, (_, i) => (
-          <span key={i} className={`tl${i === center ? ' mid' : ''}${i === pos ? (inTune ? ' good' : ' lit') : ''}${inTune && i === center ? ' good' : ''}`} />
-        ))}
-      </div>
-      <div className="tuner-hz">{read ? `${read.hz.toFixed(1)} Hz  ${read.cents > 0 ? '+' : ''}${read.cents.toFixed(0)}¢` : on ? '줄을 하나 튕겨 보세요' : ''}</div>
-    </div>
-  )
-}
-
-export function Lcd({
-  index,
-  name,
-  onPrev,
-  onNext,
-  onRename,
-  latency,
-  source,
-}: {
-  index: number
-  name: string
-  onPrev: () => void
-  onNext: () => void
-  onRename: (n: string) => void
-  latency: number | null
-  source: string
-}) {
-  const [edit, setEdit] = useState(false)
-  return (
-    <div className="lcd-wrap">
-      <button className="lcd-btn" onClick={onPrev} aria-label="이전 패치">
-        ◂
-      </button>
-      <div className="lcd">
-        <div className="lcd-num">{String(index + 1).padStart(2, '0')}</div>
-        <div className="lcd-main">
-          {edit ? (
-            <input
-              className="lcd-input"
-              defaultValue={name}
-              autoFocus
-              maxLength={20}
-              onBlur={(e) => {
-                onRename(e.target.value.toUpperCase() || name)
-                setEdit(false)
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                if (e.key === 'Escape') setEdit(false)
-              }}
-            />
-          ) : (
-            <div className="lcd-name" onDoubleClick={() => setEdit(true)} title="두 번 눌러 이름 바꾸기">
-              {name}
-            </div>
-          )}
-          <div className="lcd-sub">
-            <span>{source}</span>
-            <span>{latency !== null ? `LAT ${latency}ms` : 'POWER OFF'}</span>
-          </div>
-        </div>
-      </div>
-      <button className="lcd-btn" onClick={onNext} aria-label="다음 패치">
-        ▸
-      </button>
-    </div>
-  )
+  return read
 }
 
 export function MasterKnob({ value, onChange }: { value: number; onChange: (v: number) => void }) {

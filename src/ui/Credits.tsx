@@ -71,6 +71,21 @@ export function Credits({ onClose }: { onClose: () => void }) {
               </li>
             ))}
           </ul>
+          <h3>TONE3000</h3>
+          <p>
+            TONE3000에서 고른 캡처는 내 로그인으로 그때그때 받아 와요. 각 톤은 만든 사람의 것이고, 블록 화면에 이름과 링크, 라이선스를 그대로 보여 줘요. Powered by{' '}
+            <a href="https://www.tone3000.com" target="_blank" rel="noreferrer">
+              TONE3000
+            </a>
+            .
+          </p>
+          <h3>화면 글꼴</h3>
+          <p>
+            <a href="https://github.com/quiple/galmuri" target="_blank" rel="noreferrer">
+              Galmuri
+            </a>{' '}
+            (SIL Open Font License 1.1, 이민서). 앱에서 쓰는 글자만 남겨 넣었어요.
+          </p>
           <h3>상표</h3>
           <p className="dim">제품·회사 이름은 각 회사의 상표예요. 이 앱은 그 회사들과 관계없어요.</p>
         </div>

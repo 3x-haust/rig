@@ -20,6 +20,10 @@ export interface Patch {
   cab: BlockState
   loop: BlockState[]
   volume: number
+  instrument?: 'guitar' | 'bass'
+  scenes?: (Record<string, boolean> | null)[]
+  scene?: number
+  tap?: number
 }
 
 export type InputMode =
@@ -40,6 +44,7 @@ interface Slot {
   on: boolean
   asset?: string
   params: Record<string, number>
+  tap?: number
   assetJob: number
 }
 
@@ -207,7 +212,11 @@ export class Rig {
     return { channels: chans, label: track.label }
   }
 
-  private makeSlot(b: BlockState): Slot {
+  private withTap(params: Record<string, number>, tap?: number) {
+    return tap ? { ...params, tap_ms: tap } : params
+  }
+
+  private makeSlot(b: BlockState, tap?: number): Slot {
     const def = getModel(b.model)
     if (!def) throw new Error(`unknown model ${b.model}`)
     const dsp = def.build(this.ctx, this.svc)
@@ -218,8 +227,8 @@ export class Rig {
     inG.connect(dsp.input)
     dsp.output.connect(wet).connect(outG)
     inG.connect(dry).connect(outG)
-    dsp.update(b.params)
-    return { uid: b.uid, model: b.model, dsp, inG, outG, wet, dry, on: b.on, params: b.params, assetJob: 0 }
+    dsp.update(this.withTap(b.params, tap))
+    return { uid: b.uid, model: b.model, dsp, inG, outG, wet, dry, on: b.on, params: b.params, tap, assetJob: 0 }
   }
 
   private disposeSlot(s: Slot) {
@@ -255,6 +264,11 @@ export class Rig {
     }
   }
 
+  reload(uid: string) {
+    const s = this.slots.get(uid)
+    if (s) void this.loadSlotAsset(s, s.asset)
+  }
+
   apply(p: Patch) {
     const blocks = [...p.pre, p.amp, p.cab, ...p.loop]
     const seen = new Set<string>()
@@ -268,15 +282,16 @@ export class Rig {
         s = undefined
       }
       if (!s) {
-        s = this.makeSlot(b)
+        s = this.makeSlot(b, p.tap)
         this.slots.set(b.uid, s)
         rewire = true
         s.asset = b.asset
         void this.loadSlotAsset(s, b.asset)
       } else {
-        if (s.params !== b.params) {
+        if (s.params !== b.params || s.tap !== p.tap) {
           s.params = b.params
-          s.dsp.update(b.params)
+          s.tap = p.tap
+          s.dsp.update(this.withTap(b.params, p.tap))
         }
         if (s.on !== b.on) {
           s.on = b.on

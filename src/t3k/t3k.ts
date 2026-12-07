@@ -1,5 +1,5 @@
 import { T3K_KEY, REDIRECT_URI } from './config'
-import { T3KClient, handleOAuthCallbackFromPopup, startSelectFlowPopup, type OAuthCallbackResult } from './tone3000-client'
+import { T3KClient, handleOAuthCallbackFromPopup, startLoadToneFlowPopup, startSelectFlowPopup, type OAuthCallbackResult } from './tone3000-client'
 import type { Model, Tone } from './types'
 import type { AssetRef } from '../audio/library'
 
@@ -43,7 +43,7 @@ export function relayPopupCallback() {
 
 export type Pick = 'amp' | 'amp-cab' | 'pedal' | 'cab' | 'space'
 
-export function selectTone(pick: Pick): Promise<OAuthCallbackResult> {
+function runFlow(open: () => Promise<Window | null>): Promise<OAuthCallbackResult> {
   return new Promise((resolve) => {
     let done = false
     const finish = (r: OAuthCallbackResult) => {
@@ -52,6 +52,7 @@ export function selectTone(pick: Pick): Promise<OAuthCallbackResult> {
       window.removeEventListener('message', onMessage)
       bc.close()
       clearInterval(timer)
+      if (r.ok) client.setTokens(r.tokens)
       resolve(r)
     }
     const onMessage = async (event: MessageEvent) => {
@@ -66,17 +67,31 @@ export function selectTone(pick: Pick): Promise<OAuthCallbackResult> {
     const timer = setInterval(() => {
       if (popup && popup.closed) setTimeout(() => finish({ ok: false, error: 'canceled' }), 1500)
     }, 600)
-    const options =
-      pick === 'cab'
-        ? { gears: 'cab', format: 'ir' as const, preview: true, menubar: true }
-        : pick === 'space'
-          ? { gears: 'space', format: 'ir' as const, preview: true, menubar: true }
-          : { gears: pick, format: 'nam' as const, preview: true, menubar: true }
-    startSelectFlowPopup(T3K_KEY, REDIRECT_URI, options as Parameters<typeof startSelectFlowPopup>[2]).then((w) => {
+    open().then((w) => {
       popup = w
       if (!w) finish({ ok: false, error: 'popup_blocked' })
     })
   })
+}
+
+export function selectTone(pick: Pick): Promise<OAuthCallbackResult> {
+  const options =
+    pick === 'cab'
+      ? { gears: 'cab', format: 'ir' as const, preview: true, menubar: true }
+      : pick === 'space'
+        ? { gears: 'space', format: 'ir' as const, preview: true, menubar: true }
+        : { gears: pick, format: 'nam' as const, preview: true, menubar: true }
+  return runFlow(() => startSelectFlowPopup(T3K_KEY, REDIRECT_URI, options as Parameters<typeof startSelectFlowPopup>[2]))
+}
+
+export function loadTone(toneId: number): Promise<OAuthCallbackResult> {
+  return runFlow(() => startLoadToneFlowPopup(T3K_KEY, REDIRECT_URI, toneId, { menubar: true }))
+}
+
+export function flowError(e: string) {
+  if (e === 'popup_blocked') return '팝업이 막혔어요. 주소창에서 팝업을 허용해 주세요.'
+  if (e === 'canceled') return ''
+  return e
 }
 
 export async function modelsOf(toneId: number | string): Promise<Model[]> {

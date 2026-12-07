@@ -3,6 +3,7 @@ import { PEDAL_BY_ID, SOUND_BY_ID, defaultCapture, type CatalogPedal } from './c
 import { CAL_TARGET, RoleView, buildFamily, familyOf, isDrive, pedalParams, roleOf, shelvesOf, type Family } from './families'
 import { Around, type Center } from './around'
 import { pick, ranges, snapshotsOf, type Snapshot } from './snapshots'
+import { t3kSound } from './t3kreg'
 import type { AssetData, Category, DSP, ModelDef, ParamDef, Services } from './types'
 import { chain, clamp, dbToGain, gainNode, setParam } from './util'
 import calibration from '../data/calibration.json'
@@ -101,6 +102,11 @@ function legacyTranslator(fam: Family, legacy: ModelDef, params: ParamDef[], rol
     return out
   }
   return { fn, mapped }
+}
+
+function withTap(out: Record<string, number>, tap?: number) {
+  if (tap && tap > 0 && 'time' in out) out.time = clamp(tap, 20, 800)
+  return out
 }
 
 const PASSIVE = /^(util|ramp|core_on|boost_on|stage2_on|amb_on|sat_on)$/
@@ -208,7 +214,7 @@ function pedalDsp(ctx: BaseAudioContext, svc: Services, p: CatalogPedal, params:
         const missing = need.find((i) => !slots.some((s) => s.idx === i))
         if (missing === undefined) break
         const free = slots.find((s) => !need.includes(s.idx)) ?? slots[1]
-        const data = await svc.nam(`lib:${snaps[missing].sound.id}`)
+        const data = await svc.nam(snaps[missing].sound.ref ?? `lib:${snaps[missing].sound.id}`)
         if (my !== gen || data.kind !== 'nam') break
         const node = await nodeFor(free)
         setParam(free.gain.gain, 0, ctx, 0.01)
@@ -240,7 +246,7 @@ function pedalDsp(ctx: BaseAudioContext, svc: Services, p: CatalogPedal, params:
     output,
     update(v) {
       last = v
-      fdsp.update(translate ? translate(v) : v)
+      fdsp.update(translate ? withTap(translate(v), v.tap_ms) : v)
       aroundD.update(v, dspCenter)
       updateCapture(v)
     },
@@ -254,7 +260,7 @@ function pedalDsp(ctx: BaseAudioContext, svc: Services, p: CatalogPedal, params:
         return
       }
       const my = gen
-      const sound = a.ref?.startsWith('lib:') ? SOUND_BY_ID.get(a.ref.slice(4)) : undefined
+      const sound = a.ref?.startsWith('lib:') ? SOUND_BY_ID.get(a.ref.slice(4)) : a.ref?.startsWith('t3k:') ? t3kSound(a.ref) : undefined
       const s0 = slots[0]
       const node = await nodeFor(s0)
       for (const s of slots) {

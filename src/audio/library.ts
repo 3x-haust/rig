@@ -113,11 +113,12 @@ const STORE = 'files'
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1)
+    const req = indexedDB.open(DB_NAME, 2)
     req.onupgradeneeded = () => {
       const db = req.result
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE)
       if (!db.objectStoreNames.contains('refs')) db.createObjectStore('refs')
+      if (!db.objectStoreNames.contains('links')) db.createObjectStore('links')
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
@@ -138,6 +139,7 @@ export const fileStore = {
   get: (id: string) => tx<ArrayBuffer | string | undefined>(STORE, 'readonly', (s) => s.get(id)),
   put: (id: string, data: ArrayBuffer | string) => tx(STORE, 'readwrite', (s) => s.put(data, id)),
   del: (id: string) => tx(STORE, 'readwrite', (s) => s.delete(id)),
+  keys: () => tx<IDBValidKey[]>(STORE, 'readonly', (s) => s.getAllKeys()),
 }
 
 export const refStore = {
@@ -146,10 +148,16 @@ export const refStore = {
   del: (id: string) => tx('refs', 'readwrite', (s) => s.delete(id)),
 }
 
+export const linkStore = {
+  all: <T>() => tx<T[]>('links', 'readonly', (s) => s.getAll() as IDBRequest<T[]>),
+  put: <T>(key: string, v: T) => tx('links', 'readwrite', (s) => s.put(v, key)),
+  del: (key: string) => tx('links', 'readwrite', (s) => s.delete(key)),
+}
+
 const raw = new Map<string, Promise<ArrayBuffer | string>>()
 
 async function fetchRaw(ref: AssetRef, t3kFetch?: (url: string) => Promise<Blob>): Promise<ArrayBuffer | string> {
-  const cached = await fileStore.get(ref.id).catch(() => undefined)
+  const cached = ref.source === 'tone3000' ? undefined : await fileStore.get(ref.id).catch(() => undefined)
   if (cached !== undefined) return cached
   let data: ArrayBuffer | string
   if (ref.source === 'tone3000') {
@@ -177,7 +185,7 @@ async function fetchRaw(ref: AssetRef, t3kFetch?: (url: string) => Promise<Blob>
   } else {
     throw new Error('파일을 찾을 수 없어요')
   }
-  await fileStore.put(ref.id, data).catch(() => undefined)
+  if (ref.source !== 'tone3000') await fileStore.put(ref.id, data).catch(() => undefined)
   return data
 }
 

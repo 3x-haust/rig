@@ -1,5 +1,6 @@
 import { capturesOf, type CatalogPedal, type CatalogSound } from './catalog'
 import { controlIds, familyOf, roleOf } from './families'
+import { t3kPool } from './t3kreg'
 
 export interface Snapshot {
   sound: CatalogSound
@@ -52,6 +53,11 @@ export function parseSettings(p: CatalogPedal, s: CatalogSound): Record<string, 
     if (v !== null) out[x.role] = v
   }
   for (const m of text.matchAll(/([a-z][a-z0-9 ]*?|\d+hz)\s*@\s*([\d.]+|on|off|up|down)/gi)) put(m[1].trim(), m[2])
+  if (!Object.keys(out).length && s.ref)
+    for (const m of text.matchAll(/([a-z][a-z.]*(?: [a-z.]+)?)\s*[:=]?\s*(\d+(?:\.\d+)?)(%?)/gi)) {
+      const v = Number(m[2])
+      put(m[1].trim(), String(m[3] || v > 10 ? v / 10 : v))
+    }
   if (!Object.keys(out).length) {
     for (const tok of text.split(/[_\s-]+/)) {
       const m = tok.match(/^(max)?([a-z])(\d+(?:\.\d+)?)?$/i)
@@ -87,7 +93,7 @@ const sizeRank = (s: CatalogSound) => {
 
 export function snapshotsOf(p: CatalogPedal, chosen: CatalogSound): Snapshot[] {
   if (chosen.conditioning?.length) return [{ sound: chosen, at: parseSettings(p, chosen) }]
-  const pool = capturesOf(p).filter((s) => s.kind === chosen.kind && !s.conditioning?.length)
+  const pool = chosen.ref ? t3kPool(p.id) : capturesOf(p).filter((s) => s.kind === chosen.kind && !s.conditioning?.length)
   const byKey = new Map<string, Snapshot>()
   for (const s of pool) {
     const at = Object.fromEntries(Object.entries(parseSettings(p, s)).filter(([r]) => !LEVEL.has(r)))

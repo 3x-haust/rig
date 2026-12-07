@@ -1303,6 +1303,7 @@ function delay(ctx: BaseAudioContext, fam: Family, v: Voicing, R: RoleView): Fam
       else if (/med/.test(word)) [lo, hi] = [tMax * 0.15, tMax * 0.6]
       else if (/long/.test(word)) [lo, hi] = [tMax * 0.3, tMax]
       let ms = wobble ? 7 : def && def.unit === 'ms' ? R.raw('time', 400) : expMap(lo, hi, R.t('time', 0.5))
+      if (!wobble && p.tap_ms > 0) ms = p.tap_ms
       const sub = R.option('subdiv')
       const mul = SUBDIV.find(([re]) => re.test(sub))?.[1] ?? 1
       ms *= mul

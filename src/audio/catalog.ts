@@ -59,6 +59,7 @@ export interface CatalogSound {
   sourceUrl: string
   pack: string
   bytes?: number
+  ref?: string
 }
 
 interface Catalog {

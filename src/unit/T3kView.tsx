@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { PEDAL_BY_ID } from '../audio/catalog'
+import { PEDAL_BY_ID, ensureGear, loadRows, type GearRow } from '../audio/catalog'
 import { client, flowError, modelsOf, selectTone, t3kEnabled } from '../t3k/t3k'
 import { exportLinks, linkFromTone, parseImport, removeLink, saveLink, useLinks, type T3kLink } from '../t3k/links'
-import { matchTone, type Match } from '../t3k/match'
+import { matchTone, prepareMatch, type Match } from '../t3k/match'
 import type { Tone, User } from '../t3k/types'
 import { instrumentOf } from '../audio/taxonomy'
 import logo from '../t3k/logo/tone3000.svg'
@@ -21,6 +21,14 @@ async function allPages(fetchPage: (page: number) => Promise<{ data: Tone[]; tot
 export function T3kView({ onUse, onClose }: { onUse: (gearId: string, link: T3kLink) => void; onClose: () => void }) {
   const links = useLinks()
   const [connected, setConnected] = useState(client.isConnected())
+  const [rows, setRows] = useState<Map<string, GearRow>>(new Map())
+  useEffect(() => {
+    let live = true
+    void loadRows().then((r) => live && setRows(new Map(r.map((x) => [x.id, x]))))
+    return () => {
+      live = false
+    }
+  }, [])
   const [user, setUser] = useState<User | null>(null)
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
@@ -45,6 +53,7 @@ export function T3kView({ onUse, onClose }: { onUse: (gearId: string, link: T3kL
   const link = async (gearId: string, tone: Tone) => {
     const models = await modelsOf(tone.id)
     if (!models.length) throw new Error(`${tone.title}: 쓸 수 있는 NAM 모델이 없어요`)
+    await ensureGear([gearId])
     const p = PEDAL_BY_ID.get(gearId)
     const inst = p ? instrumentOf(p) : undefined
     const l = linkFromTone(gearId, tone, models, inst === 'bass' ? 'bass' : 'guitar')
@@ -61,6 +70,7 @@ export function T3kView({ onUse, onClose }: { onUse: (gearId: string, link: T3kL
     setConnected(true)
     if (r.toneId) {
       const tone = await client.getTone(r.toneId)
+      await prepareMatch()
       const m = matchTone(tone)
       setFound(m ? [{ ...m, ok: true }] : [])
       if (!m) setErr(`'${tone.title}'에 맞는 페달을 못 찾았어요. 블록 화면의 'TONE3000에서 고르기'로 직접 연결할 수 있어요.`)
@@ -74,6 +84,7 @@ export function T3kView({ onUse, onClose }: { onUse: (gearId: string, link: T3kL
       const fav = await allPages((page) => client.listFavoritedTones({ gear: 'pedal', page, pageSize: 100 } as Parameters<typeof client.listFavoritedTones>[0]))
       const down = await allPages((page) => client.listDownloadedTones({ gear: 'pedal', page, pageSize: 100 } as Parameters<typeof client.listDownloadedTones>[0]))
       setChecked(new Set([...fav, ...down].map((t) => t.id)).size)
+      await prepareMatch()
       const seen = new Set<number>()
       const best = new Map<string, Match>()
       for (const t of [...fav, ...down]) {
@@ -238,7 +249,7 @@ export function T3kView({ onUse, onClose }: { onUse: (gearId: string, link: T3kL
         ) : list.length ? (
           <ul className="tk-rows">
             {list.map((l) => {
-              const p = PEDAL_BY_ID.get(l.gearId)
+              const p = rows.get(l.gearId)
               return (
                 <li key={l.gearId}>
                   <div className="tk-linked">

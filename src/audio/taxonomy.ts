@@ -7,7 +7,8 @@ export type InstrumentMode = 'guitar' | 'bass'
 interface Taxonomy {
   groups: { id: string; ko: string; subs: string[] }[]
   subs: { id: string; ko: string; group: string; legacy: string; tags: [string, string][] }[]
-  pedals: Record<string, string[]>
+  ampVoicings: { id: string; ko: string; instrument: 'guitar' | 'bass' }[]
+  cabTags: [string, string][]
 }
 
 const T = raw as unknown as Taxonomy
@@ -41,26 +42,24 @@ const LEGACY_SUB: Record<string, string> = {
   vibrato: 'vibe',
 }
 
-export function subOf(p: CatalogPedal): string {
-  const own = (p as CatalogPedal & { subcategory?: string }).subcategory
+export const VOICINGS = T.ampVoicings
+export const VOICING_BY_ID = new Map(VOICINGS.map((v) => [v.id, v]))
+export const CAB_TAG_KO = new Map(T.cabTags)
+
+export function subOf(p: Pick<CatalogPedal, 'subcategory' | 'category'>): string {
+  const own = p.subcategory
   if (own && SUB_BY_ID.has(own)) return own
-  const tagged = T.pedals[p.id]?.[0]
-  if (tagged && SUB_BY_ID.has(tagged)) return tagged
   const legacy = LEGACY_SUB[p.category] ?? p.category
   return SUB_BY_ID.has(legacy) ? legacy : 'utility'
 }
 
-export function instrumentOf(p: CatalogPedal): Instrument {
-  const own = (p as CatalogPedal & { instrument?: Instrument }).instrument
-  if (own) return own
-  const tagged = T.pedals[p.id]?.[1] as Instrument | undefined
-  if (tagged) return tagged
+export function instrumentOf(p: Pick<CatalogPedal, 'instrument' | 'category' | 'name'>): Instrument {
+  if (p.instrument) return p.instrument
   return p.category === 'bass-preamp' || /\bbass\b/i.test(p.name) ? 'bass' : 'guitar'
 }
 
-export function tagsOf(p: CatalogPedal): string[] {
-  const own = (p as CatalogPedal & { tags?: string[] }).tags
-  return own ?? T.pedals[p.id]?.slice(2) ?? []
+export function tagsOf(p: Pick<CatalogPedal, 'tags'>): string[] {
+  return p.tags ?? []
 }
 
 export function tagLabel(sub: string, tag: string) {

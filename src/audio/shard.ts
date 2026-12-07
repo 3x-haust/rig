@@ -1,0 +1,10 @@
+export const SHARDS = 128
+
+export function shardOf(id: string) {
+  let h = 0x811c9dc5
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i)
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h % SHARDS
+}

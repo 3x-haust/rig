@@ -23,7 +23,8 @@ const SWEEPS = [
 
 const res = await page.evaluate(
   async ({ only, caps, SWEEPS }) => {
-    const { PEDALS, capturesOf, defaultCapture } = await import('/src/audio/catalog.ts')
+    const { PEDAL_BY_ID, capturesOf, defaultCapture } = await import('/src/audio/catalog.ts')
+    const PEDALS = [...PEDAL_BY_ID.values()].filter((p) => !p.kind && p.controls)
     const { getModel, defaultParams } = await import('/src/audio/models.ts')
     const { pedalParams, familyOf } = await import('/src/audio/families.ts')
     const lib = await import('/src/audio/library.ts')

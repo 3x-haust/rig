@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { BlockState, AssetStatus } from '../audio/rig'
 import type { AssetRef } from '../audio/library'
-import { MODEL_BY_ID } from '../audio/models'
+import { getModel } from '../audio/models'
 import { Pedal } from './Pedal'
+import { PhotoPedal } from './PhotoPedal'
 
 export type Zone = 'pre' | 'loop'
 
@@ -33,7 +34,9 @@ export function Board({
   label,
   startLabel,
   endLabel,
+  ppi,
 }: {
+  ppi: number
   zone: Zone
   blocks: BlockState[]
   statuses: Record<string, AssetStatus>
@@ -88,12 +91,14 @@ export function Board({
         </div>
         <Cable />
         {blocks.map((b, i) => {
-          const def = MODEL_BY_ID.get(b.model)
+          const def = getModel(b.model)
           if (!def) return null
+          const Comp = def.pedal ? PhotoPedal : Pedal
           return (
             <div key={b.uid} className="slot" onDragOver={(e) => over(e, i)}>
               {mark === i && <div className="drop-mark" />}
-              <Pedal
+              <Comp
+                ppi={ppi}
                 b={b}
                 def={def}
                 hotkey={hotkeys?.[i]}

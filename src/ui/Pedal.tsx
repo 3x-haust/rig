@@ -18,6 +18,7 @@ export interface PedalProps {
   onDragStart?: (e: React.DragEvent) => void
   onDragEnd?: () => void
   preview?: boolean
+  ppi?: number
 }
 
 const CONTROL = '.knob, .mini, .toggle, .foot, button, .asset-strip'

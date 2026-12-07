@@ -27,7 +27,8 @@ export function Pedal(props: PedalProps) {
   const { b, def, onToggle, onParam, onRemove, onPickAsset, asset, status, hotkey, preview } = props
   const look = def.look
   const [canDrag, setCanDrag] = useState(false)
-  const knobs = def.params.filter((p) => (p.kind ?? 'knob') === 'knob')
+  const modelKnobs = (status?.info?.params ?? []).map((mp, i) => ({ id: `m${i}`, label: (asset?.conditioning?.[i] ?? mp.name).toUpperCase().slice(0, 8), min: 0, max: 10, default: mp.default * 10, step: 0.1 }))
+  const knobs = [...def.params.filter((p) => (p.kind ?? 'knob') === 'knob'), ...modelKnobs]
   const minis = def.params.filter((p) => p.kind === 'mini')
   const toggles = def.params.filter((p) => p.kind === 'switch')
   const knobSize = look.style === 'boss' ? (knobs.length > 3 ? 32 : 38) : knobs.length > 3 ? 34 : knobs.length === 1 ? 52 : 42
@@ -82,7 +83,7 @@ export function Pedal(props: PedalProps) {
         <div className="stomp-top">
           <div className="stomp-knobs" data-n={knobs.length}>
             {knobs.map((p) => (
-              <Knob key={p.id} p={p} value={b.params[p.id]} onChange={(v) => onParam(p.id, v)} look={look.knob} size={knobSize} ink={look.ink} />
+              <Knob key={p.id} p={p} value={b.params[p.id] ?? p.default} onChange={(v) => onParam(p.id, v)} look={look.knob} size={knobSize} ink={look.ink} />
             ))}
           </div>
           {toggles.length > 0 && (

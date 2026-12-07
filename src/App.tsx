@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Rig, type AssetStatus, type BlockState, type Patch, type InputMode } from './audio/rig'
 import { BUILTIN, DI_CLIPS, LIBRARY, refStore, type AssetRef } from './audio/library'
 import { getModel } from './audio/models'
@@ -13,6 +13,8 @@ import { InputPanel, defaultInput, type InputPrefs } from './ui/InputPanel'
 import { Picker, type Purpose } from './ui/Picker'
 import { Shop } from './ui/Shop'
 import { t3kFetch } from './t3k/t3k'
+
+const Capture = lazy(() => import('./ui/Capture').then((m) => ({ default: m.Capture })))
 
 interface Saved {
   v: 2
@@ -78,6 +80,7 @@ export default function App() {
   const [shop, setShop] = useState<Zone | null>(null)
   const [ioOpen, setIoOpen] = useState(false)
   const [credits, setCredits] = useState(false)
+  const [capture, setCapture] = useState(false)
   const [ppi, setPpi] = useState(() => ppiFor(window.innerWidth))
   const [ioError, setIoError] = useState<string | null>(null)
   const [channels, setChannels] = useState(1)
@@ -266,7 +269,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       if (t.closest('input, select, textarea') || e.metaKey || e.ctrlKey || e.altKey) return
-      if (picker || shop || ioOpen || credits) return
+      if (picker || shop || ioOpen || credits || capture) return
       const i = HOTKEYS.indexOf(e.key)
       if (i >= 0 && allPedals[i]) {
         e.preventDefault()
@@ -382,6 +385,10 @@ export default function App() {
             <Meter rig={rig} label="IN" which="input" />
             <Meter rig={rig} label="OUT" which="output" />
             <MasterKnob value={saved.master} onChange={(v) => setSaved((s) => ({ ...s, master: v }))} />
+            <button className="io-btn" onClick={() => setCapture(true)} title="내 장비 캡처하기">
+              <span className="io-dot" style={{ background: '#7a1c14' }} />
+              캡처
+            </button>
             <button className="io-btn" onClick={() => setIoOpen(true)}>
               <span className={`io-dot${prefs.type === 'live' ? ' live' : ''}`} />
               입력·출력
@@ -517,6 +524,23 @@ export default function App() {
       )}
       {shop && <Shop zone={shop} onPick={addPedal} onClose={() => setShop(null)} />}
       {credits && <Credits onClose={() => setCredits(false)} />}
+      {capture && (
+        <Suspense fallback={null}>
+          <Capture
+            rig={rig}
+            inputId={prefs.deviceId}
+            outputId={prefs.outputId}
+            onClose={() => setCapture(false)}
+            onSaved={refreshLibrary}
+            onPlace={(r) => {
+              setUserRefs((u) => (u.some((x) => x.id === r.id) ? u : [...u, r]))
+              if (r.group === 'amp' || r.group === 'full-rig') update((p) => ({ ...p, amp: { ...p.amp, asset: r.id }, cab: { ...p.cab, on: r.group !== 'full-rig' } }))
+              else update((p) => ({ ...p, pre: [...p.pre, block('nam-capture', true, {}, r.id)] }))
+              setCapture(false)
+            }}
+          />
+        </Suspense>
+      )}
       {ioOpen && <InputPanel prefs={prefs} onChange={changePrefs} onClose={() => setIoOpen(false)} error={ioError} channels={channels} />}
     </div>
   )

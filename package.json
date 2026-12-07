@@ -12,7 +12,7 @@
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "rig-engine": "github:3x-haust/rig-engine"
+    "rig-engine": "github:3x-haust/rig-engine#feat/capture"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

@@ -20,7 +20,7 @@ export function useLatency(rig: Rig | null, outputId?: string) {
       const h = hist.current
       h.push(r.underruns ?? 0)
       if (h.length > 10) h.shift()
-      setRep({ ...r, underruns: h[h.length - 1] - h[0] })
+      setRep({ ...r, underruns: h.length >= 10 && !rig.loading() ? h[h.length - 1] - h[0] : 0 })
     }
     tick()
     const t = setInterval(tick, 1000)

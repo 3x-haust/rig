@@ -95,6 +95,11 @@ export class Rig {
   inputLabel?: string
   mode: 'low' | 'safe' = 'low'
   onAsset: (uid: string, s: AssetStatus) => void = () => {}
+  private loadedAt = 0
+  /** True for a few seconds after a model loads: starting a model can glitch once, which is not a buffer problem. */
+  loading() {
+    return performance.now() - this.loadedAt < 12000
+  }
   resolveAsset: (id: string) => AssetRef | undefined = () => undefined
   t3kFetch?: (url: string) => Promise<Blob>
 
@@ -307,6 +312,7 @@ export class Rig {
       const info = await s.dsp.setAsset(data, s.params)
       if (job !== s.assetJob) return
       s.latency = (info && info.latency) || 0
+      this.loadedAt = performance.now()
       this.onAsset(s.uid, { state: 'ready', seconds: info ? info.seconds : undefined, info: info || undefined })
     } catch (e) {
       if (job !== s.assetJob) return

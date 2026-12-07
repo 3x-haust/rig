@@ -31,8 +31,7 @@ const EXTRA: [string, GearKind, string, 'guitar' | 'bass' | 'both'][] = [
 ]
 
 const FILE_KO: Record<string, string> = { amp: '캡처 파일', cab: 'IR 파일' }
-const subKo = (kind: GearKind, sub: string) =>
-  sub === 'file' ? FILE_KO[kind] : kind === 'amp' ? (VOICING_BY_ID.get(sub)?.ko ?? sub) : kind === 'cab' ? sub : (SUB_BY_ID.get(sub)?.ko ?? sub)
+const subKo = (kind: GearKind, sub: string) => (sub === 'file' ? FILE_KO[kind] : kind === 'amp' ? (VOICING_BY_ID.get(sub)?.ko ?? sub) : kind === 'cab' ? sub : (SUB_BY_ID.get(sub)?.ko ?? sub))
 const subColor = (kind: GearKind, sub: string) => (kind === 'amp' ? AMP_COLOR : kind === 'cab' ? CAB_COLOR : colorOfSub(sub))
 
 function toItems(rows: GearRow[]): Item[] {
@@ -88,6 +87,10 @@ function Thumb({ id }: { id?: string }) {
   )
 }
 
+const GROUP_OF = new Map(GROUPS.flatMap((g) => g.subs.map((s) => [s, g.id] as const)))
+const PRE_FIRST = ['drive', 'dynamics', 'filter', 'pitch']
+const LOOP_FIRST = ['ambience', 'modulation']
+
 const SPEAKERS = ['1x8', '1x10', '1x12', '2x10', '2x12', '4x10', '4x12', '1x15', '8x10']
 
 export function Browser({
@@ -132,9 +135,7 @@ export function Browser({
 
   const base = useMemo(() => {
     const words = dq.toLowerCase().split(/\s+/).filter(Boolean)
-    return (all ?? []).filter(
-      (x) => x.kind === kind && fitsMode(x.inst, inst) && (!onlyCap || x.caps > 0 || (x.id && links.has(x.id))) && words.every((w) => x.hay.includes(w)),
-    )
+    return (all ?? []).filter((x) => x.kind === kind && fitsMode(x.inst, inst) && (!onlyCap || x.caps > 0 || (x.id && links.has(x.id))) && words.every((w) => x.hay.includes(w)))
   }, [all, kind, dq, inst, onlyCap, links])
 
   const cats = useMemo(() => {
@@ -167,13 +168,16 @@ export function Browser({
     return [...m].sort((a, b) => a[0].localeCompare(b[0]))
   }, [inSub])
 
-  const list = useMemo(
-    () =>
-      [...(brand ? inSub.filter((x) => x.brand === brand) : inSub)].sort(
-        (a, b) => Number(b.caps > 0) - Number(a.caps > 0) || a.brand.localeCompare(b.brand) || a.name.localeCompare(b.name),
-      ),
-    [inSub, brand],
-  )
+  const list = useMemo(() => {
+    const first = zone === 'loop' ? LOOP_FIRST : PRE_FIRST
+    const rank = (x: Item) => {
+      const i = first.indexOf(GROUP_OF.get(x.sub) ?? '')
+      return i < 0 ? first.length : i
+    }
+    return [...(brand ? inSub.filter((x) => x.brand === brand) : inSub)].sort(
+      (a, b) => (kind === 'pedal' && !sub ? rank(a) - rank(b) : 0) || Number(b.caps > 0) - Number(a.caps > 0) || a.brand.localeCompare(b.brand) || a.name.localeCompare(b.name),
+    )
+  }, [inSub, brand, zone, kind, sub])
 
   useEffect(() => {
     if (brand && !brands.some(([b]) => b === brand)) setBrand('')

@@ -64,7 +64,54 @@ export interface EditProps {
   onAsset: (id: string) => void
 }
 
-export function Edit(props: EditProps) {
+export function EditHead(props: Omit<EditProps, 'powered' | 'siblings' | 'onParam' | 'onAsset' | 'onRelink'> & { onZoom?: () => void; zoomed?: boolean }) {
+  const { b, asset, status } = props
+  const def = getModel(b.model)
+  if (!def) return null
+  const info = blockInfo(b, asset)
+  const p = def.pedal
+  const src = p
+    ? sourceLabel(def, b, asset, status)
+    : status?.state === 'loading'
+      ? '불러오는 중…'
+      : status?.state === 'error'
+        ? (status.message ?? '오류')
+        : asset
+          ? `${asset.format ?? (asset.kind === 'ir' ? 'IR' : 'NAM')}`
+          : ''
+  const caps = p ? capturesOf(p).length : 0
+  return (
+    <div className="edit-head">
+      <span className="edit-chip" style={{ background: info.color }} />
+      <span className="edit-sub">{info.subKo}</span>
+      <span className="edit-name">
+        {info.brand && <small>{info.brand}</small>}
+        {info.name}
+      </span>
+      <span className={`edit-state${b.on ? ' on' : ''}`}>{b.on ? '켜짐' : '꺼짐'}</span>
+      <span className={`edit-src${status?.state === 'error' ? ' bad' : ''}`}>{src}</span>
+      <div className="edit-keys">
+        <button onClick={props.onToggle}>{b.on ? '끄기' : '켜기'}</button>
+        {def.asset && <button onClick={props.onSound}>{info.kind === 'cab' ? 'IR 바꾸기' : p ? `소리${caps ? ` · 캡처 ${caps}` : ''}` : info.kind === 'amp' ? '캡처 바꾸기' : '파일 바꾸기'}</button>}
+        <button onClick={props.onReplace}>{info.kind === 'amp' ? '다른 앰프' : info.kind === 'cab' ? '다른 캐비닛' : '다른 장비'}</button>
+        {props.t3kOn && (
+          <button className="t3k-key" onClick={props.onT3k} disabled={props.t3kBusy}>
+            <img src={t3kMark} alt="" />
+            {props.t3kBusy ? '고르는 중…' : 'TONE3000에서 고르기'}
+          </button>
+        )}
+        {props.onZoom && <button onClick={props.onZoom}>{props.zoomed ? '체인으로' : '크게 보기'}</button>}
+        {props.onRemove && (
+          <button className="danger" onClick={props.onRemove}>
+            빼기
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function Edit(props: EditProps & { onZoom?: () => void }) {
   const { b, asset, status, powered, link, siblings } = props
   const def = getModel(b.model)
   const [stage, box] = useBox<HTMLDivElement>()
@@ -78,38 +125,11 @@ export function Edit(props: EditProps) {
     const native = (p.px[0] / p.widthIn) * 1.35
     ppi = Math.max(4, Math.min(native, (box.w - 40) / p.widthIn, (box.h - 26) / hIn))
   }
-  const src = p ? sourceLabel(def, b, asset, status) : status?.state === 'loading' ? '불러오는 중…' : status?.state === 'error' ? (status.message ?? '오류') : asset ? `${asset.format ?? (asset.kind === 'ir' ? 'IR' : 'NAM')}` : ''
-  const caps = p ? capturesOf(p).length : 0
   const authLost = t3k && status?.state === 'error'
 
   return (
     <div className={`edit${b.on ? '' : ' bypassed'}`}>
-      <div className="edit-head">
-        <span className="edit-chip" style={{ background: info.color }} />
-        <span className="edit-sub">{info.subKo}</span>
-        <span className="edit-name">
-          {info.brand && <small>{info.brand}</small>}
-          {info.name}
-        </span>
-        <span className={`edit-state${b.on ? ' on' : ''}`}>{b.on ? '켜짐' : '꺼짐'}</span>
-        <span className={`edit-src${status?.state === 'error' ? ' bad' : ''}`}>{src}</span>
-        <div className="edit-keys">
-          <button onClick={props.onToggle}>{b.on ? '끄기' : '켜기'}</button>
-          {def.asset && <button onClick={props.onSound}>{info.kind === 'cab' ? 'IR 바꾸기' : p ? `소리${caps ? ` · 캡처 ${caps}` : ''}` : info.kind === 'amp' ? '캡처 바꾸기' : '파일 바꾸기'}</button>}
-          <button onClick={props.onReplace}>{info.kind === 'amp' ? '다른 앰프' : info.kind === 'cab' ? '다른 캐비닛' : '다른 장비'}</button>
-          {props.t3kOn && (
-            <button className="t3k-key" onClick={props.onT3k} disabled={props.t3kBusy}>
-              <img src={t3kMark} alt="" />
-              {props.t3kBusy ? '고르는 중…' : 'TONE3000에서 고르기'}
-            </button>
-          )}
-          {props.onRemove && (
-            <button className="danger" onClick={props.onRemove}>
-              빼기
-            </button>
-          )}
-        </div>
-      </div>
+      <EditHead {...props} zoomed />
       <div className="edit-stage" ref={stage}>
         {p ? (
           <div className="edit-photo">

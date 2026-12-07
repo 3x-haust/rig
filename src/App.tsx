@@ -17,8 +17,9 @@ import { fmt } from './ui/Knob'
 import { client, flowError, loadTone, modelsOf, refFrom, selectTone, t3kEnabled, t3kFetch, type Pick } from './t3k/t3k'
 import { linkFor, linkFromTone, linkRefs, loadLinks, saveLink, useLinks, type T3kLink } from './t3k/links'
 import { blockInfo, chainOf, paramsOf, shortName, stompsOf, zoneOf, type Zone } from './unit/blocks'
-import { Chain } from './unit/Chain'
-import { Edit } from './unit/Edit'
+import { RigView } from './unit/RigView'
+import { Stomps } from './unit/Stomps'
+import { Edit, EditHead } from './unit/Edit'
 import { Browser, type BrowseZone } from './unit/Browser'
 import { Patches, BANK, patchNo } from './unit/Patches'
 import { TunerView } from './unit/TunerView'
@@ -30,6 +31,7 @@ const Capture = lazy(() => import('./ui/Capture').then((m) => ({ default: m.Capt
 
 type View = 'home' | 'browse' | 'patches' | 'tuner' | 'io' | 'capture' | 'credits' | 'sound' | 't3k'
 type FsMode = 'stomp' | 'scene' | 'patch'
+type Layout = 'chain' | 'stomp' | 'zoom'
 
 interface Saved {
   v: 3
@@ -39,11 +41,17 @@ interface Saved {
   input: InputPrefs
   instrument: InstrumentMode
   fsMode: FsMode
+  layout: Layout
 }
 
 const KEY = 'rig.v1'
 const ENC = 6
 const SCENES = 6
+const LAYOUTS: [Layout, string, string][] = [
+  ['chain', '체인', '모든 블록 (V)'],
+  ['stomp', '스톰프', '페달 켜고 끄기 (V)'],
+  ['zoom', '크게', '고른 블록 크게 (Enter)'],
+]
 const FS_MODES: [FsMode, string][] = [
   ['stomp', '스톰프'],
   ['scene', '장면'],
@@ -53,7 +61,7 @@ const FS_MODES: [FsMode, string][] = [
 const guessInstrument = (p: Patch): 'guitar' | 'bass' => p.instrument ?? (/\bBASS\b/i.test(p.name) || p.amp.asset === 'builtin:nam:ampeg' ? 'bass' : 'guitar')
 
 function load(): Saved {
-  const fresh: Saved = { v: 3, patches: factoryPatches(), cur: 0, master: 6, input: defaultInput, instrument: 'guitar', fsMode: 'stomp' }
+  const fresh: Saved = { v: 3, patches: factoryPatches(), cur: 0, master: 6, input: defaultInput, instrument: 'guitar', fsMode: 'stomp', layout: 'chain' }
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) {
@@ -70,6 +78,7 @@ function load(): Saved {
             input: { ...defaultInput, ...s.input },
             instrument: s.instrument ?? 'guitar',
             fsMode: s.fsMode ?? 'stomp',
+            layout: s.layout ?? 'chain',
           }
       }
     }
@@ -111,7 +120,7 @@ export default function App() {
   const [userRefs, setUserRefs] = useState<AssetRef[]>([])
   const [view, setView] = useState<View>('home')
   const [sel, setSel] = useState('')
-  const [browse, setBrowse] = useState<{ zone: BrowseZone; replace?: string }>({ zone: 'pre' })
+  const [browse, setBrowse] = useState<{ zone: BrowseZone; replace?: string; at?: number }>({ zone: 'pre' })
   const [picker, setPicker] = useState<{ purpose: Purpose; uid: string } | null>(null)
   const [captureOpen, setCaptureOpen] = useState(false)
   const [ioError, setIoError] = useState<string | null>(null)
@@ -328,7 +337,12 @@ export default function App() {
     } else {
       const b = block(model, true, {}, t3k)
       const zone: Zone = browse.zone === 'loop' ? 'loop' : 'pre'
-      update((p) => ({ ...p, [zone]: [...p[zone], b] }))
+      const at = browse.at
+      update((p) => {
+        const list = p[zone]
+        const i = at === undefined ? list.length : Math.max(0, Math.min(list.length, at))
+        return { ...p, [zone]: [...list.slice(0, i), b, ...list.slice(i)] }
+      })
       setSel(b.uid)
       if (def?.category === 'capture') {
         setPicker({ purpose: 'capture', uid: b.uid })
@@ -481,6 +495,10 @@ export default function App() {
         setView('home')
         return
       }
+      if (e.key === 'Escape' && view === 'home' && saved.layout !== 'chain') {
+        setSaved((s) => ({ ...s, layout: 'chain' }))
+        return
+      }
       if (e.key.toLowerCase() === 't' && powered && (view === 'home' || view === 'tuner')) {
         setView((v) => (v === 'tuner' ? 'home' : 'tuner'))
         return
@@ -492,6 +510,18 @@ export default function App() {
         toggle(stomps[i].uid)
       } else if (e.key === 'ArrowRight') goPatch(1)
       else if (e.key === 'ArrowLeft') goPatch(-1)
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault()
+        const all = chainOf(patch)
+        const k = all.findIndex((b) => b.uid === selUid)
+        const next = all[(k + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]
+        if (next) setSel(next.uid)
+      } else if (e.key === 'Enter' && !t.closest('button')) setSaved((s) => ({ ...s, layout: s.layout === 'zoom' ? 'chain' : 'zoom' }))
+      else if (e.key.toLowerCase() === 'v') setSaved((s) => ({ ...s, layout: LAYOUTS[(LAYOUTS.findIndex(([l]) => l === s.layout) + 1) % LAYOUTS.length][0] }))
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && (selZone === 'pre' || selZone === 'loop')) {
+        e.preventDefault()
+        remove(selUid)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -580,6 +610,30 @@ export default function App() {
   const selLink = selDef.pedal ? links.get(selDef.pedal.id) : undefined
   const siblings = selAsset?.source === 'tone3000' ? [...assetMap.values()].filter((r) => r.source === 'tone3000' && r.toneId === selAsset.toneId && r.kind === selAsset.kind) : []
 
+  const layout = saved.layout
+  const setLayout = (l: Layout) => setSaved((s) => ({ ...s, layout: l }))
+  const editProps = {
+    b: selBlock,
+    asset: selAsset,
+    status: statuses[selBlock.uid],
+    powered,
+    link: selLink,
+    t3kOn: t3kEnabled,
+    t3kBusy,
+    siblings,
+    onToggle: () => toggle(selUid),
+    onParam: (k: string, v: number) => setParamOf(selUid, k, v),
+    onSound: () => openSound(selUid),
+    onReplace: () => {
+      setBrowse({ zone: selZone === 'amp' || selZone === 'cab' ? selZone : selZone === 'loop' ? 'loop' : 'pre', replace: selUid })
+      setView('browse')
+    },
+    onRemove: selZone === 'pre' || selZone === 'loop' ? () => remove(selUid) : undefined,
+    onT3k: () => void pickT3k(selUid),
+    onRelink: () => void relink(selUid),
+    onAsset: (id: string) => setBlock(selUid, (b) => ({ ...b, asset: id })),
+  }
+
   const fsStrip = (i: number): { strip: Strip; led: boolean; color?: string; press: () => void; hold?: () => void; hint: string } => {
     if (saved.fsMode === 'stomp') {
       const b = stomps[i]
@@ -649,7 +703,7 @@ export default function App() {
 
   const title: Record<View, string> = {
     home: '',
-    browse: browse.replace ? '장비 바꾸기' : `블록 넣기 · ${browse.zone === 'pre' ? '앰프 앞' : 'FX 루프'}`,
+    browse: browse.replace ? '장비 바꾸기' : `블록 넣기 · ${browse.zone === 'pre' ? '앰프 앞' : 'FX 루프'}${browse.at !== undefined ? ` ${browse.at + 1}번째` : ''}`,
     patches: '패치',
     tuner: '튜너',
     io: '입력 · 출력',
@@ -720,9 +774,26 @@ export default function App() {
               ) : (
                 <>
                   <div className="bar">
-                    <span className="bar-no">{patchNo(saved.cur)}</span>
+                    <button className="bar-step" onClick={() => goPatch(-1)} title="이전 패치 (←)" aria-label="이전 패치">
+                      ◀
+                    </button>
+                    <button className="bar-no" onClick={() => press('patches')} title="패치 목록">
+                      {patchNo(saved.cur)}
+                    </button>
+                    <button className="bar-step" onClick={() => goPatch(1)} title="다음 패치 (→)" aria-label="다음 패치">
+                      ▶
+                    </button>
                     <span className={`bar-name${view === 'home' ? ' big' : ''}`}>{patch.name}</span>
                     {view !== 'home' && <span className="bar-view">{title[view]}</span>}
+                    {view === 'home' && (
+                      <span className="lcd-tabs bar-tabs" role="radiogroup" aria-label="화면">
+                        {LAYOUTS.map(([l, label, hint]) => (
+                          <button key={l} className={layout === l ? 'on' : ''} onClick={() => setLayout(l)} title={hint}>
+                            {label}
+                          </button>
+                        ))}
+                      </span>
+                    )}
                     <span className="bar-stats">
                       {note && <span className="bar-note">{note}</span>}
                       {bpm && <span>♩={bpm}</span>}
@@ -734,41 +805,45 @@ export default function App() {
                   <div className="scr-body">
                     {latOpen && <LatencyPanel rig={rig} outputId={prefs.outputId} onClose={() => setLatOpen(false)} />}
                     {view === 'home' && (
-                      <div className="home">
-                        <Chain
-                          patch={patch}
-                          sel={selUid}
-                          assets={assetOf}
-                          statuses={statuses}
-                          onSelect={setSel}
-                          onToggle={toggle}
-                          onAdd={(zone) => {
-                            setBrowse({ zone })
-                            setView('browse')
-                          }}
-                          onMove={move}
-                        />
-                        <Edit
-                          b={selBlock}
-                          asset={selAsset}
-                          status={statuses[selBlock.uid]}
-                          powered={powered}
-                          link={selLink}
-                          t3kOn={t3kEnabled}
-                          t3kBusy={t3kBusy}
-                          siblings={siblings}
-                          onToggle={() => toggle(selUid)}
-                          onParam={(k, v) => setParamOf(selUid, k, v)}
-                          onSound={() => openSound(selUid)}
-                          onReplace={() => {
-                            setBrowse({ zone: selZone === 'amp' || selZone === 'cab' ? selZone : selZone === 'loop' ? 'loop' : 'pre', replace: selUid })
-                            setView('browse')
-                          }}
-                          onRemove={selZone === 'pre' || selZone === 'loop' ? () => remove(selUid) : undefined}
-                          onT3k={() => void pickT3k(selUid)}
-                          onRelink={() => void relink(selUid)}
-                          onAsset={(id) => setBlock(selUid, (b) => ({ ...b, asset: id }))}
-                        />
+                      <div className={`home home-${layout}`}>
+                        {layout === 'chain' && (
+                          <RigView
+                            patch={patch}
+                            sel={selUid}
+                            powered={powered}
+                            assets={assetOf}
+                            statuses={statuses}
+                            onSelect={setSel}
+                            onToggle={toggle}
+                            onParam={setParamOf}
+                            onAdd={(zone, at) => {
+                              setBrowse({ zone, at })
+                              setView('browse')
+                            }}
+                            onMove={move}
+                            onRemove={remove}
+                            onZoom={(id) => {
+                              setSel(id)
+                              setLayout('zoom')
+                            }}
+                            onSound={openSound}
+                          />
+                        )}
+                        {layout === 'stomp' && (
+                          <Stomps
+                            stomps={stomps}
+                            sel={selUid}
+                            assets={assetOf}
+                            statuses={statuses}
+                            onToggle={toggle}
+                            onSelect={setSel}
+                            onAdd={() => {
+                              setBrowse({ zone: 'pre' })
+                              setView('browse')
+                            }}
+                          />
+                        )}
+                        {layout === 'zoom' ? <Edit {...editProps} onZoom={() => setLayout('chain')} /> : <EditHead {...editProps} onZoom={() => setLayout('zoom')} />}
                       </div>
                     )}
                     {view === 'browse' && (
@@ -944,9 +1019,7 @@ export default function App() {
           />
         </section>
         <footer className="silk-foot">
-          <span>
-            1–0 블록 켜고 끄기 · ← → 패치 · T 튜너 · 노브는 위아래로 끌거나 휠 · 두 번 누르면 처음 값 · 화면의 블록은 끌어서 순서 바꾸기
-          </span>
+          <span>1–0 켜고 끄기 · ← → 패치 · ↑ ↓ 블록 고르기 · Enter 크게 · V 화면 · Del 빼기 · T 튜너 · 노브는 끌거나 휠, 두 번 누르면 처음 값 · 블록은 끌어서 순서 바꾸기 · 블록 사이 + 로 넣기</span>
           <span>제품 이름은 각 회사의 상표이고, 이 앱은 그 회사들과 관계없어요.</span>
         </footer>
       </div>

@@ -84,3 +84,8 @@
 - WebGPU: 크기 16 9초 ESR 0.0025, 화면 흐름 크기 24 16초 ESR 0.020; CPU 느림(크기 16 157초)
 - 합치는 순서: 엔진 feat/capture → main, 앱 package.json rig-engine을 github:3x-haust/rig-engine로 되돌리고 npm install, 앱 브랜치 머지 (멀티이펙 화면 작업 때)
 - 남은 것: AIDA-X LSTM만 저장, CPU 한 스레드, 실제 장비 시험 못 함
+
+## TONE3000 키 (2026-12-07)
+- 계정 me@3xhaust.dev(이메일 코드 로그인), 설정 → API Keys에서 만듦. publishable 키를 deploy env VITE_T3K_KEY(frontend)로 넣고 재배포. 리다이렉트는 https://rig.3xhaust.dev/ 하나로 제한
+- secret 키는 안 씀(앱에 넣지 않음)
+- 무료 API는 검색 불가 → 페달별 TONE3000 톤 id 지도는 rig-library 브랜치 feat/t3k-map에서 따로 만드는 중(약관 확인 후). 앱은 load_tone 흐름으로 한 번 로그인하면 기본 캡처로 쓰게 할 예정(멀티이펙 화면 작업 때)

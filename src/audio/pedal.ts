@@ -152,7 +152,6 @@ function pedalDsp(ctx: BaseAudioContext, svc: Services, p: CatalogPedal, params:
   chain(dspIn, aroundD.input)
   aroundD.coreIn.connect(fdsp.input)
   fdsp.output.connect(aroundD.coreOut)
-  aroundD.setCoreLatency(fdsp.latency ?? 0)
   aroundD.output.connect(dspOut)
   const dspCenter = (r: string): Center => native.get(r) ?? null
 
@@ -268,6 +267,7 @@ function pedalDsp(ctx: BaseAudioContext, svc: Services, p: CatalogPedal, params:
       }
       const info = await node.load(a.json, { fileName: a.name })
       if (my !== gen) return
+      aroundC.setCoreLatency((info.latencySamples ?? 0) / ctx.sampleRate)
       conditioned = new Map()
       const names = params.map((x) => x.id)
       info.params.forEach((mp, i) => {
@@ -287,7 +287,7 @@ function pedalDsp(ctx: BaseAudioContext, svc: Services, p: CatalogPedal, params:
       updateCapture(last)
       route('capture')
       const set = snaps.length > 1 ? ` · ${snaps.length} settings` : ''
-      return { format: info.format, architecture: `${info.architecture ?? ''}${set}`, params: info.params, sampleRate: info.sampleRate }
+      return { format: info.format, architecture: `${info.architecture ?? ''}${set}`, params: info.params, sampleRate: info.sampleRate, latency: info.latencySamples ?? 0 }
     },
     dispose() {
       fdsp.dispose?.()

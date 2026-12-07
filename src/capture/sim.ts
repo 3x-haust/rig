@@ -10,6 +10,7 @@ import { getModel, defaultParams } from '../audio/models'
 import { PEDAL_PREFIX } from '../audio/pedal'
 import { BUILTIN, LIBRARY, loadAsset } from '../audio/library'
 import type { Services } from '../audio/types'
+import { loadWorklets } from '../audio/util'
 import type { CaptureIO, PlayOptions } from './io'
 
 export interface CaptureSim {
@@ -63,13 +64,14 @@ async function render(x: Float32Array, setup: (ctx: OfflineAudioContext, svc: Se
   const refs = new Map([...BUILTIN, ...LIBRARY].map((r) => [r.id, r]))
   const svc: Services = {
     engine: () => RigEngine.attach(ctx),
-    worklets: ctx.audioWorklet.addModule('/worklets/gate.js'),
+    worklets: loadWorklets(ctx),
     ir: async (id) => {
       const a = await loadAsset(ctx, refs.get(id)!)
       if (a.kind !== 'ir') throw new Error('IR')
       return a.buffer
     },
   }
+  await svc.worklets
   const { input, output } = await setup(ctx, svc)
   const buf = ctx.createBuffer(1, x.length, SR)
   buf.copyToChannel(x as Float32Array<ArrayBuffer>, 0)

@@ -34,6 +34,7 @@ return page.evaluate(async ({ batch, doCaps, doDsp }) => {
   const { getModel, defaultParams } = await import('/src/audio/models.ts')
   const { calInfo } = await import('/src/audio/pedal.ts')
   const lib = await import('/src/audio/library.ts')
+  const { loadWorklets } = await import('/src/audio/util.ts')
   const { RigEngine } = await import('/node_modules/rig-engine/dist/index.js')
   const refs = new Map([...lib.BUILTIN, ...lib.LIBRARY].map((r) => [r.id, r]))
   const data = await (await fetch(lib.DI_CLIPS[0].url)).arrayBuffer()
@@ -46,9 +47,10 @@ return page.evaluate(async ({ batch, doCaps, doDsp }) => {
     const ctx = new OfflineAudioContext(1, 48000 * secs, 48000)
     const svc = {
       engine: () => RigEngine.attach(ctx),
-      worklets: ctx.audioWorklet.addModule('/worklets/gate.js'),
+      worklets: loadWorklets(ctx),
       ir: async (id) => (await lib.loadAsset(ctx, refs.get(id))).buffer,
     }
+    await svc.worklets
     const dsp = model.build(ctx, svc)
     const p = defaultParams(model)
     dsp.update(p)

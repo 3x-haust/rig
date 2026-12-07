@@ -52,6 +52,7 @@ export interface AssetInfo {
   params?: ModelParam[]
   sampleRate?: number
   seconds?: number
+  latency?: number
 }
 
 export interface DSP {

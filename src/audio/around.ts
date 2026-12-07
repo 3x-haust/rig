@@ -1,8 +1,7 @@
 import type { Services } from './types'
-import { biquad, chain, clamp, CLIP_SPAN, dbToGain, expMap, gainNode, setParam, shaper } from './util'
+import { biquad, chain, clamp, CLIP_SPAN, compressor, dbToGain, expMap, gainNode, setParam, shaper, type CompNode } from './util'
 import { diffEffect, indexEffect, optionEffect, type Effect } from './options'
 import { levelTaper } from './taper'
-import { aligner, compLatency, shaperLatency } from './latency'
 import { pitchShifter, RoleView } from './families'
 
 export type Center = 'native' | 'shared' | [number, number] | null
@@ -37,7 +36,6 @@ export class Around {
   private gate: AudioWorkletNode | null = null
   private bassHz = 100
   private gateThr = -100
-  private preLatency = 0
   private cleanAlign: DelayNode
 
   constructor(ctx: BaseAudioContext, svc: Services, R: RoleView, opts: { capture: boolean; driveCore: boolean; shelves?: { bassHz: number; trebleHz: number } }) {
@@ -85,8 +83,7 @@ export class Around {
       const join = gainNode(ctx)
       head.connect(pre)
       chain(pre, sh, dc, post, join)
-      chain(head, aligner(ctx, shaperLatency(ctx, sh.oversample)), dry, join)
-      this.preLatency += shaperLatency(ctx, sh.oversample)
+      chain(head, dry, join)
       if (want('bias')) {
         const c = ctx.createConstantSource()
         c.offset.value = 0
@@ -98,9 +95,8 @@ export class Around {
       head = join
     }
     if (want('ratio', 'attack', 'release', 'attack_release', 'amount') || eff('ratio')) {
-      const comp = ctx.createDynamicsCompressor()
+      const comp = compressor(ctx)
       comp.knee.value = 6
-      this.preLatency += compLatency()
       n.comp = comp
       n.compMake = gainNode(ctx)
       head = head.connect(comp).connect(n.compMake)
@@ -128,7 +124,7 @@ export class Around {
     const sum = gainNode(ctx)
     this.coreOut.connect(wet).connect(sum)
     const clean = (n.clean = gainNode(ctx, 0))
-    this.cleanAlign = aligner(ctx, this.preLatency)
+    this.cleanAlign = ctx.createDelay(0.1)
     chain(input, this.cleanAlign, clean, sum)
     let tail: AudioNode = sum
     const eq = (key: string, type: BiquadFilterType, f: number, q = 0.7) => {
@@ -161,7 +157,7 @@ export class Around {
       const out = gainNode(ctx)
       tail.connect(s2in)
       chain(s2in, pre, sh, biquad(ctx, 'highpass', 20, 0.7), post, out)
-      chain(s2in, aligner(ctx, shaperLatency(ctx, sh.oversample)), dry, out)
+      chain(s2in, dry, out)
       tail = out
     }
     if (want('up') || eff('octUp')) {
@@ -257,11 +253,7 @@ export class Around {
   }
 
   setCoreLatency(seconds: number) {
-    this.cleanAlign.delayTime.value = Math.min(0.1, this.preLatency + seconds)
-  }
-
-  get latency() {
-    return this.preLatency
+    this.cleanAlign.delayTime.value = Math.min(0.1, Math.max(0, seconds))
   }
 
   update(values: Record<string, number>, center: (role: string) => Center) {
@@ -331,7 +323,7 @@ export class Around {
       sp(g<GainNode>('bias')?.gain, has('bias') ? (tv('bias') - 0.5) * 0.9 : 0)
     }
 
-    const comp = g<DynamicsCompressorNode>('comp')
+    const comp = g<CompNode>('comp')
     if (comp) {
       const ratio = E.ratio ?? (has('ratio') ? expMap(1.5, 20, tv('ratio')) : 4)
       const thr = has('amount') ? -6 - tv('amount') * 40 : -24

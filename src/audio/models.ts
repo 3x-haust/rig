@@ -8,12 +8,14 @@ import {
   gainNode,
   setParam,
   shaper,
+  clipNode,
+  compressor,
   softSquareWave,
+  type ClipNode,
   type ClipShape,
 } from './util'
 import { shapeDecay } from './ir'
 import { levelTaper, opampGain, rcCorner, taper } from './taper'
-import { aligner, shaperLatency } from './latency'
 import { irGainDb, type ModelInfo, type RigNode } from 'rig-engine'
 import { PEDAL_PREFIX, pedalModel, setCabBase, setLegacyModels } from './pedal'
 
@@ -41,12 +43,11 @@ interface DriveCore {
   hp: BiquadFilterNode
   hump: BiquadFilterNode
   drive: GainNode
-  shaper: WaveShaperNode
+  shaper: ClipNode
   postLp: BiquadFilterNode
   dirty: GainNode
   clean: GainNode
   sum: GainNode
-  latency: number
 }
 
 function driveCore(
@@ -64,10 +65,9 @@ function driveCore(
   const dirty = gainNode(ctx, o.dirty)
   const clean = gainNode(ctx, o.clean ?? 0)
   const sum = gainNode(ctx)
-  const latency = shaperLatency(ctx, sh.oversample)
   chain(input, hp, hump, drive, sh, dc, postLp, dirty, sum)
-  chain(input, aligner(ctx, latency), clean, sum)
-  return { input, output, hp, hump, drive, shaper: sh, postLp, dirty, clean, sum, latency }
+  chain(input, clean, sum)
+  return { input, output, hp, hump, drive, shaper: sh, postLp, dirty, clean, sum }
 }
 
 const preGain = (db: number) => dbToGain(db) / CLIP_SPAN
@@ -88,7 +88,6 @@ const ts808: ModelDef = {
     return {
       input: c.input,
       output: c.output,
-      latency: c.latency,
       update(p) {
         setParam(c.drive.gain, preGain(db(opampGain(t10(p.drive), 51e3, 500e3, 4.7e3, 'A', 0.1))), ctx)
         setParam(toneLp.frequency, expMap(700, 7500, t10(p.tone)), ctx)
@@ -114,7 +113,6 @@ const klon: ModelDef = {
     return {
       input: c.input,
       output: c.output,
-      latency: c.latency,
       update(p) {
         const g = t10(p.gain)
         setParam(c.drive.gain, preGain(db(1 + 422e3 / (17e3 + 100e3 * (1 - g)))), ctx)
@@ -146,7 +144,6 @@ const bd2: ModelDef = {
     return {
       input: c.input,
       output: c.output,
-      latency: c.latency * 2,
       update(p) {
         setParam(c.drive.gain, preGain(10 + t10(p.gain) * 34), ctx)
         setParam(tone.gain, -10 + t10(p.tone) * 18, ctx)
@@ -224,7 +221,6 @@ const rat: ModelDef = {
     return {
       input: c.input,
       output: c.output,
-      latency: c.latency,
       update(p) {
         const r = 100e3 * taper(t10(p.dist), 'A', 0.1)
         setParam(g1.gain, r / 560, ctx)
@@ -258,7 +254,6 @@ const ds1: ModelDef = {
     return {
       input: c.input,
       output: c.output,
-      latency: c.latency,
       update(p) {
         const t = t10(p.tone)
         setParam(c.drive.gain, preGain(16 + db(1 + 20.1 * taper(t10(p.dist), 'A', 0.1))), ctx)
@@ -297,7 +292,6 @@ const bigMuff: ModelDef = {
     return {
       input: c.input,
       output: c.output,
-      latency: c.latency * 2,
       update(p) {
         const t = t10(p.tone)
         setParam(c.drive.gain, preGain(23.4 + db(0.02 + 0.98 * t10(p.sustain))), ctx)
@@ -324,7 +318,6 @@ const fuzzFace: ModelDef = {
     return {
       input: c.input,
       output: c.output,
-      latency: c.latency,
       update(p) {
         setParam(c.drive.gain, preGain(18 + t10(p.fuzz) * 37), ctx)
         setParam(vol.gain, levelGain(p.volume, -10.4), ctx)
@@ -346,15 +339,13 @@ const epBoost: ModelDef = {
     const hp = biquad(ctx, 'highpass', 30, 0.7)
     const shelf = biquad(ctx, 'highshelf', 3000, 0.7, 1.5)
     const g = gainNode(ctx)
-    const sat = ctx.createWaveShaper()
     const n = 4096
     const curve = new Float32Array(new ArrayBuffer(n * 4))
     for (let i = 0; i < n; i++) {
       const x = (i / (n - 1)) * 2 - 1
       curve[i] = Math.tanh(x * 1.4) / Math.tanh(1.4)
     }
-    sat.curve = curve
-    sat.oversample = '2x'
+    const sat = clipNode(ctx, curve, 'boost')
     const out = gainNode(ctx)
     chain(input, hp, shelf, g, sat, out)
     return {
@@ -395,7 +386,6 @@ const b7k: ModelDef = {
     return {
       input: c.input,
       output: c.output,
-      latency: c.latency,
       update(p) {
         const b = t10(p.blend)
         setParam(c.drive.gain, preGain(10 + t10(p.drive) * 34), ctx)
@@ -421,7 +411,7 @@ const dynaComp: ModelDef = {
   look: { style: 'mxr', body: '#c3262e', body2: '#a51b22', ink: '#f7f3ea', knob: 'black', logo: 'block', title: 'dyna comp', sub: 'MXR' },
   build(ctx) {
     const input = gainNode(ctx)
-    const comp = ctx.createDynamicsCompressor()
+    const comp = compressor(ctx)
     comp.ratio.value = 12
     comp.attack.value = 0.005
     comp.release.value = 1
@@ -993,7 +983,7 @@ function namBlock(ctx: AudioContext, svc: Services, opts: { eq: boolean }): DSP 
       info = await node.load(a.json, { fileName: a.name, loudnessDb: key ? loudnessCache.get(key) : undefined })
       if (key && info.loudnessDb !== undefined && info.loudnessSource === 'estimated') loudnessCache.set(key, info.loudnessDb)
       applyModelParams()
-      return { format: info.format, architecture: info.architecture, params: info.params, sampleRate: info.sampleRate }
+      return { format: info.format, architecture: info.architecture, params: info.params, sampleRate: info.sampleRate, latency: info.latencySamples ?? 0 }
     },
     dispose() {
       void nodeP?.then((n) => n.dispose())

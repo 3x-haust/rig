@@ -69,11 +69,82 @@ export function clipCurve(kind: ClipShape) {
 
 export const CLIP_SPAN = SPAN
 
+const ready = new WeakMap<BaseAudioContext, Promise<void>>()
+const loaded = new WeakSet<BaseAudioContext>()
+let warned = false
+
+export function loadWorklets(ctx: BaseAudioContext) {
+  let p = ready.get(ctx)
+  if (!p) {
+    p = ctx.audioWorklet.addModule('/worklets/dsp.js').then(() => {
+      loaded.add(ctx)
+    })
+    ready.set(ctx, p)
+  }
+  return p
+}
+
+const fallback = (what: string) => {
+  if (!warned) console.warn(`worklets not loaded yet: ${what} falls back to a native node`)
+  warned = true
+}
+
+export type ClipNode = AudioNode & { setCurve(kind: ClipShape): void }
+
+const SHAPES: ClipShape[] = ['soft', 'hard', 'germanium', 'asym', 'tube']
+
+export function clipNode(ctx: BaseAudioContext, curve: ClipShape | Float32Array<ArrayBuffer>, key = 'custom'): ClipNode {
+  if (!loaded.has(ctx)) {
+    fallback('clipper')
+    const s = ctx.createWaveShaper() as WaveShaperNode & ClipNode
+    s.curve = typeof curve === 'string' ? clipCurve(curve) : curve
+    s.setCurve = (c) => {
+      s.curve = clipCurve(c)
+    }
+    return s
+  }
+  const custom = typeof curve !== 'string'
+  const n = new AudioWorkletNode(ctx, 'rig-clip', {
+    numberOfInputs: 1,
+    numberOfOutputs: 1,
+    outputChannelCount: [1],
+    channelCount: 1,
+    channelCountMode: 'explicit',
+    parameterData: { shape: custom ? SHAPES.length : SHAPES.indexOf(curve) },
+    processorOptions: custom ? { key, curve } : {},
+  }) as AudioWorkletNode & ClipNode
+  const shape = n.parameters.get('shape')!
+  n.setCurve = (c) => {
+    shape.cancelScheduledValues(0)
+    shape.setValueAtTime(SHAPES.indexOf(c), ctx.currentTime)
+  }
+  return n
+}
+
+export type CompNode = AudioNode & Pick<DynamicsCompressorNode, 'threshold' | 'knee' | 'ratio' | 'attack' | 'release'>
+
+export function compressor(ctx: BaseAudioContext): CompNode {
+  if (!loaded.has(ctx)) {
+    fallback('compressor')
+    return ctx.createDynamicsCompressor()
+  }
+  const n = new AudioWorkletNode(ctx, 'rig-comp', { numberOfInputs: 1, numberOfOutputs: 1 })
+  const p = (k: string) => n.parameters.get(k)!
+  return Object.assign(n, { threshold: p('threshold'), knee: p('knee'), ratio: p('ratio'), attack: p('attack'), release: p('release') })
+}
+
+export function makeLimiter(ctx: BaseAudioContext) {
+  const l = compressor(ctx)
+  l.threshold.value = -2
+  l.knee.value = 0
+  l.ratio.value = 20
+  l.attack.value = loaded.has(ctx) ? 0 : 0.001
+  l.release.value = 0.08
+  return l
+}
+
 export function shaper(ctx: BaseAudioContext, kind: ClipShape) {
-  const s = ctx.createWaveShaper()
-  s.curve = clipCurve(kind)
-  s.oversample = '4x'
-  return s
+  return clipNode(ctx, kind)
 }
 
 export function softSquareWave(ctx: BaseAudioContext) {

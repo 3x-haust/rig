@@ -28,6 +28,7 @@ const res = await page.evaluate(
     const { getModel, defaultParams } = await import('/src/audio/models.ts')
     const { pedalParams, familyOf } = await import('/src/audio/families.ts')
     const lib = await import('/src/audio/library.ts')
+    const { loadWorklets } = await import('/src/audio/util.ts')
     const { RigEngine } = await import('/node_modules/rig-engine/dist/index.js')
     const refs = new Map([...lib.BUILTIN, ...lib.LIBRARY].map((r) => [r.id, r]))
     const SR = 48000
@@ -43,11 +44,11 @@ const res = await page.evaluate(
       const ctx = new OfflineAudioContext(1, SR * secs, SR)
       const svc = {
         engine: () => RigEngine.attach(ctx),
-        worklets: ctx.audioWorklet.addModule('/worklets/gate.js'),
+        worklets: loadWorklets(ctx),
         ir: async (id) => (await lib.loadAsset(ctx, refs.get(id))).buffer,
       }
+      await svc.worklets
       const dsp = model.build(ctx, svc)
-      await svc.worklets.catch(() => undefined)
       await new Promise((r) => setTimeout(r, 0))
       dsp.update(params)
       if (dsp.setAsset) await dsp.setAsset(asset, params)

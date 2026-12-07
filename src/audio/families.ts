@@ -1,7 +1,6 @@
 import type { CatalogPedal, Control, Voicing } from './catalog'
 import type { AssetData, DSP, ParamDef, Services } from './types'
-import { biquad, chain, clamp, CLIP_SPAN, clipCurve, dbToGain, expMap, gainNode, setParam, shaper, softSquareWave, type ClipShape } from './util'
-import { aligner, compLatency, shaperLatency } from './latency'
+import { biquad, chain, clamp, CLIP_SPAN, clipNode, compressor as compNode, dbToGain, expMap, gainNode, setParam, shaper, softSquareWave, type ClipShape } from './util'
 import { levelTaper, taper } from './taper'
 import { optionEffect } from './options'
 import { shapeDecay } from './ir'
@@ -759,6 +758,15 @@ function clipFromOptions(R: RoleView): ClipShape | null {
   return null
 }
 
+let boostTable: Float32Array<ArrayBuffer> | null = null
+function boostCurve() {
+  if (boostTable) return boostTable
+  const n = 4096
+  const curve = new Float32Array(new ArrayBuffer(n * 4))
+  for (let i = 0; i < n; i++) curve[i] = Math.tanh(((i / (n - 1)) * 2 - 1) * 1.4) / Math.tanh(1.4)
+  return (boostTable = curve)
+}
+
 function driveFamily(ctx: BaseAudioContext, fam: Family, v: Voicing, R: RoleView): FamilyDSP {
   const input = gainNode(ctx)
   const output = gainNode(ctx)
@@ -768,14 +776,7 @@ function driveFamily(ctx: BaseAudioContext, fam: Family, v: Voicing, R: RoleView
   const hump = biquad(ctx, 'peaking', humpHz || 1000, str(v, 'type') === 'treble-booster' ? 0.9 : 0.7, humpHz ? num(v, 'midHumpDb', 0) : 0)
   const drive = gainNode(ctx, 1)
   const baseShape = clipShape(fam, v)
-  const sh = boost ? ctx.createWaveShaper() : shaper(ctx, baseShape)
-  if (boost) {
-    const n = 4096
-    const curve = new Float32Array(new ArrayBuffer(n * 4))
-    for (let i = 0; i < n; i++) curve[i] = Math.tanh(((i / (n - 1)) * 2 - 1) * 1.4) / Math.tanh(1.4)
-    sh.curve = curve
-    sh.oversample = '2x'
-  }
+  const sh = boost ? clipNode(ctx, boostCurve(), 'boost') : shaper(ctx, baseShape)
   const stops: (() => void)[] = []
   let bias: GainNode | null = null
   if (R.has('bias')) {
@@ -791,8 +792,7 @@ function driveFamily(ctx: BaseAudioContext, fam: Family, v: Voicing, R: RoleView
   const clean = gainNode(ctx, 0)
   const sum = gainNode(ctx)
   chain(input, hp, hump, drive, sh, dc, postLp, dirty, sum)
-  const align = aligner(ctx, shaperLatency(ctx, sh.oversample))
-  chain(input, align, clean, sum)
+  chain(input, clean, sum)
 
   let second: { g: GainNode } | null = null
   if (fam === 'fuzz-muff' || num(v, 'stages', 1) >= 2) {
@@ -803,7 +803,6 @@ function driveFamily(ctx: BaseAudioContext, fam: Family, v: Voicing, R: RoleView
     dirty.disconnect()
     chain(dirty, inter, g2, sh2, lp2, sum)
     second = { g: g2 }
-    align.delayTime.value += shaperLatency(ctx, sh2.oversample)
   }
   let octUp: GainNode | null = null
   if (v.octaveUp) {
@@ -848,7 +847,6 @@ function driveFamily(ctx: BaseAudioContext, fam: Family, v: Voicing, R: RoleView
   return {
     input,
     output,
-    latency: align.delayTime.value,
     native: natives(nat),
     update(p) {
       R.values = p
@@ -860,7 +858,7 @@ function driveFamily(ctx: BaseAudioContext, fam: Family, v: Voicing, R: RoleView
         const want = clipFromOptions(R) ?? baseShape
         if (want !== shape) {
           shape = want
-          sh.curve = clipCurve(want)
+          sh.setCurve(want)
         }
       }
       if (bias) setParam(bias.gain, (R.t('bias', 0.5) - 0.5) * 0.05, ctx)
@@ -897,14 +895,13 @@ function bassPreamp(ctx: BaseAudioContext, v: Voicing, R: RoleView): FamilyDSP {
   const clean = gainNode(ctx, 0.5)
   const wet = gainNode(ctx, 0.5)
   const output = gainNode(ctx)
-  chain(input, aligner(ctx, d.latency ?? 0), clean, output)
+  chain(input, clean, output)
   input.connect(d.input)
   d.output.connect(wet).connect(output)
   const b = num(v, 'cleanBlend', 0.5)
   return {
     input,
     output,
-    latency: d.latency,
     native: d.native,
     update(p) {
       d.update(p)
@@ -919,7 +916,7 @@ function compressor(ctx: BaseAudioContext, v: Voicing, R: RoleView): FamilyDSP {
   const input = gainNode(ctx)
   const output = gainNode(ctx)
   const inG = gainNode(ctx)
-  const comp = ctx.createDynamicsCompressor()
+  const comp = compNode(ctx)
   comp.ratio.value = clamp(num(v, 'ratio', 8), 1, 20)
   comp.knee.value = str(v, 'type').includes('1176') ? 2 : 8
   const tone = biquad(ctx, 'highshelf', 3000, 0.7, 0)
@@ -931,9 +928,9 @@ function compressor(ctx: BaseAudioContext, v: Voicing, R: RoleView): FamilyDSP {
   const low = gainNode(ctx, split ? -1 : 0)
   if (split) {
     chain(input, inG, hp, comp, tone, make, output)
-    chain(inG, lp, aligner(ctx, compLatency()), low, make)
+    chain(inG, lp, low, make)
   } else chain(input, inG, comp, tone, make, output)
-  chain(input, aligner(ctx, compLatency()), dry, output)
+  chain(input, dry, output)
   const thMin = num(v, 'thresholdDbMin', -50)
   const thMax = num(v, 'thresholdDbMax', -10)
   const blendDefault = typeof v.blend === 'number' ? (v.blend as number) : 1
@@ -942,7 +939,6 @@ function compressor(ctx: BaseAudioContext, v: Voicing, R: RoleView): FamilyDSP {
   return {
     input,
     output,
-    latency: compLatency(),
     native: natives(['amount', 'input', 'threshold', 'ratio', 'attack', 'release', 'attack_release', 'blend', 'dry', 'level', 'tone', 'hpf']),
     update(p) {
       R.values = p

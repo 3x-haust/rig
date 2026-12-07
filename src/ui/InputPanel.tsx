@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DI_CLIPS } from '../audio/library'
 import { Knob } from './Knob'
+import { isBluetooth, isBuiltIn } from '../audio/devices'
 
 export interface InputPrefs {
   type: 'live' | 'clip'
@@ -53,7 +54,9 @@ export function InputPanel({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   const current = inputs.find((d) => d.deviceId === prefs.deviceId) ?? inputs[0]
-  const builtInMic = prefs.type === 'live' && current && /macbook|built-in|내장/i.test(current.label)
+  const builtInMic = prefs.type === 'live' && current && isBuiltIn(current.label)
+  const outDev = outputs.find((d) => d.deviceId === (prefs.outputId || 'default')) ?? outputs[0]
+  const btOut = outDev && isBluetooth(outDev.label)
   const supportsSink = 'setSinkId' in AudioContext.prototype
 
   return (
@@ -99,7 +102,7 @@ export function InputPanel({
                   </option>
                 </select>
               </label>
-              {builtInMic && <div className="warn">노트북 내장 마이크예요. 스피커로 들으면 삑 하는 하울링이 날 수 있으니 헤드폰을 써 주세요.</div>}
+              {builtInMic && <div className="warn">내장 마이크예요. 기타는 오디오 인터페이스로 연결해야 지연·잡음이 적어요. 스피커로 들으면 하울링이 날 수 있어요.</div>}
             </>
           ) : (
             <label className="field">
@@ -127,8 +130,8 @@ export function InputPanel({
           <label className="field">
             <span>지연 설정</span>
             <select value={prefs.latency} onChange={(e) => onChange({ ...prefs, latency: e.target.value as InputPrefs['latency'] })}>
-              <option value="low">최저 지연 (권장)</option>
-              <option value="safe">안정 우선 (소리가 끊기면)</option>
+              <option value="low">최저 지연 (권장 · 64샘플 단위)</option>
+              <option value="safe">안정 우선 (소리가 끊기면 · 약 10ms 더)</option>
             </select>
           </label>
           {supportsSink && (
@@ -146,6 +149,7 @@ export function InputPanel({
               </select>
             </label>
           )}
+          {btOut && <div className="warn">블루투스 출력이에요. 150ms 넘게 늦어서 연주가 안 돼요. 유선 헤드폰이나 인터페이스 출력을 고르세요.</div>}
           <label className="check">
             <input type="checkbox" checked={prefs.tunerMute} onChange={(e) => onChange({ ...prefs, tunerMute: e.target.checked })} />
             튜너 켜면 소리 끄기

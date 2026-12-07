@@ -3,13 +3,13 @@ import { Rig, type AssetStatus, type BlockState, type Patch, type InputMode } fr
 import { BUILTIN, DI_CLIPS, LIBRARY, refStore, type AssetRef } from './audio/library'
 import { getModel } from './audio/models'
 import { ensureGear } from './audio/catalog'
-import { measureLatency } from './audio/latency'
 import { familyOf, remapParams } from './audio/families'
 import { PEDAL_PREFIX } from './audio/pedal'
 import { t3kRef } from './audio/t3kreg'
 import type { InstrumentMode } from './audio/taxonomy'
 import { block, factoryPatches, initPatch, migratePatch, uid } from './state/presets'
 import { Credits } from './ui/Credits'
+import { LatencyChip, LatencyPanel } from './ui/Latency'
 import { Meter, MasterKnob } from './ui/Header'
 import { InputPanel, defaultInput, type InputPrefs } from './ui/InputPanel'
 import { Picker, type Purpose } from './ui/Picker'
@@ -116,7 +116,7 @@ export default function App() {
   const [captureOpen, setCaptureOpen] = useState(false)
   const [ioError, setIoError] = useState<string | null>(null)
   const [channels, setChannels] = useState(1)
-  const [latency, setLatency] = useState<number | null>(null)
+  const [latOpen, setLatOpen] = useState(false)
   const [rig, setRig] = useState<Rig | null>(null)
   const [encPage, setEncPage] = useState(0)
   const [touch, setTouch] = useState(-1)
@@ -202,7 +202,6 @@ export default function App() {
       )
       setView('io')
     }
-    setLatency(r.latencyMs)
   }, [])
 
   const boot = useCallback(
@@ -212,8 +211,7 @@ export default function App() {
       rigRef.current = null
       setRig(null)
       if (old) await old.close()
-      await measureLatency()
-      const r = new Rig(p.latency)
+      const r = await Rig.create({ latency: p.latency, sinkId: p.outputId })
       r.resolveAsset = (id) => assetMapRef.current.get(id)
       r.t3kFetch = t3kFetch
       r.onAsset = (id, s) => setStatuses((m) => ({ ...m, [id]: s }))
@@ -222,7 +220,6 @@ export default function App() {
       await r.resume()
       r.setMaster(Math.pow(saved.master / 10, 2))
       r.setTrim(p.trim)
-      if (p.outputId) await r.setOutputDevice(p.outputId).catch(() => undefined)
       setRig(r)
       setPowered(true)
       setBooting(false)
@@ -248,12 +245,11 @@ export default function App() {
     setSaved((s) => ({ ...s, input: next }))
     const r = rigRef.current
     if (!r) return
-    if (next.latency !== prev.latency) {
+    if (next.latency !== prev.latency || next.outputId !== prev.outputId) {
       void boot(next)
       return
     }
     if (next.trim !== prev.trim) r.setTrim(next.trim)
-    if (next.outputId !== prev.outputId) void r.setOutputDevice(next.outputId ?? '').catch(() => undefined)
     if (next.type !== prev.type || next.deviceId !== prev.deviceId || next.channel !== prev.channel || next.clip !== prev.clip) void connectInput(r, next)
   }
 
@@ -262,7 +258,7 @@ export default function App() {
     rigRef.current = null
     setRig(null)
     setPowered(false)
-    setLatency(null)
+    setLatOpen(false)
     setView('home')
     void r?.close()
   }
@@ -732,10 +728,11 @@ export default function App() {
                       {bpm && <span>♩={bpm}</span>}
                       <span>{saved.instrument === 'bass' ? 'BASS' : 'GUITAR'}</span>
                       <span>{sourceLabel}</span>
-                      <span>{latency !== null ? `${latency}ms` : ''}</span>
+                      <LatencyChip rig={rig} outputId={prefs.outputId} open={latOpen} onOpen={() => setLatOpen((o) => !o)} />
                     </span>
                   </div>
                   <div className="scr-body">
+                    {latOpen && <LatencyPanel rig={rig} outputId={prefs.outputId} onClose={() => setLatOpen(false)} />}
                     {view === 'home' && (
                       <div className="home">
                         <Chain

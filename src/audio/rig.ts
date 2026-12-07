@@ -2,7 +2,7 @@ import { RigEngine } from 'rig-engine'
 import { getModel } from './models'
 import type { AssetInfo, DSP, Services } from './types'
 import { loadAsset, type AssetRef } from './library'
-import { dbToGain, gainNode, setParam } from './util'
+import { dbToGain, gainNode, loadWorklets, makeLimiter, setParam, type CompNode } from './util'
 
 export interface BlockState {
   uid: string
@@ -46,6 +46,29 @@ interface Slot {
   params: Record<string, number>
   tap?: number
   assetJob: number
+  latency: number
+}
+
+export interface LatencyReport {
+  dsp: number
+  base: number
+  output: number
+  input: number
+  rate: number
+  quantum: number
+  mode: 'low' | 'safe'
+  live: boolean
+  inputRate?: number
+  inputLabel?: string
+  underruns?: number
+}
+
+type Stats = { averageLatency?: number; underrunEvents?: number }
+type Ctx = AudioContext & { outputLatency?: number; renderQuantumSize?: number; playbackStats?: Stats }
+
+export interface RigOptions {
+  latency: 'low' | 'safe'
+  sinkId?: string
 }
 
 export class Rig {
@@ -58,7 +81,7 @@ export class Rig {
   private patchVol: GainNode
   private master: GainNode
   private mute: GainNode
-  private limiter: DynamicsCompressorNode
+  private limiter: CompNode
   private inAn: AnalyserNode
   private outAn: AnalyserNode
   private slots = new Map<string, Slot>()
@@ -68,16 +91,26 @@ export class Rig {
   private clip: AudioBufferSourceNode | null = null
   private buf = new Float32Array(8192)
   inputLatency = 0
+  inputRate?: number
+  inputLabel?: string
+  mode: 'low' | 'safe' = 'low'
   onAsset: (uid: string, s: AssetStatus) => void = () => {}
   resolveAsset: (id: string) => AssetRef | undefined = () => undefined
   t3kFetch?: (url: string) => Promise<Blob>
 
-  constructor(latency: 'low' | 'safe') {
-    this.ctx = new AudioContext({ latencyHint: latency === 'low' ? 0 : 'balanced', sampleRate: 48000 })
-    const ctx = this.ctx
+  static async create(opts: RigOptions) {
+    const ctx = makeContext(opts)
+    await loadWorklets(ctx)
+    const r = new Rig(ctx)
+    r.mode = opts.latency
+    return r
+  }
+
+  private constructor(ctx: AudioContext) {
+    this.ctx = ctx
     this.svc = {
       engine: () => (this.engine ??= RigEngine.attach(ctx)),
-      worklets: ctx.audioWorklet.addModule('/worklets/gate.js'),
+      worklets: loadWorklets(ctx),
       ir: async (id) => {
         const ref = this.resolveAsset(id)
         if (!ref) throw new Error(`IR ${id} 없음`)
@@ -97,12 +130,7 @@ export class Rig {
     this.patchVol = gainNode(ctx)
     this.master = gainNode(ctx, 0.8)
     this.mute = gainNode(ctx, 1)
-    this.limiter = ctx.createDynamicsCompressor()
-    this.limiter.threshold.value = -2
-    this.limiter.knee.value = 0
-    this.limiter.ratio.value = 20
-    this.limiter.attack.value = 0.001
-    this.limiter.release.value = 0.08
+    this.limiter = makeLimiter(ctx)
     this.inAn = ctx.createAnalyser()
     this.inAn.fftSize = 8192
     this.outAn = ctx.createAnalyser()
@@ -115,9 +143,29 @@ export class Rig {
     this.wire()
   }
 
-  get latencyMs() {
-    const c = this.ctx as AudioContext & { outputLatency?: number }
-    return Math.round(((c.baseLatency || 0) + (c.outputLatency || 0) + this.inputLatency) * 1000)
+  latency(): LatencyReport {
+    const c = this.ctx as Ctx
+    let dsp = 0
+    for (const uid of this.order) {
+      const s = this.slots.get(uid)
+      if (s?.on) dsp += s.latency
+    }
+    const ps = c.playbackStats
+    const track = this.stream?.getAudioTracks()[0] as (MediaStreamTrack & { stats?: Stats }) | undefined
+    const ts = track?.stats?.averageLatency
+    return {
+      dsp: (dsp / c.sampleRate) * 1000,
+      base: (c.baseLatency || 0) * 1000,
+      output: ps?.averageLatency ? ps.averageLatency * 1000 : (c.outputLatency || 0) * 1000,
+      input: this.inputLatency * 1000 + (ts ?? 0),
+      rate: c.sampleRate,
+      quantum: c.renderQuantumSize || 128,
+      mode: this.mode,
+      live: Boolean(this.stream),
+      inputRate: this.inputRate,
+      inputLabel: this.inputLabel,
+      underruns: ps?.underrunEvents,
+    }
   }
 
   async resume() {
@@ -142,10 +190,6 @@ export class Rig {
     setParam(this.mute.gain, m ? 0 : 1, this.ctx, 0.005)
   }
 
-  async setOutputDevice(id: string) {
-    const c = this.ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> }
-    if (c.setSinkId) await c.setSinkId(id)
-  }
 
   private stopSource() {
     this.clip?.stop()
@@ -155,6 +199,8 @@ export class Rig {
     this.source?.disconnect()
     this.source = null
     this.inputLatency = 0
+    this.inputRate = undefined
+    this.inputLabel = undefined
   }
 
   async setInput(mode: InputMode) {
@@ -181,14 +227,16 @@ export class Rig {
         noiseSuppression: false,
         autoGainControl: false,
         channelCount: { ideal: 2 },
-        sampleRate: 48000,
-        latency: 0,
+        sampleRate: { ideal: this.ctx.sampleRate },
+        latency: { ideal: 0 },
       } as MediaTrackConstraints,
     })
     this.stream = stream
     const track = stream.getAudioTracks()[0]
     const settings = track.getSettings() as MediaTrackSettings & { latency?: number }
     this.inputLatency = settings.latency ?? 0
+    this.inputRate = settings.sampleRate
+    this.inputLabel = track.label
     const src = this.ctx.createMediaStreamSource(stream)
     const chans = settings.channelCount ?? 1
     const pick = gainNode(this.ctx)
@@ -228,7 +276,7 @@ export class Rig {
     dsp.output.connect(wet).connect(outG)
     inG.connect(dry).connect(outG)
     dsp.update(this.withTap(b.params, tap))
-    return { uid: b.uid, model: b.model, dsp, inG, outG, wet, dry, on: b.on, params: b.params, tap, assetJob: 0 }
+    return { uid: b.uid, model: b.model, dsp, inG, outG, wet, dry, on: b.on, params: b.params, tap, assetJob: 0, latency: 0 }
   }
 
   private disposeSlot(s: Slot) {
@@ -243,6 +291,7 @@ export class Rig {
     if (!s.dsp.setAsset) return
     if (!id) {
       await s.dsp.setAsset(null, s.params)
+      s.latency = 0
       this.onAsset(s.uid, { state: 'ready' })
       return
     }
@@ -257,6 +306,7 @@ export class Rig {
       if (job !== s.assetJob) return
       const info = await s.dsp.setAsset(data, s.params)
       if (job !== s.assetJob) return
+      s.latency = (info && info.latency) || 0
       this.onAsset(s.uid, { state: 'ready', seconds: info ? info.seconds : undefined, info: info || undefined })
     } catch (e) {
       if (job !== s.assetJob) return
@@ -333,6 +383,77 @@ export class Rig {
     prev.connect(this.tail)
   }
 
+  async roundTrip(): Promise<number | null> {
+    const ctx = this.ctx
+    const src = this.source
+    if (!this.stream || !src) return null
+    await ctx.audioWorklet.addModule('/worklets/capture-rec.js')
+    const sr = ctx.sampleRate
+    const rec = new AudioWorkletNode(ctx, 'capture-recorder', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
+    src.connect(rec)
+    const len = Math.round(sr * 0.002)
+    const click = new Float32Array(len).map((_, i) => 0.3 * Math.sin((2 * Math.PI * 2000 * i) / sr) * Math.sin((Math.PI * i) / len))
+    const gap = Math.round(sr * 0.25)
+    const n = 6
+    const buf = ctx.createBuffer(1, gap * n, sr)
+    for (let k = 0; k < n; k++) buf.getChannelData(0).set(click, k * gap)
+    const play = ctx.createBufferSource()
+    play.buffer = buf
+    play.connect(ctx.destination)
+    const g = this.mute.gain
+    const prevMute = g.value
+    g.cancelScheduledValues(0)
+    g.setValueAtTime(0, ctx.currentTime)
+    const start = Math.round((ctx.currentTime + 0.15) * sr)
+    const frames = gap * n + Math.round(sr * 0.3)
+    const chunks: Float32Array[] = []
+    const done = new Promise<void>((resolve) => {
+      rec.port.onmessage = (e) => {
+        const m = e.data as { type: string; data?: Float32Array[]; final?: boolean }
+        if (m.type === 'chunk' && m.data) {
+          chunks.push(m.data[0])
+          if (m.final) resolve()
+        } else if (m.type === 'end') resolve()
+      }
+      setTimeout(resolve, (frames / sr) * 1000 + 3000)
+    })
+    rec.port.postMessage({ cmd: 'rec', start, frames })
+    play.start(start / sr)
+    await done
+    src.disconnect(rec)
+    g.cancelScheduledValues(0)
+    g.setValueAtTime(prevMute, ctx.currentTime)
+    const y = new Float32Array(chunks.reduce((s, c) => s + c.length, 0))
+    let o = 0
+    for (const c of chunks) {
+      y.set(c, o)
+      o += c.length
+    }
+    const lags: number[] = []
+    for (let k = 0; k < n; k++) {
+      let best = 0
+      let at = -1
+      for (let l = 0; l < gap - len; l++) {
+        let acc = 0
+        const base = k * gap + l
+        if (base + len > y.length) break
+        for (let i = 0; i < len; i++) acc += click[i] * y[base + i]
+        if (Math.abs(acc) > best) {
+          best = Math.abs(acc)
+          at = l
+        }
+      }
+      let energy = 0
+      for (let i = 0; i < len; i++) energy += click[i] * click[i]
+      if (at >= 0 && best > energy * 0.01) lags.push(at)
+    }
+    if (lags.length < 3) return null
+    lags.sort((a, b) => a - b)
+    const mid = lags[lags.length >> 1]
+    if (lags.filter((l) => Math.abs(l - mid) < sr * 0.001).length < 3) return null
+    return (mid / sr) * 1000
+  }
+
   levels() {
     const read = (an: AnalyserNode) => {
       const n = Math.min(an.fftSize, 2048)
@@ -358,6 +479,22 @@ export class Rig {
     for (let i = 0; i < m; i++) small[i] = (b[i * 4] + b[i * 4 + 1] + b[i * 4 + 2] + b[i * 4 + 3]) * 0.25
     return yin(small, this.ctx.sampleRate / 4)
   }
+}
+
+function makeContext(opts: RigOptions): AudioContext {
+  const base: AudioContextOptions & { sinkId?: string; renderSizeHint?: string | number } = { latencyHint: opts.latency === 'low' ? 0 : 'balanced' }
+  if (opts.latency === 'low' && 'renderQuantumSize' in BaseAudioContext.prototype) base.renderSizeHint = 64
+  const tries: (typeof base)[] = []
+  if (opts.sinkId && 'setSinkId' in AudioContext.prototype) tries.push({ ...base, sinkId: opts.sinkId })
+  tries.push(base, { latencyHint: base.latencyHint })
+  for (const t of tries) {
+    try {
+      return new AudioContext(t)
+    } catch {
+      continue
+    }
+  }
+  return new AudioContext()
 }
 
 function yin(x: Float32Array, sr: number) {

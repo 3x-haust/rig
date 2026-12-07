@@ -11,7 +11,7 @@ const full = local && existsSync(local) ? JSON.parse(readFileSync(local, 'utf8')
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined && o[k] !== '').map((k) => [k, o[k]]))
 
 const pedals = full.pedals.map((p) => ({
-  ...pick(p, ['id', 'brand', 'name', 'category', 'widthIn', 'heightIn']),
+  ...pick(p, ['id', 'brand', 'name', 'category', 'subcategory', 'instrument', 'tags', 'widthIn', 'heightIn']),
   px: [p.imageWidthPx, p.imageHeightPx],
   controls: p.controls,
   dsp: p.dsp,

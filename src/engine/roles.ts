@@ -835,6 +835,7 @@ const INERT: [RegExp, string][] = [
 export function inertReason(id: string, role: string, options?: (string | null | undefined)[]): string | null {
   const opts = (options ?? []).filter(Boolean).map((o) => String(o).toUpperCase())
   if (opts.length > 1 && opts.every((o) => /^(UN)?LATCH$|^MOMENTARY$|^BYPASS$|^ALT$/.test(o))) return 'footswitch latch or momentary behaviour'
+  if (opts.length > 1 && opts.every((o) => /^(MUTE|REDUCTION)$/.test(o))) return 'what the footswitch does (MUTE turns it into a tuner mute)'
   if (/^(encoder_\d|joystick|expression|page_(left|right)|home|view|action)$/.test(id)) return 'screen navigation on the unit'
   if (/^phones(_\d)?$/.test(id)) return 'headphone output level'
   if (/^(drums|rhythm_level|bass)$/.test(id) && role === 'character') return 'backing band level (RIG does not generate the accompaniment)'

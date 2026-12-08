@@ -11,9 +11,9 @@ Every control of every pedal and amp with photo controls, rendered natively thro
 
 ## Totals
 
-- Before: 2800/3820 live (73.3 %), 22 near-dead, 998 dead; 302 inert by design
-- After: 3639/3820 live (95.3 %), 10 near-dead, 171 dead; 302 inert by design
-- After, whole-signal measure: 3600/3820 live (94.2 %), 42 near-dead, 178 dead; 302 inert by design
+- Before: 2800/3818 live (73.3 %), 22 near-dead, 996 dead; 304 inert by design
+- After: 3637/3818 live (95.3 %), 10 near-dead, 171 dead; 304 inert by design
+- After, whole-signal measure: 3598/3818 live (94.2 %), 42 near-dead, 178 dead; 304 inert by design
 - Live only together with another control: 166
 
 ## Dead or near-dead now
@@ -186,6 +186,7 @@ Every control of every pedal and amp with photo controls, rendered natively thro
 - acts only while the effect is switched on or between speeds (rise/ramp time) (5): behringer-uv300 RISE; boss-vb2w RISE TIME; chasebliss-thermae GLIDE; strymon-ola RAMP SPEED | ENV SENS; tcelectronic-shaker RISE TIME
 - footswitch latch, momentary or performance (FLEX) behaviour (5): digitech-drop MOMENTARY; digitech-ricochet MOMENTARY; digitech-whammy-dt MOMENTARY; ehx-pitchfork LATCH; eventide-pitchfactor FLEX
 - headphone output level (3): darkglass-element PHONES 1; darkglass-element PHONES 2; line6-helix PHONES
+- what the footswitch does (MUTE turns it into a tuner mute) (2): behringer-nr300 MODE; boss-ns2 MODE
 - footswitch latch or momentary behaviour (2): behringer-uv300 MODE; boss-vb2w MODE
 - backing band level (RIG does not generate the accompaniment) (1): digitech-trio DRUMS
 - power or standby (1): ehx-og-memory-man POWER
@@ -322,11 +323,10 @@ Every control of every pedal and amp with photo controls, rendered natively thro
 - positions do nothing (gain) (1): ehx-germanium-big-muff-pi OVERDRIVE (dead, -200 dB)
 - positions do nothing (order) (1): keeley-dark-side ORDER (dead, -200 dB)
 
-### noise-gate (12)
+### noise-gate (10)
 
 - role threshold not used by the family (5): behringer-nr300 THRESH (dead, -45.5 dB); boss-ns2 THRESHOLD (near-dead, -37.2 dB); mxr-m195 TRIGGER (near-dead, -32.5 dB); tc-iron-curtain THRESHOLD (dead, -45.5 dB); tc-sentry THRESHOLD (dead, -45.5 dB)
 - role release not used by the family (4): behringer-nr300 DECAY (dead, -200 dB); boss-ns2 DECAY (dead, -200 dB); tc-iron-curtain DECAY (dead, -200 dB); tc-sentry DECAY (dead, -200 dB)
-- positions do nothing (mode) (2): behringer-nr300 MODE (dead, -200 dB); boss-ns2 MODE (dead, -200 dB)
 - positions do nothing (range) (1): mxr-m135 HI TRIGGER RANGE (dead, -52 dB)
 
 ### octave (7)

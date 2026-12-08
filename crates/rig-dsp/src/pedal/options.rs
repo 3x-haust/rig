@@ -95,12 +95,6 @@ pub fn option_effect(role: &str, text: &str) -> Option<Effect> {
     if o.is_empty() {
         return None;
     }
-    if o == "mute" {
-        return Some(Effect::with(LEVEL, -120.0));
-    }
-    if o == "reduction" {
-        return Some(Effect::default());
-    }
     let mut e = Effect::default();
     let f = hz(o);
     if f != 0.0 && !f.is_nan() {

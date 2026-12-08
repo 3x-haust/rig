@@ -135,3 +135,9 @@
 - 사용자 실측 화면 표시 47ms (RIG 자체 ~0, 나머지는 브라우저·OS). 내역(입력/브라우저/출력)과 장비는 아직 못 들음
 - 사용자: "브라우저 기반인데 ASIO 써서 빠르게 못 하나" → 브라우저는 ASIO 불가. 제안: 웹 화면은 그대로, 소리 처리는 로컬 도우미 앱(맥 CoreAudio / 윈도우 ASIO, 목표 3~6ms)이 하고 localhost로 연결. 엔진(C++)은 그대로, 페달 회로(Web Audio 노드 기반 families.ts)는 네이티브로 옮겨야 함 → 큰 작업
 - 답 대기: 진행 여부, 어느 OS(맥/윈도우/둘 다)
+
+## 결정: PC 앱으로 (2026-12-08)
+- 사용자: 맥·윈도우 둘 다, 러스트 등으로 성능 좋게. 지금 화면 조잡 → PC 관례 지키면서 멀티이펙 쓰는 느낌, 치밀한 UI/UX
+- 정함: Tauri(화면) + 러스트 소리 엔진(맥 CoreAudio, 윈도우 ASIO/WASAPI), 목표 3~6ms. 플러그인(VST3/AU)은 나중. 웹은 닫음(앱 내려받기 준비되면 내림)
+- 작업 폴더: ~/Personal/rig-wt/desktop (branch desktop). 엔진 rig-wt/engine(desktop-engine), 페달 회로 rig-wt/dsp(desktop-dsp), 설계 문서 desktop/docs/design
+- 순서: 엔진·회로·설계 동시 → 설계 확인 → Tauri 화면 → 윈도우 빌드(CI)·배포

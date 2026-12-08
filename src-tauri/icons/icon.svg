@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="cap" cx="50%" cy="40%" r="60%">
+      <stop offset="0" stop-color="#D9D7D1"/>
+      <stop offset="0.55" stop-color="#9DA0A4"/>
+      <stop offset="1" stop-color="#5E6166"/>
+    </radialGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="184" fill="#26272A"/>
+  <rect x="100" y="100" width="824" height="824" rx="184" fill="none" stroke="#3E4145" stroke-width="8"/>
+  <rect x="236" y="214" width="552" height="168" rx="14" fill="#15181A"/>
+  <text x="512" y="335" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="700" font-size="124" letter-spacing="18" fill="#ECEAE4">RIG</text>
+  <circle cx="512" cy="455" r="15" fill="#FF5D4A"/>
+  <circle cx="512" cy="660" r="168" fill="#1B1C1E"/>
+  <circle cx="512" cy="660" r="140" fill="url(#cap)"/>
+  <circle cx="512" cy="660" r="96" fill="none" stroke="#6A6E73" stroke-width="6"/>
+</svg>

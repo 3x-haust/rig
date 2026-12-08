@@ -1,0 +1,68 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            args: --target aarch64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            args: --target x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            args: --features asio
+    runs-on: ${{ matrix.os }}
+    env:
+      CPAL_ASIO_DIR: ${{ github.workspace }}\asio
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: release-${{ matrix.target }}
+      - name: ASIO SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o asio.zip https://www.steinberg.net/asiosdk
+          7z x -oasio-tmp asio.zip
+          $inner = Get-ChildItem asio-tmp -Directory | Select-Object -First 1
+          Move-Item $inner.FullName asio
+          if (-not (Test-Path asio\common)) { throw "unexpected ASIO SDK layout" }
+      - run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: RIG ${{ github.ref_name }}
+          releaseBody: |
+            맥(Apple 실리콘·인텔)과 윈도우용 RIG예요.
+
+            - 맥: `.dmg`를 열고 RIG를 응용 프로그램으로 옮겨요. 처음 열 때 막히면 시스템 설정 → 개인정보 보호 및 보안 → 「그래도 열기」.
+            - 윈도우: `-setup.exe`를 실행해요. 「Windows의 PC 보호」가 뜨면 「추가 정보」 → 「실행」. 오디오 인터페이스의 ASIO 드라이버를 쓰면 지연이 가장 짧아요.
+          releaseDraft: false
+          prerelease: true
+          args: ${{ matrix.args }}

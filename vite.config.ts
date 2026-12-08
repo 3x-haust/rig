@@ -3,6 +3,8 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react()],
-  optimizeDeps: { exclude: ['rig-engine'] },
-  build: { chunkSizeWarningLimit: 1200 },
+  clearScreen: false,
+  server: { port: 5173, strictPort: true },
+  envPrefix: ['VITE_', 'TAURI_ENV_'],
+  build: { target: 'safari15', chunkSizeWarningLimit: 1200 },
 })

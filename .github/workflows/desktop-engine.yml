@@ -1,0 +1,60 @@
+name: desktop-engine
+
+on:
+  push:
+    branches: [desktop-engine, desktop]
+    paths: ["crates/**", "third_party/**", "Cargo.*", ".github/workflows/desktop-engine.yml"]
+  pull_request:
+    paths: ["crates/**", "third_party/**", "Cargo.*", ".github/workflows/desktop-engine.yml"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --workspace --exclude rig-app --all-targets
+      - run: cargo test --workspace --exclude rig-dsp --exclude rig-app
+      - run: cargo build --release -p rig-cli
+      - name: Offline render and benchmark
+        run: |
+          ./target/release/rig fetch
+          ./target/release/rig di --out target/di.wav
+          ./target/release/rig render --chain crates/rig-cli/chains/amp-cab.json --in target/di.wav --out target/out.wav --tail 1
+          ./target/release/rig bench --block 64 --seconds 3
+
+  windows:
+    runs-on: windows-latest
+    env:
+      CPAL_ASIO_DIR: ${{ github.workspace }}\asio
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: ASIO SDK
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o asio.zip https://www.steinberg.net/asiosdk
+          7z x -oasio-tmp asio.zip
+          $inner = Get-ChildItem asio-tmp -Directory | Select-Object -First 1
+          Move-Item $inner.FullName asio
+          if (-not (Test-Path asio\common)) { throw "unexpected ASIO SDK layout" }
+      - run: cargo build --workspace --exclude rig-app --all-targets --features rig-cli/asio
+      - run: cargo test --workspace --exclude rig-dsp --exclude rig-app --features rig-cli/asio
+      - run: cargo build --release -p rig-cli --features asio
+      - name: Offline render and benchmark
+        shell: pwsh
+        run: |
+          ./target/release/rig.exe fetch
+          ./target/release/rig.exe di --out target/di.wav
+          ./target/release/rig.exe render --chain crates/rig-cli/chains/amp-cab.json --in target/di.wav --out target/out.wav --tail 1
+          ./target/release/rig.exe bench --block 64 --seconds 3

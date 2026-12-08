@@ -1,132 +1,113 @@
-import { useRef, useState } from 'react'
-import type { KnobStyle, ParamDef } from '../audio/types'
+import { useEffect, useRef, useState } from 'react'
+import type { ParamDef } from '../gear/types'
+import { fmt, isStepped, parseValue, toT } from '../gear/format'
+import { useKnobInput } from './knobInput'
+import { menuFromEvent } from './ContextMenu'
+import { getState } from '../app/store'
+import { isMac } from '../platform'
 
-const SWEEP = 300
+const SWEEP = 270
 
-export function fmt(p: ParamDef, v: number) {
-  if (p.show) return p.show(v)
-  if (p.unit === 'dB') return `${v > 0 ? '+' : ''}${v.toFixed(1)}dB`
-  return v.toFixed(1)
-}
-
-export function useDrag(p: ParamDef, value: number, onChange: (v: number) => void, axis: 'y' | 'x' = 'y') {
-  const start = useRef<{ y: number; v: number } | null>(null)
-  const [active, setActive] = useState(false)
-  const range = p.max - p.min
-  const snap = (v: number) => {
-    const s = p.step ?? range / 100
-    return Math.min(p.max, Math.max(p.min, Math.round(v / s) * s))
-  }
-  return {
-    active,
-    handlers: {
-      onPointerDown(e: React.PointerEvent) {
-        e.preventDefault()
-        e.stopPropagation()
-        ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
-        start.current = { y: axis === 'y' ? e.clientY : -e.clientX, v: value }
-        setActive(true)
-      },
-      onPointerMove(e: React.PointerEvent) {
-        if (!start.current) return
-        const pos = axis === 'y' ? e.clientY : -e.clientX
-        const dy = start.current.y - pos
-        const scale = e.shiftKey ? 900 : 180
-        onChange(snap(start.current.v + (dy / scale) * range))
-      },
-      onPointerUp() {
-        start.current = null
-        setActive(false)
-      },
-      onPointerCancel() {
-        start.current = null
-        setActive(false)
-      },
-      onDoubleClick(e: React.MouseEvent) {
-        e.stopPropagation()
-        onChange(p.default)
-      },
-      onWheel(e: React.WheelEvent) {
-        const d = -Math.sign(e.deltaY) * (p.step ?? range / 100) * (e.shiftKey ? 1 : 3)
-        onChange(snap(value + d))
-      },
-    },
-  }
-}
-
-export function Knob({
-  p,
-  value,
-  onChange,
-  look,
-  size = 44,
-  ink,
-}: {
-  p: ParamDef
+export interface KnobProps {
+  def: ParamDef
   value: number
-  onChange: (v: number) => void
-  look: KnobStyle
+  onChange: (v: number, group: string) => void
+  name: string
   size?: number
-  ink?: string
-}) {
-  const { active, handlers } = useDrag(p, value, onChange)
-  const t = (value - p.min) / (p.max - p.min)
-  const angle = -SWEEP / 2 + t * SWEEP
+  showLabel?: boolean
+  showValue?: boolean
+  className?: string
+  tip?: string
+}
+
+export function Knob({ def, value, onChange, name, size = 52, showLabel = true, showValue = true, className = '', tip }: KnobProps) {
+  const k = useKnobInput({ def, value, onChange })
+  const [editing, setEditing] = useState(false)
+  const t = toT(def, value)
+  const stepped = isStepped(def)
+  const n = def.max - def.min + 1
+  const angle = stepped && n > 1 ? -SWEEP / 2 + ((value - def.min) / (n - 1)) * SWEEP : -SWEEP / 2 + t * SWEEP
+  const text = fmt(def, value)
+  const r = size / 2
+
   return (
-    <div className={`knob-wrap${active ? ' active' : ''}`} style={{ color: ink }}>
+    <div className={`knob ${className}`} style={{ '--kd': `${size}px` } as React.CSSProperties}>
+      {showLabel && <div className="knob-label">{def.label}</div>}
       <div
-        className={`knob knob-${look}`}
-        style={{ width: size, height: size }}
+        ref={k.ref as React.RefObject<HTMLDivElement>}
+        className={`knob-face${k.dragging ? ' dragging' : ''}`}
         role="slider"
-        aria-label={p.label}
-        aria-valuemin={p.min}
-        aria-valuemax={p.max}
-        aria-valuenow={value}
         tabIndex={0}
+        aria-label={`${name} ${def.label}`}
+        aria-valuemin={def.min}
+        aria-valuemax={def.max}
+        aria-valuenow={value}
+        aria-valuetext={text}
+        data-tip={tip}
+        {...k.handlers}
         onKeyDown={(e) => {
-          const s = p.step ?? (p.max - p.min) / 100
-          if (e.key === 'ArrowUp' || e.key === 'ArrowRight') onChange(Math.min(p.max, value + s * 5))
-          if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') onChange(Math.max(p.min, value - s * 5))
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            setEditing(true)
+            return
+          }
+          k.handlers.onKeyDown(e)
         }}
-        {...handlers}
+        onContextMenu={(e) =>
+          menuFromEvent(e, [
+            { label: '처음 값으로', hint: `${isMac ? '⌥' : 'Alt+'}클릭`, run: k.reset },
+            { label: '값 입력…', run: () => setEditing(true) },
+            '-',
+            { label: 'MIDI 연결…', disabled: true },
+            { label: 'MIDI 연결 지우기', disabled: true },
+            '-',
+            { label: '익스프레션에 연결…', disabled: true },
+          ])
+        }
       >
-        <div className="knob-skirt" />
-        <div className="knob-cap" style={{ transform: `rotate(${angle}deg)` }}>
-          <div className="knob-pointer" />
-        </div>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+          <circle cx={r} cy={r} r={r - 1} className="knob-ring" />
+          <circle cx={r} cy={r} r={r - 4} className="knob-cap" />
+          <line x1={r} y1={r} x2={r} y2={5} className="knob-ptr" transform={`rotate(${angle} ${r} ${r})`} />
+        </svg>
+        {k.bubble && !showValue && <div className="knob-bubble num">{text}</div>}
+        {k.bubble && showValue && k.dragging && <div className="knob-bubble num">{text}</div>}
       </div>
-      <div className="knob-label">{p.label}</div>
-      <div className="knob-value">{fmt(p, value)}</div>
+      {showValue &&
+        (editing ? (
+          <ValueEntry def={def} value={value} onDone={(v) => {
+            setEditing(false)
+            if (v !== null) onChange(v, `entry:${Date.now()}`)
+          }} />
+        ) : (
+          <button className="knob-value disp num" tabIndex={-1} onClick={() => setEditing(true)} aria-label={`${def.label} 값 입력`}>
+            {text}
+          </button>
+        ))}
     </div>
   )
 }
 
-export function MiniSlider({ p, value, onChange, ink }: { p: ParamDef; value: number; onChange: (v: number) => void; ink?: string }) {
-  const { handlers } = useDrag(p, value, onChange)
-  const t = (value - p.min) / (p.max - p.min)
+export function ValueEntry({ def, value, onDone }: { def: ParamDef; value: number; onDone: (v: number | null) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  const [text, setText] = useState(fmt(def, value))
+  useEffect(() => {
+    ref.current?.select()
+  }, [])
+  const tempo = getState().metronome.bpm
   return (
-    <div className="mini" style={{ color: ink }} title={`${p.label} ${fmt(p, value)}`}>
-      <div className="mini-track" {...handlers}>
-        <div className="mini-cap" style={{ bottom: `calc(${t * 100}% - 6px)` }} />
-      </div>
-      <div className="mini-label">{p.label}</div>
-    </div>
-  )
-}
-
-export function Toggle({ p, value, onChange, ink }: { p: ParamDef; value: number; onChange: (v: number) => void; ink?: string }) {
-  return (
-    <button
-      className={`toggle${value ? ' on' : ''}`}
-      style={{ color: ink }}
-      onClick={(e) => {
+    <input
+      ref={ref}
+      className="knob-value knob-entry disp num"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      aria-label={`${def.label} 값`}
+      onKeyDown={(e) => {
         e.stopPropagation()
-        onChange(value ? 0 : 1)
+        if (e.key === 'Enter') onDone(parseValue(def, text, tempo))
+        if (e.key === 'Escape') onDone(null)
       }}
-      onPointerDown={(e) => e.stopPropagation()}
-    >
-      <span className="toggle-bat" />
-      <span className="toggle-label">{p.label}</span>
-    </button>
+      onBlur={() => onDone(null)}
+    />
   )
 }

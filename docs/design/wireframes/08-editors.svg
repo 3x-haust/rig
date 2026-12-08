@@ -1,0 +1,327 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="2016" viewBox="0 0 1180 2016" font-family="-apple-system, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"><title>편집 패널 변형</title>
+<rect x="0.0" y="0.0" width="1180.0" height="2016.0" fill="#FFFFFF"/>
+<text x="20.0" y="34.0" font-size="14" fill="#222" font-weight="600" text-anchor="start">페달 · 사진 노브 있음</text>
+<rect x="20.0" y="44.0" width="1140.0" height="354.0" fill="#2A2C2F"/>
+<line x1="20.0" y1="44.0" x2="1160.0" y2="44.0" stroke="#1B1C1E" stroke-width="1"/>
+<rect x="36.0" y="56.0" width="34.0" height="20.0" rx="10" fill="#5BD16B" opacity="0.9"/>
+<circle cx="60.0" cy="66.0" r="7.0" fill="#ECEAE4"/>
+<circle cx="86.0" cy="66.0" r="7.0" fill="#F3B23A" opacity="0.25"/>
+<circle cx="86.0" cy="66.0" r="4.0" fill="#F3B23A"/>
+<text x="98.0" y="70.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">오버드라이브</text>
+<text x="186.0" y="71.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="start">Ibanez</text>
+<text x="242.0" y="71.0" font-size="15" fill="#ECEAE4" font-weight="600" text-anchor="start">TS9 Tube Screamer</text>
+<rect x="404.2" y="55.0" width="113.6" height="22.0" rx="11" fill="#15181A"/>
+<text x="414.2" y="70.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">회로 · 캡처 3개 섞음</text>
+<rect x="1116.0" y="54.0" width="28.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1130.0" y="70.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">⋯</text>
+<rect x="1016.0" y="54.0" width="92.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1062.0" y="70.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">장비 바꾸기</text>
+<rect x="916.0" y="54.0" width="92.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="962.0" y="70.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">소리 고르기</text>
+<line x1="20.0" y1="88.0" x2="1160.0" y2="88.0" stroke="#3E4145" stroke-width="1"/>
+<rect x="185.7" y="379.0" width="156.6" height="3.0" fill="#000" opacity="0.35"/>
+<rect x="185.7" y="108.0" width="156.6" height="270.0" rx="3" fill="#6B6F74"/>
+<line x1="185.7" y1="108.0" x2="342.3" y2="378.0" stroke="#5D6166" stroke-width="1"/>
+<line x1="342.3" y1="108.0" x2="185.7" y2="378.0" stroke="#5D6166" stroke-width="1"/>
+<circle cx="224.8" cy="162.0" r="9.0" fill="#2C2E31" stroke="#8A8F95" stroke-width="1"/>
+<circle cx="264.0" cy="162.0" r="9.0" fill="#2C2E31" stroke="#8A8F95" stroke-width="1"/>
+<circle cx="303.1" cy="162.0" r="9.0" fill="#2C2E31" stroke="#8A8F95" stroke-width="1"/>
+<text x="264.0" y="247.0" font-size="11" fill="#E2E2E2" font-weight="400" text-anchor="middle">큰 사진 · 노브 직접 돌림</text>
+<line x1="476.0" y1="104.0" x2="476.0" y2="382.0" stroke="#3E4145" stroke-width="1"/>
+<circle cx="544.0" cy="237.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="544.0" y1="237.0" x2="527.2" y2="224.8" stroke="#ECEAE4" stroke-width="2"/>
+<circle cx="544.0" cy="237.0" r="30.0" fill="none" stroke="#6FA8FF" stroke-width="2"/>
+<text x="544.0" y="203.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">DRIVE</text>
+<rect x="514.0" y="269.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="544.0" y="283.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">3.0</text>
+<circle cx="632.0" cy="237.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="632.0" y1="237.0" x2="629.1" y2="216.4" stroke="#ECEAE4" stroke-width="2"/>
+<text x="632.0" y="203.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">TONE</text>
+<rect x="602.0" y="269.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="632.0" y="283.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">4.3</text>
+<circle cx="720.0" cy="237.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="720.0" y1="237.0" x2="732.7" y2="220.6" stroke="#ECEAE4" stroke-width="2"/>
+<text x="720.0" y="203.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">LEVEL</text>
+<rect x="690.0" y="269.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="720.0" y="283.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">5.6</text>
+<circle cx="808.0" cy="237.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="808.0" y1="237.0" x2="828.7" y2="234.7" stroke="#ECEAE4" stroke-width="2"/>
+<text x="808.0" y="203.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">모드</text>
+<rect x="778.0" y="269.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="808.0" y="283.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">6.9</text>
+<circle cx="896.0" cy="237.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="896.0" y1="237.0" x2="912.0" y2="250.3" stroke="#ECEAE4" stroke-width="2"/>
+<text x="896.0" y="203.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">입력</text>
+<rect x="866.0" y="269.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="896.0" y="283.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">8.2</text>
+<circle cx="984.0" cy="237.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="984.0" y1="237.0" x2="963.3" y2="238.6" stroke="#ECEAE4" stroke-width="2"/>
+<text x="984.0" y="203.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">BASS</text>
+<rect x="954.0" y="269.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="984.0" y="283.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">9.5</text>
+<circle cx="1072.0" cy="237.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="1072.0" y1="237.0" x2="1056.4" y2="223.2" stroke="#ECEAE4" stroke-width="2"/>
+<text x="1072.0" y="203.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">MID</text>
+<rect x="1042.0" y="269.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="1072.0" y="283.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">0.8</text>
+<circle cx="801.0" cy="384.0" r="3.5" fill="#ECEAE4"/>
+<circle cx="815.0" cy="384.0" r="3.5" fill="#5A5F65"/>
+<text x="20.0" y="428.0" font-size="14" fill="#222" font-weight="600" text-anchor="start">앰프 · 사진 노브 + 캡처 섞기</text>
+<rect x="20.0" y="438.0" width="1140.0" height="354.0" fill="#2A2C2F"/>
+<line x1="20.0" y1="438.0" x2="1160.0" y2="438.0" stroke="#1B1C1E" stroke-width="1"/>
+<rect x="36.0" y="450.0" width="34.0" height="20.0" rx="10" fill="#5BD16B" opacity="0.9"/>
+<circle cx="60.0" cy="460.0" r="7.0" fill="#ECEAE4"/>
+<circle cx="86.0" cy="460.0" r="7.0" fill="#EF5A43" opacity="0.25"/>
+<circle cx="86.0" cy="460.0" r="4.0" fill="#EF5A43"/>
+<text x="98.0" y="464.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">앰프</text>
+<text x="134.0" y="465.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="start">Fender</text>
+<text x="190.0" y="465.0" font-size="15" fill="#ECEAE4" font-weight="600" text-anchor="start">'65 Deluxe Reverb</text>
+<rect x="352.2" y="449.0" width="300.8" height="22.0" rx="11" fill="#15181A"/>
+<text x="362.2" y="464.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">NAM 캡처 · 만든 사람 ○○ · Powered by TONE3000</text>
+<rect x="1116.0" y="448.0" width="28.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1130.0" y="464.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">⋯</text>
+<rect x="1016.0" y="448.0" width="92.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1062.0" y="464.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">장비 바꾸기</text>
+<rect x="916.0" y="448.0" width="92.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="962.0" y="464.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">소리 고르기</text>
+<line x1="20.0" y1="482.0" x2="1160.0" y2="482.0" stroke="#3E4145" stroke-width="1"/>
+<rect x="52.0" y="726.3" width="424.0" height="3.0" fill="#000" opacity="0.35"/>
+<rect x="52.0" y="548.7" width="424.0" height="176.7" rx="3" fill="#6B6F74"/>
+<line x1="52.0" y1="548.7" x2="476.0" y2="725.3" stroke="#5D6166" stroke-width="1"/>
+<line x1="476.0" y1="548.7" x2="52.0" y2="725.3" stroke="#5D6166" stroke-width="1"/>
+<circle cx="158.0" cy="584.0" r="9.0" fill="#2C2E31" stroke="#8A8F95" stroke-width="1"/>
+<circle cx="264.0" cy="584.0" r="9.0" fill="#2C2E31" stroke="#8A8F95" stroke-width="1"/>
+<circle cx="370.0" cy="584.0" r="9.0" fill="#2C2E31" stroke="#8A8F95" stroke-width="1"/>
+<text x="264.0" y="641.0" font-size="11" fill="#E2E2E2" font-weight="400" text-anchor="middle">큰 사진 · 노브 직접 돌림</text>
+<line x1="476.0" y1="498.0" x2="476.0" y2="776.0" stroke="#3E4145" stroke-width="1"/>
+<circle cx="544.0" cy="631.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="544.0" y1="631.0" x2="527.2" y2="618.8" stroke="#ECEAE4" stroke-width="2"/>
+<circle cx="544.0" cy="631.0" r="30.0" fill="none" stroke="#6FA8FF" stroke-width="2"/>
+<text x="544.0" y="597.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">GAIN</text>
+<rect x="514.0" y="663.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="544.0" y="677.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">3.0</text>
+<circle cx="632.0" cy="631.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="632.0" y1="631.0" x2="629.1" y2="610.4" stroke="#ECEAE4" stroke-width="2"/>
+<text x="632.0" y="597.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">BASS</text>
+<rect x="602.0" y="663.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="632.0" y="677.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">4.3</text>
+<circle cx="720.0" cy="631.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="720.0" y1="631.0" x2="732.7" y2="614.6" stroke="#ECEAE4" stroke-width="2"/>
+<text x="720.0" y="597.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">MID</text>
+<rect x="690.0" y="663.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="720.0" y="677.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">5.6</text>
+<circle cx="808.0" cy="631.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="808.0" y1="631.0" x2="828.7" y2="628.7" stroke="#ECEAE4" stroke-width="2"/>
+<text x="808.0" y="597.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">TREBLE</text>
+<rect x="778.0" y="663.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="808.0" y="677.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">6.9</text>
+<circle cx="896.0" cy="631.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="896.0" y1="631.0" x2="912.0" y2="644.3" stroke="#ECEAE4" stroke-width="2"/>
+<text x="896.0" y="597.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">PRESENCE</text>
+<rect x="866.0" y="663.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="896.0" y="677.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">8.2</text>
+<circle cx="984.0" cy="631.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="984.0" y1="631.0" x2="963.3" y2="632.6" stroke="#ECEAE4" stroke-width="2"/>
+<text x="984.0" y="597.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">MASTER</text>
+<rect x="954.0" y="663.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="984.0" y="677.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">9.5</text>
+<circle cx="1072.0" cy="631.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="1072.0" y1="631.0" x2="1056.4" y2="617.2" stroke="#ECEAE4" stroke-width="2"/>
+<text x="1072.0" y="597.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">입력</text>
+<rect x="1042.0" y="663.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="1072.0" y="677.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">0.8</text>
+<circle cx="801.0" cy="778.0" r="3.5" fill="#ECEAE4"/>
+<circle cx="815.0" cy="778.0" r="3.5" fill="#5A5F65"/>
+<text x="20.0" y="822.0" font-size="14" fill="#222" font-weight="600" text-anchor="start">캐비닛 · IR 고르기</text>
+<rect x="20.0" y="832.0" width="1140.0" height="354.0" fill="#2A2C2F"/>
+<line x1="20.0" y1="832.0" x2="1160.0" y2="832.0" stroke="#1B1C1E" stroke-width="1"/>
+<rect x="36.0" y="844.0" width="34.0" height="20.0" rx="10" fill="#5BD16B" opacity="0.9"/>
+<circle cx="60.0" cy="854.0" r="7.0" fill="#ECEAE4"/>
+<circle cx="86.0" cy="854.0" r="7.0" fill="#C08A5A" opacity="0.25"/>
+<circle cx="86.0" cy="854.0" r="4.0" fill="#C08A5A"/>
+<text x="98.0" y="858.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">캐비닛</text>
+<text x="147.0" y="859.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="start">Marshall</text>
+<text x="219.0" y="859.0" font-size="15" fill="#ECEAE4" font-weight="600" text-anchor="start">1960A 4x12</text>
+<rect x="321.0" y="843.0" width="156.8" height="22.0" rx="11" fill="#15181A"/>
+<text x="331.0" y="858.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">IR · G12M 25 · SM57</text>
+<rect x="1116.0" y="842.0" width="28.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1130.0" y="858.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">⋯</text>
+<rect x="1016.0" y="842.0" width="92.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1062.0" y="858.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">장비 바꾸기</text>
+<rect x="916.0" y="842.0" width="92.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="962.0" y="858.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">소리 고르기</text>
+<line x1="20.0" y1="876.0" x2="1160.0" y2="876.0" stroke="#3E4145" stroke-width="1"/>
+<rect x="129.0" y="1167.0" width="270.0" height="3.0" fill="#000" opacity="0.35"/>
+<rect x="129.0" y="896.0" width="270.0" height="270.0" rx="3" fill="#6B6F74"/>
+<line x1="129.0" y1="896.0" x2="399.0" y2="1166.0" stroke="#5D6166" stroke-width="1"/>
+<line x1="399.0" y1="896.0" x2="129.0" y2="1166.0" stroke="#5D6166" stroke-width="1"/>
+<text x="264.0" y="1035.0" font-size="11" fill="#E2E2E2" font-weight="400" text-anchor="middle">큰 사진 · 노브 직접 돌림</text>
+<line x1="476.0" y1="892.0" x2="476.0" y2="1170.0" stroke="#3E4145" stroke-width="1"/>
+<rect x="500.0" y="892.0" width="267.1" height="278.0" rx="4" fill="#15181A"/>
+<rect x="504.0" y="898.0" width="259.1" height="26.0" rx="3" fill="#4A4E53"/>
+<text x="514.0" y="916.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start">G12M 25 · SM57 · 가운데</text>
+<text x="514.0" y="944.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">G12M 25 · SM57 · 가장자리</text>
+<text x="514.0" y="972.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">V30 · MD421</text>
+<text x="514.0" y="1000.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">내 IR 파일…</text>
+<circle cx="826.2" cy="1025.0" r="24.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="826.2" y1="1025.0" x2="810.7" y2="1013.7" stroke="#ECEAE4" stroke-width="2"/>
+<text x="826.2" y="993.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">로우컷</text>
+<rect x="796.2" y="1055.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="826.2" y="1069.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">80 Hz</text>
+<circle cx="912.5" cy="1025.0" r="24.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="912.5" y1="1025.0" x2="903.7" y2="1007.9" stroke="#ECEAE4" stroke-width="2"/>
+<text x="912.5" y="993.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">하이컷</text>
+<rect x="882.5" y="1055.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="912.5" y="1069.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">8.0 k</text>
+<circle cx="998.7" cy="1025.0" r="24.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="998.7" y1="1025.0" x2="998.7" y2="1005.8" stroke="#ECEAE4" stroke-width="2"/>
+<text x="998.7" y="993.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">레벨</text>
+<rect x="968.7" y="1055.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="998.7" y="1069.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">0.0 dB</text>
+<circle cx="1084.9" cy="1025.0" r="24.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="1084.9" y1="1025.0" x2="1093.6" y2="1007.9" stroke="#ECEAE4" stroke-width="2"/>
+<text x="1084.9" y="993.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">섞기</text>
+<rect x="1054.9" y="1055.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="1084.9" y="1069.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">0%</text>
+<text x="20.0" y="1216.0" font-size="14" fill="#222" font-weight="600" text-anchor="start">캡처 파일 (NAM·AIDA-X·Proteus)</text>
+<rect x="20.0" y="1226.0" width="1140.0" height="354.0" fill="#2A2C2F"/>
+<line x1="20.0" y1="1226.0" x2="1160.0" y2="1226.0" stroke="#1B1C1E" stroke-width="1"/>
+<rect x="36.0" y="1238.0" width="34.0" height="20.0" rx="10" fill="#5BD16B" opacity="0.9"/>
+<circle cx="60.0" cy="1248.0" r="7.0" fill="#ECEAE4"/>
+<circle cx="86.0" cy="1248.0" r="7.0" fill="#FF8A3A" opacity="0.25"/>
+<circle cx="86.0" cy="1248.0" r="4.0" fill="#FF8A3A"/>
+<text x="98.0" y="1252.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">캡처 파일</text>
+<text x="173.0" y="1253.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="start">내 캡처</text>
+<text x="213.0" y="1253.0" font-size="15" fill="#ECEAE4" font-weight="600" text-anchor="start">Klon 복각 · 12시</text>
+<rect x="340.8" y="1237.0" width="200.0" height="22.0" rx="11" fill="#15181A"/>
+<text x="350.8" y="1252.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">AIDA-X · 48 kHz · 지연 0 ms</text>
+<rect x="1116.0" y="1236.0" width="28.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1130.0" y="1252.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">⋯</text>
+<rect x="1016.0" y="1236.0" width="92.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1062.0" y="1252.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">장비 바꾸기</text>
+<rect x="916.0" y="1236.0" width="92.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="962.0" y="1252.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">소리 고르기</text>
+<line x1="20.0" y1="1270.0" x2="1160.0" y2="1270.0" stroke="#3E4145" stroke-width="1"/>
+<rect x="185.7" y="1561.0" width="156.6" height="3.0" fill="#000" opacity="0.35"/>
+<rect x="185.7" y="1290.0" width="156.6" height="270.0" rx="3" fill="#6B6F74"/>
+<line x1="185.7" y1="1290.0" x2="342.3" y2="1560.0" stroke="#5D6166" stroke-width="1"/>
+<line x1="342.3" y1="1290.0" x2="185.7" y2="1560.0" stroke="#5D6166" stroke-width="1"/>
+<circle cx="224.8" cy="1344.0" r="9.0" fill="#2C2E31" stroke="#8A8F95" stroke-width="1"/>
+<circle cx="264.0" cy="1344.0" r="9.0" fill="#2C2E31" stroke="#8A8F95" stroke-width="1"/>
+<circle cx="303.1" cy="1344.0" r="9.0" fill="#2C2E31" stroke="#8A8F95" stroke-width="1"/>
+<text x="264.0" y="1429.0" font-size="11" fill="#E2E2E2" font-weight="400" text-anchor="middle">큰 사진 · 노브 직접 돌림</text>
+<line x1="476.0" y1="1286.0" x2="476.0" y2="1564.0" stroke="#3E4145" stroke-width="1"/>
+<circle cx="544.0" cy="1419.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="544.0" y1="1419.0" x2="527.2" y2="1406.8" stroke="#ECEAE4" stroke-width="2"/>
+<circle cx="544.0" cy="1419.0" r="30.0" fill="none" stroke="#6FA8FF" stroke-width="2"/>
+<text x="544.0" y="1385.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">입력</text>
+<rect x="514.0" y="1451.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="544.0" y="1465.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">3.0</text>
+<circle cx="632.0" cy="1419.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="632.0" y1="1419.0" x2="629.1" y2="1398.4" stroke="#ECEAE4" stroke-width="2"/>
+<text x="632.0" y="1385.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">DRIVE</text>
+<rect x="602.0" y="1451.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="632.0" y="1465.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">4.3</text>
+<circle cx="720.0" cy="1419.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="720.0" y1="1419.0" x2="732.7" y2="1402.6" stroke="#ECEAE4" stroke-width="2"/>
+<text x="720.0" y="1385.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">TONE</text>
+<rect x="690.0" y="1451.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="720.0" y="1465.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">5.6</text>
+<circle cx="808.0" cy="1419.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="808.0" y1="1419.0" x2="828.7" y2="1416.7" stroke="#ECEAE4" stroke-width="2"/>
+<text x="808.0" y="1385.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">BASS</text>
+<rect x="778.0" y="1451.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="808.0" y="1465.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">6.9</text>
+<circle cx="896.0" cy="1419.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="896.0" y1="1419.0" x2="912.0" y2="1432.3" stroke="#ECEAE4" stroke-width="2"/>
+<text x="896.0" y="1385.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">MID</text>
+<rect x="866.0" y="1451.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="896.0" y="1465.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">8.2</text>
+<circle cx="984.0" cy="1419.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="984.0" y1="1419.0" x2="963.3" y2="1420.6" stroke="#ECEAE4" stroke-width="2"/>
+<text x="984.0" y="1385.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">TREBLE</text>
+<rect x="954.0" y="1451.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="984.0" y="1465.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">9.5</text>
+<circle cx="1072.0" cy="1419.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="1072.0" y1="1419.0" x2="1056.4" y2="1405.2" stroke="#ECEAE4" stroke-width="2"/>
+<text x="1072.0" y="1385.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">출력</text>
+<rect x="1042.0" y="1451.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="1072.0" y="1465.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">0.8</text>
+<text x="20.0" y="1610.0" font-size="14" fill="#222" font-weight="600" text-anchor="start">여러 블록 골랐을 때</text>
+<rect x="20.0" y="1620.0" width="1140.0" height="120.0" fill="#2A2C2F"/>
+<text x="40.0" y="1660.0" font-size="15" fill="#ECEAE4" font-weight="600" text-anchor="start">블록 3개 골라짐</text>
+<text x="40.0" y="1684.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">SP 컴프 · TS9 · 와우</text>
+<rect x="40.0" y="1700.0" width="84.0" height="26.0" rx="4" fill="#4A4E53"/>
+<text x="82.0" y="1717.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">모두 켜기</text>
+<rect x="132.0" y="1700.0" width="84.0" height="26.0" rx="4" fill="#4A4E53"/>
+<text x="174.0" y="1717.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">모두 끄기</text>
+<rect x="224.0" y="1700.0" width="48.0" height="26.0" rx="4" fill="#4A4E53"/>
+<text x="248.0" y="1717.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">복사</text>
+<rect x="280.0" y="1700.0" width="48.0" height="26.0" rx="4" fill="#4A4E53"/>
+<text x="304.0" y="1717.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">복제</text>
+<rect x="336.0" y="1700.0" width="48.0" height="26.0" rx="4" fill="#4A4E53"/>
+<text x="360.0" y="1717.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">빼기</text>
+<text x="1130.0" y="1660.0" font-size="12" fill="#7C8084" font-weight="400" text-anchor="end">노브는 하나만 고르면 다시 보여요</text>
+<text x="20.0" y="1770.0" font-size="14" fill="#222" font-weight="600" text-anchor="start">짧은 창 (높이 &lt; 760): 큰 사진 없이 노브만</text>
+<rect x="20.0" y="1780.0" width="1140.0" height="200.0" fill="#2A2C2F"/>
+<line x1="20.0" y1="1780.0" x2="1160.0" y2="1780.0" stroke="#1B1C1E" stroke-width="1"/>
+<rect x="36.0" y="1790.0" width="34.0" height="20.0" rx="10" fill="#5BD16B" opacity="0.9"/>
+<circle cx="60.0" cy="1800.0" r="7.0" fill="#ECEAE4"/>
+<circle cx="86.0" cy="1800.0" r="7.0" fill="#F3B23A" opacity="0.25"/>
+<circle cx="86.0" cy="1800.0" r="4.0" fill="#F3B23A"/>
+<text x="98.0" y="1804.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">오버드라이브</text>
+<text x="186.0" y="1805.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="start">Ibanez</text>
+<text x="242.0" y="1805.0" font-size="15" fill="#ECEAE4" font-weight="600" text-anchor="start">TS9 Tube Screamer</text>
+<rect x="404.2" y="1789.0" width="113.6" height="22.0" rx="11" fill="#15181A"/>
+<text x="414.2" y="1804.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">회로 · 캡처 3개 섞음</text>
+<rect x="1116.0" y="1788.0" width="28.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1130.0" y="1804.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">⋯</text>
+<rect x="1016.0" y="1788.0" width="92.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1062.0" y="1804.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">장비 바꾸기</text>
+<rect x="916.0" y="1788.0" width="92.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="962.0" y="1804.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">소리 고르기</text>
+<line x1="20.0" y1="1820.0" x2="1160.0" y2="1820.0" stroke="#3E4145" stroke-width="1"/>
+<circle cx="88.0" cy="1900.0" r="22.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="88.0" y1="1900.0" x2="73.8" y2="1889.7" stroke="#ECEAE4" stroke-width="2"/>
+<circle cx="88.0" cy="1900.0" r="26.0" fill="none" stroke="#6FA8FF" stroke-width="2"/>
+<text x="88.0" y="1870.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">DRIVE</text>
+<rect x="58.0" y="1928.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="88.0" y="1942.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">3.0</text>
+<circle cx="176.0" cy="1900.0" r="22.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="176.0" y1="1900.0" x2="173.5" y2="1882.6" stroke="#ECEAE4" stroke-width="2"/>
+<text x="176.0" y="1870.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">TONE</text>
+<rect x="146.0" y="1928.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="176.0" y="1942.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">4.3</text>
+<circle cx="264.0" cy="1900.0" r="22.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="264.0" y1="1900.0" x2="274.8" y2="1886.1" stroke="#ECEAE4" stroke-width="2"/>
+<text x="264.0" y="1870.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">LEVEL</text>
+<rect x="234.0" y="1928.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="264.0" y="1942.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">5.6</text>
+<circle cx="352.0" cy="1900.0" r="22.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="352.0" y1="1900.0" x2="369.5" y2="1898.1" stroke="#ECEAE4" stroke-width="2"/>
+<text x="352.0" y="1870.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">모드</text>
+<rect x="322.0" y="1928.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="352.0" y="1942.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">6.9</text>
+<circle cx="440.0" cy="1900.0" r="22.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="440.0" y1="1900.0" x2="453.6" y2="1911.2" stroke="#ECEAE4" stroke-width="2"/>
+<text x="440.0" y="1870.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">입력</text>
+<rect x="410.0" y="1928.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="440.0" y="1942.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">8.2</text>
+<circle cx="528.0" cy="1900.0" r="22.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="528.0" y1="1900.0" x2="510.5" y2="1901.4" stroke="#ECEAE4" stroke-width="2"/>
+<text x="528.0" y="1870.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">BASS</text>
+<rect x="498.0" y="1928.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="528.0" y="1942.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">9.5</text>
+<circle cx="616.0" cy="1900.0" r="22.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="616.0" y1="1900.0" x2="602.8" y2="1888.4" stroke="#ECEAE4" stroke-width="2"/>
+<text x="616.0" y="1870.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">MID</text>
+<rect x="586.0" y="1928.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="616.0" y="1942.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">0.8</text>
+<circle cx="704.0" cy="1900.0" r="22.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="704.0" y1="1900.0" x2="703.2" y2="1882.4" stroke="#ECEAE4" stroke-width="2"/>
+<text x="704.0" y="1870.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">TREBLE</text>
+<rect x="674.0" y="1928.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="704.0" y="1942.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">2.1</text>
+<circle cx="389.0" cy="1966.0" r="3.5" fill="#ECEAE4"/>
+<circle cx="403.0" cy="1966.0" r="3.5" fill="#5A5F65"/>
+</svg>

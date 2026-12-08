@@ -1,0 +1,16 @@
+[package]
+name = "rig-dsp"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex-lite = "0.1"
+
+[[example]]
+name = "fixtures"
+
+[[example]]
+name = "bench"

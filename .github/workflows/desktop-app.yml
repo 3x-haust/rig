@@ -1,0 +1,71 @@
+name: desktop app
+
+on:
+  push:
+    branches: [desktop, desktop-ui]
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - "public/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "crates/**"
+      - "third_party/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/desktop-app.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - "crates/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/desktop-app.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CPAL_ASIO_DIR: ${{ github.workspace }}\asio
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: desktop-app
+      - name: ASIO SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o asio.zip https://www.steinberg.net/asiosdk
+          7z x -oasio-tmp asio.zip
+          $inner = Get-ChildItem asio-tmp -Directory | Select-Object -First 1
+          Move-Item $inner.FullName asio
+          if (-not (Test-Path asio\common)) { throw "unexpected ASIO SDK layout" }
+      - run: npm ci
+      - run: npm run build
+      - run: cargo test -p rig-app --lib
+      - name: Build app (debug, no bundle)
+        shell: bash
+        run: npx tauri build --debug --no-bundle ${{ runner.os == 'Windows' && '--features asio' || '' }}
+        env:
+          RUSTUP_TOOLCHAIN: stable

@@ -1,0 +1,247 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="1310" viewBox="0 0 1640 1310" font-family="-apple-system, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"><title>설정 창</title>
+<rect x="0.0" y="0.0" width="1640.0" height="1310.0" fill="#FFFFFF"/>
+<rect x="23.0" y="28.0" width="760.0" height="560.0" rx="10" fill="#000" opacity="0.3"/>
+<rect x="20.0" y="20.0" width="760.0" height="560.0" rx="10" fill="#2A2C2F" stroke="#45484D" stroke-width="1"/>
+<circle cx="40.0" cy="38.0" r="6.0" fill="#ED6A5E"/>
+<circle cx="60.0" cy="38.0" r="6.0" fill="#5A5D61"/>
+<circle cx="80.0" cy="38.0" r="6.0" fill="#5A5D61"/>
+<text x="400.0" y="42.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="middle">오디오</text>
+<rect x="194.0" y="60.0" width="76.0" height="48.0" rx="6" fill="#4A4E53"/>
+<rect x="223.0" y="68.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="232.0" y="100.0" font-size="11" fill="#ECEAE4" font-weight="400" text-anchor="middle">오디오</text>
+<rect x="307.0" y="68.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="316.0" y="100.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">MIDI</text>
+<rect x="391.0" y="68.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="400.0" y="100.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">화면</text>
+<rect x="475.0" y="68.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="484.0" y="100.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">라이브러리</text>
+<rect x="559.0" y="68.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="568.0" y="100.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">계정</text>
+<line x1="20.0" y1="114.0" x2="780.0" y2="114.0" stroke="#3E4145" stroke-width="1"/>
+<text x="198.0" y="155.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">입력 장치</text>
+<rect x="210.0" y="138.0" width="300.0" height="26.0" rx="5" fill="#4A4E53"/>
+<text x="220.0" y="155.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">Scarlett 2i2 4th Gen</text>
+<text x="496.0" y="155.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">⌄</text>
+<text x="198.0" y="193.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">기타 단자</text>
+<rect x="210.0" y="176.0" width="180.0" height="26.0" rx="5" fill="#4A4E53"/>
+<text x="220.0" y="193.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">입력 1 (Inst)</text>
+<text x="376.0" y="193.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">⌄</text>
+<rect x="404.0" y="186.0" width="120.0" height="6.0" rx="2" fill="#15181A"/>
+<rect x="405.0" y="187.0" width="59.0" height="4.0" rx="1" fill="#5BD16B"/>
+<circle cx="531.0" cy="189.0" r="3.0" fill="#3A3D41"/>
+<text x="198.0" y="231.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">출력 장치</text>
+<rect x="210.0" y="214.0" width="300.0" height="26.0" rx="5" fill="#4A4E53"/>
+<text x="220.0" y="231.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">Scarlett 2i2 4th Gen</text>
+<text x="496.0" y="231.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">⌄</text>
+<text x="198.0" y="269.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">출력 단자</text>
+<rect x="210.0" y="252.0" width="180.0" height="26.0" rx="5" fill="#4A4E53"/>
+<text x="220.0" y="269.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">출력 1·2</text>
+<text x="376.0" y="269.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">⌄</text>
+<text x="198.0" y="307.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">샘플레이트</text>
+<rect x="210.0" y="290.0" width="180.0" height="26.0" rx="5" fill="#4A4E53"/>
+<text x="220.0" y="307.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">48 kHz (권장)</text>
+<text x="376.0" y="307.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">⌄</text>
+<text x="198.0" y="345.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">버퍼</text>
+<rect x="210.0" y="328.0" width="180.0" height="26.0" rx="5" fill="#4A4E53"/>
+<text x="220.0" y="345.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">128 샘플 (권장)</text>
+<text x="376.0" y="345.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">⌄</text>
+<text x="210.0" y="370.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">끊기면 256으로 올려요</text>
+<line x1="40.0" y1="384.0" x2="760.0" y2="384.0" stroke="#3E4145" stroke-width="1"/>
+<text x="198.0" y="417.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">지연</text>
+<text x="210.0" y="417.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">왕복 약 6.1 ms  (입력 2.9 + 출력 2.9 + 처리 0.3)</text>
+<rect x="210.0" y="430.0" width="110.0" height="26.0" rx="4" fill="#4A4E53"/>
+<text x="265.0" y="447.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">실제로 재기</text>
+<text x="332.0" y="447.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">출력을 케이블로 입력에 이으면 딸깍 소리로 재요</text>
+<text x="198.0" y="487.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">입력 트림</text>
+<text x="210.0" y="487.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start"></text>
+<rect x="210.0" y="480.0" width="200.0" height="4.0" rx="2" fill="#5A5F65"/>
+<circle cx="320.0" cy="482.0" r="7.0" fill="#ECEAE4"/>
+<text x="424.0" y="487.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start" style="font-variant-numeric: tabular-nums">+4.5 dB</text>
+<rect x="490.0" y="470.0" width="110.0" height="26.0" rx="4" fill="#4A4E53"/>
+<text x="545.0" y="487.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">자동으로 맞추기</text>
+<rect x="210.0" y="510.0" width="90.0" height="26.0" rx="4" fill="#4A4E53"/>
+<text x="255.0" y="527.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">시험음</text>
+<text x="312.0" y="527.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">1초 · 440 Hz · −20 dBFS</text>
+<rect x="843.0" y="28.0" width="760.0" height="560.0" rx="10" fill="#000" opacity="0.3"/>
+<rect x="840.0" y="20.0" width="760.0" height="560.0" rx="10" fill="#2A2C2F" stroke="#45484D" stroke-width="1"/>
+<text x="854.0" y="41.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">설정 — 오디오</text>
+<text x="1577.0" y="41.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">✕</text>
+<text x="1531.0" y="41.0" font-size="12" fill="#7C8084" font-weight="400" text-anchor="middle">—</text>
+<rect x="1014.0" y="56.0" width="76.0" height="48.0" rx="6" fill="#4A4E53"/>
+<rect x="1043.0" y="64.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1052.0" y="96.0" font-size="11" fill="#ECEAE4" font-weight="400" text-anchor="middle">오디오</text>
+<rect x="1127.0" y="64.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1136.0" y="96.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">MIDI</text>
+<rect x="1211.0" y="64.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1220.0" y="96.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">화면</text>
+<rect x="1295.0" y="64.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1304.0" y="96.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">라이브러리</text>
+<rect x="1379.0" y="64.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1388.0" y="96.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">계정</text>
+<line x1="840.0" y1="110.0" x2="1600.0" y2="110.0" stroke="#3E4145" stroke-width="1"/>
+<text x="1018.0" y="151.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">드라이버</text>
+<rect x="1030.0" y="134.0" width="180.0" height="26.0" rx="5" fill="#4A4E53"/>
+<text x="1040.0" y="151.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">ASIO (권장)</text>
+<text x="1196.0" y="151.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">⌄</text>
+<text x="1018.0" y="189.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">ASIO 장치</text>
+<rect x="1030.0" y="172.0" width="300.0" height="26.0" rx="5" fill="#4A4E53"/>
+<text x="1040.0" y="189.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">Focusrite USB ASIO</text>
+<text x="1316.0" y="189.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">⌄</text>
+<rect x="1338.0" y="172.0" width="120.0" height="26.0" rx="4" fill="#4A4E53"/>
+<text x="1398.0" y="189.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">ASIO 제어판 열기</text>
+<text x="1018.0" y="227.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">기타 단자</text>
+<rect x="1030.0" y="210.0" width="180.0" height="26.0" rx="5" fill="#4A4E53"/>
+<text x="1040.0" y="227.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">입력 1 (Inst)</text>
+<text x="1196.0" y="227.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">⌄</text>
+<rect x="1224.0" y="220.0" width="120.0" height="6.0" rx="2" fill="#15181A"/>
+<rect x="1225.0" y="221.0" width="59.0" height="4.0" rx="1" fill="#5BD16B"/>
+<circle cx="1351.0" cy="223.0" r="3.0" fill="#3A3D41"/>
+<text x="1018.0" y="265.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">출력 단자</text>
+<rect x="1030.0" y="248.0" width="180.0" height="26.0" rx="5" fill="#4A4E53"/>
+<text x="1040.0" y="265.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">출력 1·2</text>
+<text x="1196.0" y="265.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">⌄</text>
+<text x="1018.0" y="303.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">샘플레이트</text>
+<rect x="1030.0" y="286.0" width="180.0" height="26.0" rx="5" fill="#4A4E53"/>
+<text x="1040.0" y="303.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">48 kHz (권장)</text>
+<text x="1196.0" y="303.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">⌄</text>
+<text x="1018.0" y="341.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">버퍼</text>
+<rect x="1030.0" y="324.0" width="180.0" height="26.0" rx="5" fill="#4A4E53"/>
+<text x="1040.0" y="341.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">128 샘플</text>
+<text x="1196.0" y="341.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="middle">⌄</text>
+<text x="1030.0" y="366.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">ASIO 제어판에서 정해요 (여기선 바꿀 수 없음)</text>
+<line x1="860.0" y1="380.0" x2="1580.0" y2="380.0" stroke="#3E4145" stroke-width="1"/>
+<text x="1018.0" y="413.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">지연</text>
+<text x="1030.0" y="413.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">왕복 약 7.3 ms  (입력 2.9 + 출력 4.1 + 처리 0.3)</text>
+<rect x="860.0" y="436.0" width="720.0" height="54.0" rx="6" fill="#3A3220"/>
+<circle cx="876.0" cy="454.0" r="4.0" fill="#F3B23A"/>
+<text x="888.0" y="458.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start">WASAPI는 지연이 커요(보통 20 ms 넘음). ASIO 드라이버가 있으면 ASIO를 쓰세요.</text>
+<text x="888.0" y="478.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">드라이버·장치·샘플레이트를 바꾸면 소리가 잠깐 끊겨요.</text>
+<rect x="23.0" y="648.0" width="760.0" height="470.0" rx="10" fill="#000" opacity="0.3"/>
+<rect x="20.0" y="640.0" width="760.0" height="470.0" rx="10" fill="#2A2C2F" stroke="#45484D" stroke-width="1"/>
+<circle cx="40.0" cy="658.0" r="6.0" fill="#ED6A5E"/>
+<circle cx="60.0" cy="658.0" r="6.0" fill="#5A5D61"/>
+<circle cx="80.0" cy="658.0" r="6.0" fill="#5A5D61"/>
+<text x="400.0" y="662.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="middle">MIDI</text>
+<rect x="223.0" y="688.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="232.0" y="720.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">오디오</text>
+<rect x="278.0" y="680.0" width="76.0" height="48.0" rx="6" fill="#4A4E53"/>
+<rect x="307.0" y="688.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="316.0" y="720.0" font-size="11" fill="#ECEAE4" font-weight="400" text-anchor="middle">MIDI</text>
+<rect x="391.0" y="688.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="400.0" y="720.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">화면</text>
+<rect x="475.0" y="688.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="484.0" y="720.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">라이브러리</text>
+<rect x="559.0" y="688.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="568.0" y="720.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">계정</text>
+<line x1="20.0" y1="734.0" x2="780.0" y2="734.0" stroke="#3E4145" stroke-width="1"/>
+<text x="40.0" y="764.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="start">장치</text>
+<rect x="40.0" y="776.0" width="16.0" height="16.0" rx="3" fill="#F4F1E8" stroke="#5A5F65" stroke-width="1"/>
+<text x="64.0" y="789.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">FC-50 MIDI 풋스위치</text>
+<circle cx="740.0" cy="784.0" r="4.0" fill="#5BD16B"/>
+<rect x="40.0" y="802.0" width="16.0" height="16.0" rx="3" fill="#F4F1E8" stroke="#5A5F65" stroke-width="1"/>
+<text x="64.0" y="815.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">nanoKONTROL2</text>
+<circle cx="740.0" cy="810.0" r="4.0" fill="#5BD16B"/>
+<rect x="40.0" y="828.0" width="16.0" height="16.0" rx="3" fill="none" stroke="#5A5F65" stroke-width="1"/>
+<text x="64.0" y="841.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="start">IAC 버스 1</text>
+<circle cx="740.0" cy="836.0" r="4.0" fill="#3A3D41"/>
+<text x="40.0" y="870.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="start">연결</text>
+<rect x="630.0" y="854.0" width="130.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="695.0" y="870.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">연결 모드 켜기</text>
+<rect x="40.0" y="886.0" width="720.0" height="26.0" rx="3" fill="#15181A"/>
+<text x="50.0" y="903.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">받는 것</text>
+<text x="210.0" y="903.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">대상</text>
+<text x="470.0" y="903.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">범위</text>
+<text x="570.0" y="903.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start"></text>
+<text x="50.0" y="933.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start" style="font-variant-numeric: tabular-nums">Ch1 CC 80</text>
+<text x="210.0" y="933.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start">발 스위치 A</text>
+<text x="470.0" y="933.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">누름</text>
+<text x="744.0" y="933.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">✕</text>
+<line x1="40.0" y1="942.0" x2="760.0" y2="942.0" stroke="#34363A" stroke-width="1"/>
+<text x="50.0" y="961.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start" style="font-variant-numeric: tabular-nums">Ch1 CC 81</text>
+<text x="210.0" y="961.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start">발 스위치 B</text>
+<text x="470.0" y="961.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">누름</text>
+<text x="744.0" y="961.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">✕</text>
+<line x1="40.0" y1="970.0" x2="760.0" y2="970.0" stroke="#34363A" stroke-width="1"/>
+<text x="50.0" y="989.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start" style="font-variant-numeric: tabular-nums">Ch1 PC</text>
+<text x="210.0" y="989.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start">프리셋 고르기</text>
+<text x="470.0" y="989.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">1–128</text>
+<text x="744.0" y="989.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">✕</text>
+<line x1="40.0" y1="998.0" x2="760.0" y2="998.0" stroke="#34363A" stroke-width="1"/>
+<text x="50.0" y="1017.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start" style="font-variant-numeric: tabular-nums">Ch1 CC 11</text>
+<text x="210.0" y="1017.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start">익스프레션 → 와우 위치 (이 프리셋)</text>
+<text x="470.0" y="1017.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">0–100%</text>
+<text x="744.0" y="1017.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">✕</text>
+<line x1="40.0" y1="1026.0" x2="760.0" y2="1026.0" stroke="#34363A" stroke-width="1"/>
+<text x="50.0" y="1045.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start" style="font-variant-numeric: tabular-nums">Ch1 CC 14–21</text>
+<text x="210.0" y="1045.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start">편집 노브 1–8 (고른 블록 따라감)</text>
+<text x="470.0" y="1045.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">0–100%</text>
+<text x="744.0" y="1045.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">✕</text>
+<line x1="40.0" y1="1054.0" x2="760.0" y2="1054.0" stroke="#34363A" stroke-width="1"/>
+<rect x="843.0" y="648.0" width="760.0" height="300.0" rx="10" fill="#000" opacity="0.3"/>
+<rect x="840.0" y="640.0" width="760.0" height="300.0" rx="10" fill="#2A2C2F" stroke="#45484D" stroke-width="1"/>
+<circle cx="860.0" cy="658.0" r="6.0" fill="#ED6A5E"/>
+<circle cx="880.0" cy="658.0" r="6.0" fill="#5A5D61"/>
+<circle cx="900.0" cy="658.0" r="6.0" fill="#5A5D61"/>
+<text x="1220.0" y="662.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="middle">라이브러리</text>
+<rect x="1043.0" y="688.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1052.0" y="720.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">오디오</text>
+<rect x="1127.0" y="688.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1136.0" y="720.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">MIDI</text>
+<rect x="1211.0" y="688.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1220.0" y="720.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">화면</text>
+<rect x="1266.0" y="680.0" width="76.0" height="48.0" rx="6" fill="#4A4E53"/>
+<rect x="1295.0" y="688.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1304.0" y="720.0" font-size="11" fill="#ECEAE4" font-weight="400" text-anchor="middle">라이브러리</text>
+<rect x="1379.0" y="688.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1388.0" y="720.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">계정</text>
+<line x1="840.0" y1="734.0" x2="1600.0" y2="734.0" stroke="#3E4145" stroke-width="1"/>
+<text x="1018.0" y="775.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">저장 위치</text>
+<text x="1030.0" y="775.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">~/Library/Application Support/RIG</text>
+<rect x="1030.0" y="784.0" width="110.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1085.0" y="800.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">Finder에서 보기</text>
+<text x="1018.0" y="841.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">받아 둔 장비</text>
+<text x="1030.0" y="841.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">사진 1.2 GB · 소리 640 MB · IR 80 MB</text>
+<rect x="1030.0" y="850.0" width="130.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1095.0" y="866.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">오프라인용 모두 받기</text>
+<rect x="1170.0" y="850.0" width="110.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1225.0" y="866.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">캐시 지우기</text>
+<text x="1018.0" y="907.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">라이브러리</text>
+<text x="1030.0" y="907.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">rig-library 2026-12-07 · 페달 8,951 · 앰프 141 · 캐비닛 49 · 소리 1,202</text>
+<rect x="1030.0" y="916.0" width="110.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1085.0" y="932.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">업데이트 확인</text>
+<text x="1018.0" y="973.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="end">내 파일</text>
+<text x="1030.0" y="973.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">NAM·AIDA-X·Proteus·IR 34개 (끌어 넣은 것)</text>
+<rect x="843.0" y="968.0" width="760.0" height="330.0" rx="10" fill="#000" opacity="0.3"/>
+<rect x="840.0" y="960.0" width="760.0" height="330.0" rx="10" fill="#2A2C2F" stroke="#45484D" stroke-width="1"/>
+<circle cx="860.0" cy="978.0" r="6.0" fill="#ED6A5E"/>
+<circle cx="880.0" cy="978.0" r="6.0" fill="#5A5D61"/>
+<circle cx="900.0" cy="978.0" r="6.0" fill="#5A5D61"/>
+<text x="1220.0" y="982.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="middle">계정</text>
+<rect x="1043.0" y="1008.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1052.0" y="1040.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">오디오</text>
+<rect x="1127.0" y="1008.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1136.0" y="1040.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">MIDI</text>
+<rect x="1211.0" y="1008.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1220.0" y="1040.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">화면</text>
+<rect x="1295.0" y="1008.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1304.0" y="1040.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="middle">라이브러리</text>
+<rect x="1350.0" y="1000.0" width="76.0" height="48.0" rx="6" fill="#4A4E53"/>
+<rect x="1379.0" y="1008.0" width="18.0" height="16.0" rx="3" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="1388.0" y="1040.0" font-size="11" fill="#ECEAE4" font-weight="400" text-anchor="middle">계정</text>
+<line x1="840.0" y1="1054.0" x2="1600.0" y2="1054.0" stroke="#3E4145" stroke-width="1"/>
+<rect x="860.0" y="1084.0" width="720.0" height="120.0" rx="6" fill="#15181A"/>
+<text x="880.0" y="1118.0" font-size="16" fill="#ECEAE4" font-weight="600" text-anchor="start">TONE3000</text>
+<text x="880.0" y="1142.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">로그인하면 TONE3000의 톤을 블록 소리로 고를 수 있어요.</text>
+<text x="880.0" y="1162.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">파일은 내 계정으로 받아 이 컴퓨터에서만 써요.</text>
+<rect x="880.0" y="1172.0" width="150.0" height="24.0" rx="4" fill="#F4F1E8"/>
+<text x="955.0" y="1188.3" font-size="12" fill="#1A1B1D" font-weight="600" text-anchor="middle">브라우저에서 로그인</text>
+<text x="860.0" y="1234.0" font-size="12" fill="#7C8084" font-weight="400" text-anchor="start">로그인 후</text>
+<text x="860.0" y="1256.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start">● 로그인됨 · 연결된 장비 12개 · 받은 톤 31개</text>
+<rect x="860.0" y="1268.0" width="90.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="905.0" y="1284.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">로그아웃</text>
+<rect x="958.0" y="1268.0" width="150.0" height="24.0" rx="4" fill="#4A4E53"/>
+<text x="1033.0" y="1284.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">연결 목록 내보내기</text>
+<text x="860.0" y="1318.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">Powered by TONE3000</text>
+<text x="20.0" y="1150.0" font-size="12" fill="#FF4FA3" font-weight="400" text-anchor="start">화면 탭: 화면 배율(80–150%, 자동) · 노브 감도(200px 기본) · 휠로 노브 돌리기 켜기 · 움직임 줄이기는 시스템 설정을 따름</text>
+<text x="20.0" y="1170.0" font-size="12" fill="#FF4FA3" font-weight="400" text-anchor="start">설정은 바꾸는 즉시 반영(확인 버튼 없음). 창 크기 760×560 고정 폭, 높이는 탭 내용에 맞춤. 마지막 탭 기억.</text>
+</svg>

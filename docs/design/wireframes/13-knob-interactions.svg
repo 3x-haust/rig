@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" font-family="-apple-system, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"><title>노브·스위치 조작</title>
+<rect x="0.0" y="0.0" width="1200.0" height="560.0" fill="#2A2C2F"/>
+<text x="30.0" y="36.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">노브 한 칸 (편집 패널)</text>
+<circle cx="110.0" cy="140.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="110.0" y1="140.0" x2="121.1" y2="122.4" stroke="#ECEAE4" stroke-width="2"/>
+<circle cx="110.0" cy="140.0" r="30.0" fill="none" stroke="#6FA8FF" stroke-width="2"/>
+<text x="110.0" y="106.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">DRIVE</text>
+<rect x="80.0" y="172.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="110.0" y="186.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">6.5</text>
+<circle cx="140.0" cy="112.0" r="3.0" fill="#4FA6F5"/>
+<text x="170.0" y="92.0" font-size="11" fill="#FF4FA3" font-weight="400" text-anchor="start">이름: 장비에 인쇄된 글자 그대로 (11px 굵게)</text>
+<text x="170.0" y="112.0" font-size="11" fill="#FF4FA3" font-weight="400" text-anchor="start">파란 점: MIDI 연결됨</text>
+<text x="170.0" y="140.0" font-size="11" fill="#FF4FA3" font-weight="400" text-anchor="start">노브 지름 52 · 칸 폭 88 · 끌기 200px = 전체</text>
+<text x="170.0" y="160.0" font-size="11" fill="#FF4FA3" font-weight="400" text-anchor="start">포커스 링: 2px, 4px 바깥</text>
+<text x="170.0" y="186.0" font-size="11" fill="#FF4FA3" font-weight="400" text-anchor="start">값 칸: 누르면 입력, ↵ 적용 · esc 취소</text>
+<text x="560.0" y="36.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">끄는 중</text>
+<circle cx="640.0" cy="140.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="640.0" y1="140.0" x2="656.8" y2="127.8" stroke="#ECEAE4" stroke-width="2"/>
+<text x="640.0" y="106.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">DRIVE</text>
+<rect x="605.0" y="76.0" width="70.0" height="26.0" rx="5" fill="#3A3C40"/>
+<text x="640.0" y="94.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">7.1</text>
+<text x="690.0" y="120.0" font-size="11" fill="#FF4FA3" font-weight="400" text-anchor="start">Shift = 10배 잘게 · 커서 숨김(되면)</text>
+<text x="690.0" y="140.0" font-size="11" fill="#FF4FA3" font-weight="400" text-anchor="start">두 번 클릭 / ⌥·Alt 클릭 = 처음 값</text>
+<text x="690.0" y="160.0" font-size="11" fill="#FF4FA3" font-weight="400" text-anchor="start">휠 1칸 = 1% (머문 지 0.2초 뒤부터)</text>
+<text x="690.0" y="180.0" font-size="11" fill="#FF4FA3" font-weight="400" text-anchor="start">↑→ +1% · ↓← −1% · PgUp/PgDn 10% · Home/End</text>
+<text x="30.0" y="270.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">값 입력</text>
+<circle cx="110.0" cy="360.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="110.0" y1="360.0" x2="100.6" y2="341.5" stroke="#ECEAE4" stroke-width="2"/>
+<text x="110.0" y="326.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">TIME</text>
+<rect x="70.0" y="392.0" width="80.0" height="22.0" rx="3" fill="#15181A" stroke="#6FA8FF" stroke-width="2"/>
+<text x="78.0" y="408.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="start">350 ms|</text>
+<text x="170.0" y="380.0" font-size="11" fill="#FF4FA3" font-weight="400" text-anchor="start">‘350’, ‘0.35s’, ‘1/8’ (박자 단위), ‘-6 dB’, ‘50%’ 받음</text>
+<text x="560.0" y="270.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">오른쪽 클릭</text>
+<circle cx="600.0" cy="360.0" r="26.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="600.0" y1="360.0" x2="600.0" y2="339.2" stroke="#ECEAE4" stroke-width="2"/>
+<text x="600.0" y="326.0" font-size="11" fill="#A9ABAD" font-weight="600" text-anchor="middle">LEVEL</text>
+<rect x="570.0" y="392.0" width="60.0" height="20.0" rx="3" fill="#15181A"/>
+<text x="600.0" y="406.0" font-size="12" fill="#ECEAE4" font-weight="400" text-anchor="middle" style="font-variant-numeric: tabular-nums">5.0</text>
+<rect x="652.0" y="296.0" width="220.0" height="160.0" rx="8" fill="#000" opacity="0.35"/>
+<rect x="650.0" y="290.0" width="220.0" height="160.0" rx="8" fill="#3A3C40" stroke="#4A4D52" stroke-width="1"/>
+<text x="666.0" y="313.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">처음 값으로</text>
+<text x="666.0" y="339.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">값 입력…</text>
+<line x1="658.0" y1="352.0" x2="862.0" y2="352.0" stroke="#4A4D52" stroke-width="1"/>
+<rect x="655.0" y="357.0" width="210.0" height="24.0" rx="4" fill="#6FA8FF"/>
+<text x="666.0" y="374.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">MIDI 연결…</text>
+<text x="666.0" y="400.0" font-size="13" fill="#7C8084" font-weight="400" text-anchor="start">MIDI 연결 지우기</text>
+<line x1="658.0" y1="413.0" x2="862.0" y2="413.0" stroke="#4A4D52" stroke-width="1"/>
+<text x="666.0" y="435.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">익스프레션에 연결…</text>
+<rect x="900.0" y="300.0" width="260.0" height="90.0" rx="8" fill="#3A3C40" stroke="#4A4D52" stroke-width="1"/>
+<text x="916.0" y="326.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="start">컨트롤러를 움직이세요</text>
+<text x="916.0" y="348.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">받으면 바로 연결돼요 · esc 취소</text>
+<text x="916.0" y="372.0" font-size="12" fill="#5BD16B" font-weight="400" text-anchor="start">받음: Ch1 CC 21 → LEVEL</text>
+<text x="30.0" y="470.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">스위치·셀렉터</text>
+<rect x="40.0" y="490.0" width="14.0" height="30.0" rx="3" fill="#1E2022" stroke="#5A5F65" stroke-width="1"/>
+<rect x="43.0" y="492.0" width="8.0" height="12.0" rx="2" fill="#ECEAE4"/>
+<text x="66.0" y="504.0" font-size="11" fill="#FF4FA3" font-weight="400" text-anchor="start">토글: 클릭 = 다음 칸 · 위아래 끌기 = 칸 고르기</text>
+<circle cx="470.0" cy="505.0" r="16.0" fill="#1E2022" stroke="#5A5F65" stroke-width="1.5"/>
+<line x1="470.0" y1="505.0" x2="458.2" y2="500.1" stroke="#ECEAE4" stroke-width="2"/>
+<text x="496.0" y="504.0" font-size="11" fill="#FF4FA3" font-weight="400" text-anchor="start">셀렉터: 끌기 30px = 한 칸 · 휠 1칸 = 한 칸 · 클릭한 글자 칸으로 바로</text>
+</svg>

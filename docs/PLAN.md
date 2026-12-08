@@ -145,3 +145,4 @@
 - 12-08 데스크톱 1차 완성(desktop 브랜치 938fa29): 엔진(rig-audio·rig-models-sys·rig-cli)·페달 회로(rig-dsp, 웹 비교 328건)·Tauri 화면 합침, CI 맥·윈도우(ASIO) 통과. 맥 앱: rig-wt/desktop/target/release/bundle/macos/RIG.app
   - 남은 일: 실제 인터페이스로 지연 측정(사용자 장비 대기), 윈도우 실기기 시험, 메트로놈 소리(엔진에 없음), MIDI, 캡처 만들기, 서명·배포·자동 업데이트, 앰프 두 채널 노브 묶어 보이기, TONE3000 데스크톱 리디렉트 등록(http://127.0.0.1:47615/callback)
   - 디스크 거의 꽉 참(12-08 34GB 남음) → 워크트리 target 하나만 유지
+- 12-08 레포 공개 + v0.1.0 릴리즈(맥 dmg arm64·x64 애드혹 서명, 윈도우 NSIS setup.exe+ASIO; MSI는 한글 때문에 뺌). main = 데스크톱. 웹은 `web` 브랜치로 고정(deploy 자동 배포 브랜치 web) — 사용자가 집에서 앱 확인하면 닫기

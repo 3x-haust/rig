@@ -3,7 +3,7 @@ use crate::block::{Block, Buffers};
 use crate::dsp::{Biquad, Comp, Kind, Smooth};
 use crate::registry::{lin, log, toggle, FamilyInfo, ParamInfo};
 
-const PARAMS: [ParamInfo; 11] = [
+const PARAMS: [ParamInfo; 12] = [
     lin("in_gain", "Input gain", "x", 0.0, 64.0, 1.0),
     toggle("split", "Sidechain crossover (lows bypass compression)", 0.0),
     log("split_hz", "Crossover frequency", "Hz", 20.0, 400.0, 20.0),
@@ -15,9 +15,10 @@ const PARAMS: [ParamInfo; 11] = [
     lin("tone_db", "Tone shelf (3 kHz)", "dB", -15.0, 15.0, 0.0),
     lin("make", "Makeup / level", "x", 0.0, 64.0, 1.0),
     lin("dry", "Dry (parallel)", "x", 0.0, 8.0, 0.0),
+    lin("supply_v", "Supply voltage: the output stage soft-clips at its rails (0 = unlimited)", "V", 0.0, 48.0, 9.0),
 ];
 
-pub const INFO: FamilyInfo = FamilyInfo { id: "compressor", category: "dynamics", label: "Compressor (feed-forward, zero latency)", stereo: false, params: &PARAMS };
+pub const INFO: FamilyInfo = FamilyInfo { id: "compressor", category: "dynamics", label: "Compressor (feed-forward, zero latency, output stage limited by its supply rails)", stereo: false, params: &PARAMS };
 
 const COMP_PARAMS: [ParamInfo; 5] = [
     lin("threshold", "Threshold", "dB", -100.0, 0.0, -24.0),
@@ -40,6 +41,31 @@ const LIMITER_PARAMS: [ParamInfo; 5] = [
 pub const LIMITER_INFO: FamilyInfo = FamilyInfo { id: "limiter", category: "dynamics", label: "Master limiter (rig-comp at -2 dB, 20:1, hard knee, no look-ahead)", stereo: false, params: &LIMITER_PARAMS };
 
 const SUB: usize = 32;
+
+/// Digital full scale in volts at the pedal's input: 1 V peak, a hot passive pickup's strum.
+pub const VOLTS_PER_FS: f64 = 1.0;
+
+/// Peak output swing (in full scale) of a single-supply output stage on `supply` volts: half the supply
+/// around the bias point, less about 0.5 V lost in the output transistor/op-amp. 0 = unlimited.
+pub fn rail_peak(supply: f64) -> f64 {
+    if supply <= 0.0 {
+        0.0
+    } else {
+        (0.5 * supply - 0.5).max(0.5) / VOLTS_PER_FS
+    }
+}
+
+/// Linear up to 70% of the swing, then bends smoothly (C1) into `peak`, as an output stage nearing its rails.
+#[inline]
+pub fn rail_clip(x: f64, peak: f64) -> f64 {
+    let knee = 0.7 * peak;
+    let a = x.abs();
+    if peak <= 0.0 || a <= knee {
+        return x;
+    }
+    let room = peak - knee;
+    (knee + room * ((a - knee) / room).tanh()).copysign(x)
+}
 const LR2_Q_DB: f32 = -6.0206;
 
 pub struct Compressor {
@@ -49,6 +75,7 @@ pub struct Compressor {
     tone: Biquad,
     s: [Smooth; 8],
     split: bool,
+    rail: f64,
     width: Width,
 }
 
@@ -70,6 +97,7 @@ impl Compressor {
             tone: Biquad::new(Kind::Highshelf, 3000.0, 0.7, 0.0),
             s: [Smooth::new(0.0, 0.012); 8],
             split: false,
+            rail: rail_peak(9.0),
             width: Width::default(),
         };
         apply_defaults(&mut c, &INFO);
@@ -110,7 +138,8 @@ impl Block for Compressor {
             7 => self.s[S_REL].set(v),
             8 => self.tone.gain.set(v),
             9 => self.s[S_MAKE].set(v),
-            _ => self.s[S_DRY].set(v),
+            10 => self.s[S_DRY].set(v),
+            _ => self.rail = rail_peak(v as f64),
         }
     }
 
@@ -154,7 +183,7 @@ impl Block for Compressor {
                 for ch in 0..nch {
                     let x = bufs[ch][i] as f64;
                     let y = self.tone.tick(ch, hi[ch] * k) - lo[ch];
-                    bufs[ch][i] = (make * y + dry * x) as f32;
+                    bufs[ch][i] = rail_clip(make * y + dry * x, self.rail) as f32;
                 }
             }
             start = end;

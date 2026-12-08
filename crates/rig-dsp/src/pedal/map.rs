@@ -837,7 +837,7 @@ impl PedalMap {
         match self.core {
             Core::Drive => drive_params(fam, v, r, false),
             Core::BassPreamp => drive_params(fam, v, r, true),
-            Core::Compressor => compressor_params(v, r),
+            Core::Compressor => compressor_params(&self.spec.id, v, r),
             Core::Gate => {
                 let mut g = Params::new(&gate::INFO);
                 let (lo, hi) = (num(v, "thresholdDbMin", -80.0), num(v, "thresholdDbMax", -20.0));
@@ -1005,8 +1005,25 @@ fn drive_params(fam: &str, v: &serde_json::Map<String, serde_json::Value>, r: &R
     d.into_vec()
 }
 
-fn compressor_params(v: &serde_json::Map<String, serde_json::Value>, r: &RoleView) -> Vec<f32> {
+/// Supply rails of compressors that do not run on a plain 9 V. Origin recommends 18 V for the Cali76
+/// (later units pump 9 V up to 24 V inside; 18 V is the documented figure).
+const SUPPLY_V: [(&str, f64); 1] = [("origin-cali76-bass", 18.0)];
+
+/// The supply the pedal's output stage runs on: its voltage switch, else `supplyV` in the voicing, else the
+/// known units above, else the standard 9 V.
+fn supply_volts(id: &str, v: &serde_json::Map<String, serde_json::Value>, r: &RoleView) -> f64 {
+    if let Some(m) = re!(r"(?i)^\s*(\d+(?:\.\d+)?)\s*v\s*$").captures(r.option("voltage")) {
+        return m[1].parse().unwrap_or(9.0);
+    }
+    if has_num(v, "supplyV") {
+        return num(v, "supplyV", 9.0);
+    }
+    SUPPLY_V.iter().find(|(p, _)| *p == id).map_or(9.0, |(_, s)| *s)
+}
+
+fn compressor_params(id: &str, v: &serde_json::Map<String, serde_json::Value>, r: &RoleView) -> Vec<f32> {
     let mut c = Params::new(&compressor::INFO);
+    c.set("supply_v", supply_volts(id, v, r));
     let ty = text(v, "type");
     let split = r.has("hpf");
     c.set("split", if split { 1.0 } else { 0.0 });

@@ -277,10 +277,39 @@ fn every_pedal_survives_its_extremes() {
             b.prepare(SR, N);
             b.set_values(&values);
             let (l, r, _) = run(&mut b, &x, None);
-            check(&format!("{id} {which}"), &l, &r, 65536.0);
+            check(&format!("{id} {which}"), &l, &r, 1024.0);
             b.reset();
             let (l, r, _) = run(&mut b, &vec![0.0; SR as usize], None);
             check(&format!("{id} {which} after reset"), &l, &r, 1e-4);
         }
+    }
+}
+
+/// A compressor with its sustain and level up has no gain reduction yet when the first loud note lands
+/// (zero latency, so no look-ahead), and its full makeup gain hits the output stage. The real pedal's
+/// output stage clips at its supply rails, so the onset is bounded by the rail swing, softly.
+#[test]
+fn compressor_onset_stays_within_the_supply_rails() {
+    use rig_dsp::fam::compressor::rail_peak;
+    let fx: Fixtures = serde_json::from_slice(&std::fs::read(fixtures_dir().join("cases.json")).unwrap()).unwrap();
+    let mut x = vec![0.0; SR as usize / 2];
+    x.extend(noise(SR as usize / 2, 1.5, 21));
+    let mut ids: Vec<&String> = fx.specs.keys().filter(|k| fx.specs[*k].family == "compressor").collect();
+    ids.sort();
+    assert!(ids.len() >= 5);
+    for id in ids {
+        let spec = &fx.specs[id];
+        let supply = if id == "origin-cali76-bass" { 18.0 } else { 9.0 };
+        let values: Values = spec.params.iter().map(|p| (p.id.clone(), p.max)).collect();
+        let mut b = Pedal::new(spec.clone());
+        b.prepare(SR, N);
+        b.set_values(&values);
+        let cal = rig_dsp::util::db_to_gain(spec.cal);
+        let (l, r, _) = run(&mut b, &x, None);
+        check(id, &l, &r, 1024.0);
+        let peak = l.iter().chain(&r).fold(0.0f32, |m, v| m.max(v.abs())) as f64;
+        let limit = rail_peak(supply) * cal * 1.001;
+        assert!(peak <= limit, "{id}: onset peak {peak:.2} above the {supply} V rail swing ({limit:.2} after calibration)");
+        assert!(peak > 0.5 * limit, "{id}: onset peak {peak:.2} never reaches the rails ({limit:.2})");
     }
 }

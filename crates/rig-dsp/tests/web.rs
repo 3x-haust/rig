@@ -6,7 +6,9 @@
 //! different the measurement that the difference moves is either loosened or skipped, with the reason:
 //!
 //! - compressor: split-band models (`hpf` role) use a real LR2 crossover. The web used Q 0.5 *dB*
-//!   biquads, so its "flat" lows/highs sum had a +6.5 dB bump around the crossover.
+//!   biquads, so its "flat" lows/highs sum had a +6.5 dB bump around the crossover. The output stage
+//!   also soft-clips at the pedal's supply rails (9 V, or 18 V for the Cali76); the cases here stay below
+//!   its knee, so they are unaffected (robust.rs checks the onset it bounds).
 //! - chorus / tremolo / vibe / flanger / phaser: LFOs start at phase 0 at 1 Hz-or-target, the web's
 //!   oscillators began at 440 Hz and glided down, so their phase at any given instant differs. Impulse,
 //!   stepped-sine and sweep levels sample that phase and are not compared; steady levels, spectra of the

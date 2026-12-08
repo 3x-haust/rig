@@ -1,0 +1,113 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ParamDef } from '../gear/types'
+import { fmt, isStepped, parseValue, toT } from '../gear/format'
+import { useKnobInput } from './knobInput'
+import { menuFromEvent } from './ContextMenu'
+import { getState } from '../app/store'
+import { isMac } from '../platform'
+
+const SWEEP = 270
+
+export interface KnobProps {
+  def: ParamDef
+  value: number
+  onChange: (v: number, group: string) => void
+  name: string
+  size?: number
+  showLabel?: boolean
+  showValue?: boolean
+  className?: string
+  tip?: string
+}
+
+export function Knob({ def, value, onChange, name, size = 52, showLabel = true, showValue = true, className = '', tip }: KnobProps) {
+  const k = useKnobInput({ def, value, onChange })
+  const [editing, setEditing] = useState(false)
+  const t = toT(def, value)
+  const stepped = isStepped(def)
+  const n = def.max - def.min + 1
+  const angle = stepped && n > 1 ? -SWEEP / 2 + ((value - def.min) / (n - 1)) * SWEEP : -SWEEP / 2 + t * SWEEP
+  const text = fmt(def, value)
+  const r = size / 2
+
+  return (
+    <div className={`knob ${className}`} style={{ '--kd': `${size}px` } as React.CSSProperties}>
+      {showLabel && <div className="knob-label">{def.label}</div>}
+      <div
+        ref={k.ref as React.RefObject<HTMLDivElement>}
+        className={`knob-face${k.dragging ? ' dragging' : ''}`}
+        role="slider"
+        tabIndex={0}
+        aria-label={`${name} ${def.label}`}
+        aria-valuemin={def.min}
+        aria-valuemax={def.max}
+        aria-valuenow={value}
+        aria-valuetext={text}
+        data-tip={tip}
+        {...k.handlers}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            setEditing(true)
+            return
+          }
+          k.handlers.onKeyDown(e)
+        }}
+        onContextMenu={(e) =>
+          menuFromEvent(e, [
+            { label: '처음 값으로', hint: `${isMac ? '⌥' : 'Alt+'}클릭`, run: k.reset },
+            { label: '값 입력…', run: () => setEditing(true) },
+            '-',
+            { label: 'MIDI 연결…', disabled: true },
+            { label: 'MIDI 연결 지우기', disabled: true },
+            '-',
+            { label: '익스프레션에 연결…', disabled: true },
+          ])
+        }
+      >
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+          <circle cx={r} cy={r} r={r - 1} className="knob-ring" />
+          <circle cx={r} cy={r} r={r - 4} className="knob-cap" />
+          <line x1={r} y1={r} x2={r} y2={5} className="knob-ptr" transform={`rotate(${angle} ${r} ${r})`} />
+        </svg>
+        {k.bubble && !showValue && <div className="knob-bubble num">{text}</div>}
+        {k.bubble && showValue && k.dragging && <div className="knob-bubble num">{text}</div>}
+      </div>
+      {showValue &&
+        (editing ? (
+          <ValueEntry def={def} value={value} onDone={(v) => {
+            setEditing(false)
+            if (v !== null) onChange(v, `entry:${Date.now()}`)
+          }} />
+        ) : (
+          <button className="knob-value disp num" tabIndex={-1} onClick={() => setEditing(true)} aria-label={`${def.label} 값 입력`}>
+            {text}
+          </button>
+        ))}
+    </div>
+  )
+}
+
+export function ValueEntry({ def, value, onDone }: { def: ParamDef; value: number; onDone: (v: number | null) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  const [text, setText] = useState(fmt(def, value))
+  useEffect(() => {
+    ref.current?.select()
+  }, [])
+  const tempo = getState().metronome.bpm
+  return (
+    <input
+      ref={ref}
+      className="knob-value knob-entry disp num"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      aria-label={`${def.label} 값`}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') onDone(parseValue(def, text, tempo))
+        if (e.key === 'Escape') onDone(null)
+      }}
+      onBlur={() => onDone(null)}
+    />
+  )
+}

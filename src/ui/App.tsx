@@ -1,0 +1,141 @@
+import { useEffect, useState } from 'react'
+import { useApp, setUi, getState } from '../app/store'
+import { isWin } from '../platform'
+import { TitleBar } from './TitleBar'
+import { TopBar } from './TopBar'
+import { Banner } from './Banner'
+import { Sidebar } from './Sidebar'
+import { Stage } from './Stage'
+import { Editor } from './Editor'
+import { Floor } from './Floor'
+import { ToastView } from './Toast'
+import { Sheets } from './Sheets'
+import { ContextMenuLayer } from './ContextMenu'
+import { TooltipLayer } from './Tooltip'
+import { Tuner } from './Tuner'
+
+export interface Layout {
+  W: number
+  H: number
+  wide: boolean
+  short: boolean
+  narrow: boolean
+  title: number
+  top: number
+  floor: number
+  banner: number
+  side: number
+  sideDocked: boolean
+  stageH: number
+  editH: number
+  mainW: number
+}
+
+function useWindowSize() {
+  const [s, set] = useState({ W: window.innerWidth, H: window.innerHeight })
+  useEffect(() => {
+    const f = () => set({ W: window.innerWidth, H: window.innerHeight })
+    window.addEventListener('resize', f)
+    return () => window.removeEventListener('resize', f)
+  }, [])
+  return s
+}
+
+function useFullscreen() {
+  const [fs, set] = useState(false)
+  useEffect(() => {
+    const f = () => set(Boolean(document.fullscreenElement) || (window.innerHeight === screen.height && window.innerWidth === screen.width))
+    window.addEventListener('resize', f)
+    return () => window.removeEventListener('resize', f)
+  }, [])
+  return fs
+}
+
+export function computeLayout(W: number, H: number, ui: { sidebar: boolean; sideWidth: number; split: number | null }, banner: boolean, fullscreen: boolean): Layout {
+  const wide = W >= 2200
+  const short = H < 760
+  const narrow = W < 1280
+  const title = isWin && !fullscreen ? 32 : 0
+  const top = 52
+  const floor = H - title >= 1000 ? 168 : short ? 64 : 140
+  const ban = banner ? 36 : 0
+  const sideDocked = ui.sidebar && !narrow
+  const side = wide && ui.sideWidth === 300 ? 360 : Math.max(260, Math.min(420, ui.sideWidth))
+  const mid = H - title - top - floor - ban
+  let editH: number
+  if (short) editH = Math.max(200, Math.min(mid - 220, 200))
+  else {
+    const want = ui.split ?? Math.round(mid * 0.5)
+    editH = Math.max(200, Math.min(mid - 220, want))
+  }
+  return { W, H, wide, short, narrow, title, top, floor, banner: ban, side, sideDocked, stageH: mid - editH, editH, mainW: W - (sideDocked ? side : 0) }
+}
+
+export default function App() {
+  const { W, H } = useWindowSize()
+  const fs = useFullscreen()
+  const ui = useApp((s) => s.ui)
+  const banner = useApp((s) => Boolean(s.engine.deviceLost || s.engine.fallback))
+  const L = computeLayout(W, H, ui, banner, fs)
+
+  useEffect(() => {
+    if (window.innerWidth < 1280 && getState().ui.sidebar) setUi({ sidebar: false })
+  }, [])
+
+  useEffect(() => {
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('#region-stage [aria-selected="true"]')?.focus({ preventScroll: true }))
+  }, [])
+
+  return (
+    <div className="app" style={{ '--side-w': `${L.side}px`, '--foot': `${Math.floor((W - 32 - 48) / 10)}px` } as React.CSSProperties} data-wide={L.wide || undefined} data-short={L.short || undefined}>
+      {L.title > 0 && <TitleBar />}
+      <TopBar narrow={W < 1200} />
+      {banner && <Banner />}
+      <div className="main" style={{ height: L.stageH + L.editH }}>
+        {ui.sidebar && <Sidebar layout={L} />}
+        {ui.sidebar && !L.sideDocked && <div className="side-scrim" onPointerDown={() => setUi({ sidebar: false })} />}
+        <div className="work" style={{ width: L.mainW }}>
+          <div className="stage-wrap" style={{ height: L.stageH }}>
+            <Stage width={L.mainW} height={L.stageH} />
+            {ui.tuner && <Tuner />}
+          </div>
+          <Splitter layout={L} />
+          <Editor layout={L} />
+        </div>
+      </div>
+      <Floor layout={L} />
+      <ToastView floor={L.floor} />
+      <Sheets />
+      <ContextMenuLayer />
+      <TooltipLayer />
+      <div id="live" className="sr-only" aria-live="polite" />
+    </div>
+  )
+}
+
+function Splitter({ layout }: { layout: Layout }) {
+  if (layout.short) return <div className="split-line" />
+  return (
+    <div
+      className="splitter"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="무대와 편집 패널 경계"
+      onDoubleClick={() => setUi({ split: null })}
+      onPointerDown={(e) => {
+        e.preventDefault()
+        const y0 = e.clientY
+        const h0 = layout.editH
+        const move = (ev: PointerEvent) => setUi({ split: Math.round(h0 - (ev.clientY - y0)) })
+        const up = () => {
+          window.removeEventListener('pointermove', move)
+          window.removeEventListener('pointerup', up)
+          document.body.classList.remove('resizing-v')
+        }
+        document.body.classList.add('resizing-v')
+        window.addEventListener('pointermove', move)
+        window.addEventListener('pointerup', up)
+      }}
+    />
+  )
+}

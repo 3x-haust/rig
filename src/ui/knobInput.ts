@@ -1,0 +1,186 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ParamDef } from '../gear/types'
+import { fromT, isStepped, snap, toT } from '../gear/format'
+import { getState } from '../app/store'
+import { newGesture } from '../app/actions'
+
+export interface KnobInput {
+  def: ParamDef
+  value: number
+  onChange: (v: number, group: string) => void
+  axis?: 'knob' | 'vertical' | 'horizontal'
+  disabled?: boolean
+}
+
+const STEP_PX = 30
+
+export function useKnobInput({ def, value, onChange, axis = 'knob', disabled }: KnobInput) {
+  const ref = useRef<HTMLElement | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [bubble, setBubble] = useState(false)
+  const live = useRef({ def, value, onChange })
+  live.current = { def, value, onChange }
+  const hoverAt = useRef(0)
+  const wheelGroup = useRef('')
+  const bubbleTimer = useRef(0)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || disabled) return
+    const onEnter = () => (hoverAt.current = performance.now())
+    const onWheel = (e: WheelEvent) => {
+      const s = getState().settings
+      if (!s.wheelKnobs) return
+      if (performance.now() - hoverAt.current < 200) return
+      e.preventDefault()
+      e.stopPropagation()
+      const { def: d, value: v, onChange: f } = live.current
+      const raw = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY ?? 0
+      const notch = e.deltaMode === 1 || (raw !== 0 && raw % 120 === 0)
+      const dy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? -e.deltaY : e.deltaX
+      if (!dy) return
+      let next: number
+      if (isStepped(d)) next = snap(d, v + Math.sign(dy))
+      else if (notch) next = fromT(d, toT(d, v) + Math.sign(dy) * (e.shiftKey ? 0.001 : 0.01))
+      else next = fromT(d, toT(d, v) + (dy / s.knobPixels) * (e.shiftKey ? 0.1 : 1))
+      if (!wheelGroup.current) wheelGroup.current = `wheel:${newGesture()}`
+      f(next, wheelGroup.current)
+      flash()
+    }
+    el.addEventListener('pointerenter', onEnter)
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      el.removeEventListener('pointerenter', onEnter)
+      el.removeEventListener('wheel', onWheel)
+    }
+  }, [disabled])
+
+  function flash() {
+    setBubble(true)
+    clearTimeout(bubbleTimer.current)
+    bubbleTimer.current = window.setTimeout(() => {
+      setBubble(false)
+      wheelGroup.current = ''
+    }, 600)
+  }
+
+  const reset = () => {
+    const { def: d, onChange: f } = live.current
+    f(d.default, newGesture())
+    flash()
+  }
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (disabled || e.button !== 0) return
+    e.stopPropagation()
+    if (e.altKey) {
+      e.preventDefault()
+      reset()
+      return
+    }
+    e.preventDefault()
+    const el = e.currentTarget as HTMLElement
+    el.focus({ preventScroll: true })
+    const s = getState().settings
+    const start = live.current.value
+    const d0 = live.current.def
+    const group = newGesture()
+    let acc = 0
+    let lastX = e.clientX
+    let lastY = e.clientY
+    let moved = false
+    let locked = false
+    const stepped = isStepped(d0)
+    if (s.pointerLock && el.requestPointerLock) {
+      try {
+        const r = el.requestPointerLock() as unknown as Promise<void> | undefined
+        r?.catch?.(() => undefined)
+      } catch {
+        locked = false
+      }
+    }
+    const onLock = () => (locked = document.pointerLockElement === el)
+    document.addEventListener('pointerlockchange', onLock)
+    setDragging(true)
+    const move = (ev: PointerEvent | MouseEvent) => {
+      const dx = locked ? ev.movementX : ev.clientX - lastX
+      const dy = locked ? ev.movementY : ev.clientY - lastY
+      lastX = ev.clientX
+      lastY = ev.clientY
+      const delta = axis === 'horizontal' ? dx : axis === 'vertical' ? -dy : Math.abs(dy) >= Math.abs(dx) ? -dy : dx
+      if (!delta) return
+      moved = true
+      acc += delta * (ev.shiftKey ? 0.1 : 1)
+      const { def: d, onChange: f } = live.current
+      const next = stepped ? snap(d, start + Math.trunc(acc / STEP_PX)) : fromT(d, toT(d, start) + acc / s.knobPixels)
+      if (next !== live.current.value) f(next, group)
+    }
+    const up = () => {
+      document.removeEventListener('pointermove', move)
+      document.removeEventListener('pointerup', up)
+      document.removeEventListener('pointercancel', up)
+      document.removeEventListener('pointerlockchange', onLock)
+      if (document.pointerLockElement) document.exitPointerLock()
+      setDragging(false)
+      flash()
+      if (!moved && stepped && axis === 'knob' && d0.kind === 'switch') {
+        const { def: d, value: v, onChange: f } = live.current
+        f(v >= d.max ? d.min : v + 1, newGesture())
+      }
+    }
+    document.addEventListener('pointermove', move)
+    document.addEventListener('pointerup', up)
+    document.addEventListener('pointercancel', up)
+  }
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (disabled) return
+    const { def: d, value: v, onChange: f } = live.current
+    const stepped = isStepped(d)
+    const fine = e.shiftKey ? 0.001 : 0.01
+    let next: number | null = null
+    switch (e.key) {
+      case 'ArrowUp':
+      case 'ArrowRight':
+        next = stepped ? snap(d, v + 1) : fromT(d, toT(d, v) + fine)
+        break
+      case 'ArrowDown':
+      case 'ArrowLeft':
+        next = stepped ? snap(d, v - 1) : fromT(d, toT(d, v) - fine)
+        break
+      case 'PageUp':
+        next = stepped ? snap(d, v + 1) : fromT(d, toT(d, v) + 0.1)
+        break
+      case 'PageDown':
+        next = stepped ? snap(d, v - 1) : fromT(d, toT(d, v) - 0.1)
+        break
+      case 'Home':
+        next = d.min
+        break
+      case 'End':
+        next = d.max
+        break
+    }
+    if (next === null) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (!wheelGroup.current) wheelGroup.current = `key:${newGesture()}`
+    f(next, wheelGroup.current)
+    flash()
+  }
+
+  return {
+    ref,
+    dragging,
+    bubble: dragging || bubble,
+    reset,
+    handlers: {
+      onPointerDown,
+      onKeyDown,
+      onDoubleClick: (e: React.MouseEvent) => {
+        e.stopPropagation()
+        reset()
+      },
+    },
+  }
+}

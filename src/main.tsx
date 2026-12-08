@@ -1,22 +1,21 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import './styles.css'
-import './unit/unit.css'
-import App from './App'
-import { relayPopupCallback } from './t3k/t3k'
-import { ensureGear } from './audio/catalog'
+import './styles/base.css'
+import './styles/app.css'
+import { isTauri } from './platform'
 
-const savedGear = () => {
-  try {
-    return [...(localStorage.getItem('rig.v1') ?? '').matchAll(/"model":"p:([^"]+)"/g)].map((m) => m[1])
-  } catch {
-    return []
-  }
-}
+if (!isTauri) (await import('./engine/mock')).installMock()
 
-if (!relayPopupCallback()) {
-  await ensureGear(savedGear()).catch(() => undefined)
-  createRoot(document.getElementById('root')!).render(
+const route = location.hash.replace(/^#\/?/, '').split('/')
+const root = createRoot(document.getElementById('root')!)
+
+if (route[0] === 'settings' || route[0] === 'credits' || route[0] === 'about') {
+  const { bootWindow } = await import('./windows/boot')
+  root.render(<StrictMode>{await bootWindow(route[0], route[1])}</StrictMode>)
+} else {
+  const { boot } = await import('./app/boot')
+  const App = await boot()
+  root.render(
     <StrictMode>
       <App />
     </StrictMode>,

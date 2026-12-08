@@ -36,8 +36,7 @@
     "targets": [
       "app",
       "dmg",
-      "nsis",
-      "msi"
+      "nsis"
     ],
     "category": "Music",
     "shortDescription": "기타·베이스 멀티이펙터",

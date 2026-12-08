@@ -2647,6 +2647,10 @@ body.aux #root {
   min-width: 260px;
 }
 
+.set-line .select.attn {
+  box-shadow: 0 0 0 2px var(--warn);
+}
+
 .set-note {
   font-size: var(--small);
   color: var(--t3);

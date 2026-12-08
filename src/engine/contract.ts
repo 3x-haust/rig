@@ -139,6 +139,13 @@ export interface PlayerState {
   loop: boolean
 }
 
+/** Dropouts by cause: processing too slow for the buffer, the device or system, or two different in/out devices. */
+export interface Dropouts {
+  cpu: number
+  device: number
+  bridge: number
+}
+
 export interface Frame {
   input: LevelReading
   output: LevelReading
@@ -146,6 +153,7 @@ export interface Frame {
   dspLoad: number
   dspMaxLoad: number
   xruns: number
+  dropouts: Dropouts
   blocks: { id: string; load: number }[]
   tuner: TunerReading | null
   player: PlayerState | null

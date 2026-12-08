@@ -410,6 +410,7 @@ impl EngineApi for FakeEngine {
             dsp_load: load,
             dsp_max_load: load * 1.3,
             xruns: 0,
+            dropouts: Dropouts::default(),
             blocks,
             tuner,
             player,

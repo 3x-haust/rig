@@ -4,7 +4,7 @@ import { onFrame } from './bridge'
 const SILENT = { peak: 0, rms: 0, clip: false }
 
 export const frame: { current: Frame; at: number } = {
-  current: { input: SILENT, output: SILENT, dspLoad: 0, dspMaxLoad: 0, xruns: 0, blocks: [], tuner: null, player: null, beat: null },
+  current: { input: SILENT, output: SILENT, dspLoad: 0, dspMaxLoad: 0, xruns: 0, dropouts: { cpu: 0, device: 0, bridge: 0 }, blocks: [], tuner: null, player: null, beat: null },
   at: 0,
 }
 

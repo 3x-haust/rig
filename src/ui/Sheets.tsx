@@ -192,6 +192,7 @@ function FirstRun({ step }: { step: number }) {
           <Knob def={TRIM} value={audio.inputTrimDb} onChange={(v) => void setAudio({ inputTrimDb: v }, false).then(() => call('engine_set_input_gain', { db: v }))} name="입력" size={44} />
           <AutoTrim />
         </div>
+        <p className="faint">인터페이스의 게인 노브로 먼저 맞추고, 모자란 만큼만 트림으로 올려요. 트림은 잡음도 같이 키워요.</p>
         <p className="faint">
           {status?.config ? `${status.config.input?.name ?? '입력 없음'} · ${status.config.sampleRate / 1000} kHz · ${status.config.bufferSize} 샘플 · 왕복 약 ${status.latency?.totalMs.toFixed(1) ?? '—'} ms${status.latency?.deviceMs != null && status.latency.rigMs != null ? ` (장치 ${status.latency.deviceMs.toFixed(1)} + RIG ${status.latency.rigMs.toFixed(1)})` : ''}` : '오디오가 꺼져 있어요'}
         </p>
@@ -365,7 +366,7 @@ export function AutoTrim() {
         const next = Math.max(-24, Math.min(24, Math.round((trim + (-9 - max)) * 2) / 2))
         await setAudio({ inputTrimDb: next }, false)
         await call('engine_set_input_gain', { db: next })
-        A.toast(`입력 트림을 ${next > 0 ? '+' : ''}${next} dB로 맞췄어요`)
+        A.toast(next > 12 ? `입력 트림을 +${next} dB로 맞췄어요. 잡음도 같이 커지니 인터페이스 게인을 올리는 게 좋아요` : `입력 트림을 ${next > 0 ? '+' : ''}${next} dB로 맞췄어요`)
       }}
     >
       {busy ? '줄을 계속 튕기세요… (5초)' : '자동으로 맞추기 (5초)'}

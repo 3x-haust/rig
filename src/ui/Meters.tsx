@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { frame, toDb } from '../engine/frames'
 import { call } from '../engine/bridge'
+import { DROPOUT_HELP, newestCause, type DropoutCause } from '../engine/devices'
 import { getState, setUi, useApp } from '../app/store'
 import { InputPopover } from './InputPopover'
 
@@ -137,10 +138,13 @@ export function StatusDisplay({ onOpen }: { onOpen: () => void }) {
   const ms = useRef<HTMLSpanElement>(null)
   const dsp = useRef<HTMLSpanElement>(null)
   const xr = useRef<HTMLSpanElement>(null)
+  const btn = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     let last = ''
     let raf = 0
     let tick = 0
+    let seen = { cpu: 0, device: 0, bridge: 0 }
+    let cause: DropoutCause | null = null
     const loop = () => {
       raf = requestAnimationFrame(loop)
       if (document.hidden || ++tick % 6) return
@@ -150,7 +154,11 @@ export function StatusDisplay({ onOpen }: { onOpen: () => void }) {
       const total = s.engine.measured ?? lat?.totalMs
       const load = Math.round(f.dspLoad * 100)
       const xruns = Math.max(0, f.xruns - s.engine.xrunBase)
-      const key = `${total}|${load}|${xruns}`
+      const d = f.dropouts ?? { cpu: 0, device: 0, bridge: 0 }
+      if (d.cpu + d.device + d.bridge < seen.cpu + seen.device + seen.bridge) seen = { cpu: 0, device: 0, bridge: 0 }
+      cause = newestCause(seen, d) ?? cause
+      seen = d
+      const key = `${total}|${load}|${xruns}|${cause}`
       if (key === last) return
       last = key
       if (ms.current) {
@@ -161,16 +169,18 @@ export function StatusDisplay({ onOpen }: { onOpen: () => void }) {
         dsp.current.textContent = `DSP ${load}%`
         dsp.current.classList.toggle('warn', load >= 75)
       }
+      const help = xruns > 0 ? DROPOUT_HELP[cause ?? 'cpu'] : null
       if (xr.current) {
-        xr.current.hidden = xruns === 0
-        xr.current.textContent = `끊김 ${xruns}`
+        xr.current.hidden = !help
+        xr.current.textContent = help ? `끊김 ${xruns} · ${help.fix}` : ''
       }
+      btn.current?.setAttribute('data-tip', help ? help.why : '지연·DSP · 누르면 오디오 설정')
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
   }, [])
   return (
-    <button className="status disp num" onClick={onOpen} data-tip="지연·DSP · 누르면 오디오 설정">
+    <button ref={btn} className="status disp num" onClick={onOpen} data-tip="지연·DSP · 누르면 오디오 설정">
       <span ref={xr} className="xruns" hidden />
       <span ref={ms}>— ms</span>
       <span ref={dsp}>DSP 0%</span>

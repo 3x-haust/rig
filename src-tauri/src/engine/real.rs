@@ -403,6 +403,7 @@ impl EngineApi for RealEngine {
             f.dsp_load = m.meters.dsp_load;
             f.dsp_max_load = m.meters.dsp_max_load;
             f.xruns = m.xruns;
+            f.dropouts = Dropouts { cpu: m.dropouts.cpu, device: m.dropouts.device, bridge: m.dropouts.bridge };
             f.blocks = m.meters.blocks.iter().map(|b| BlockLoad { id: b.id.clone(), load: b.load }).collect();
         }
         let st = self.state.lock();

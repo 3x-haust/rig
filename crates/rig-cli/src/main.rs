@@ -177,6 +177,9 @@ enum Cmd {
         /// Gain applied to the DI clip.
         #[arg(long, default_value_t = 0.0)]
         di_gain: f32,
+        /// Use only the start of the DI clip.
+        #[arg(long)]
+        di_seconds: Option<f32>,
         #[arg(long, default_value_t = 128)]
         block: usize,
         /// Also measure after each block (pre, amp, cab, post) to see where noise comes from.
@@ -408,10 +411,23 @@ fn bench(files: Vec<PathBuf>, cache: &Path, block: usize, rate: u32, seconds: f6
 
 fn print_meters(e: &Engine, t: f64) -> f32 {
     let Some(m) = e.meters() else { return 0.0 };
-    let blocks: Vec<String> = m.meters.blocks.iter().map(|b| format!("{} {:.0}us", b.id, b.avg_us)).collect();
+    let blocks: Vec<String> = m.meters.blocks.iter().map(|b| format!("{} {:.0}/{:.0}us", b.id, b.avg_us, b.max_us)).collect();
     let d = m.dropouts;
+    let io = m.io_thread;
+    let thread = format!(
+        "callbacks {} frames, max {:.0}% (cpu {}){}{}",
+        io.frames.map_or("?".into(), |[a, b]| if a == b { a.to_string() } else { format!("{a}-{b}") }),
+        io.worst_wall * 100.0,
+        io.worst_cpu.map_or("?".into(), |c| format!("{:.0}%", c * 100.0)),
+        io.realtime.map_or(" not-rt".into(), |[p, c, k]| format!(" rt {p:.0}/{c:.0}/{k:.0}us")),
+        match io.workgroup {
+            Some(true) => " wg",
+            Some(false) => " no-wg",
+            None => "",
+        }
+    );
     println!(
-        "{t:5.1}s  in {:6.1} dBFS{}  out {:6.1} dBFS{}  dsp {:4.1}% (max {:5.1}%)  dropouts {} (cpu {} device {} bridge {})  ratio {:.5}  [{}]",
+        "{t:5.1}s  in {:6.1} dBFS{}  out {:6.1} dBFS{}  dsp {:4.1}% (max {:5.1}%)  {thread}  dropouts {} (cpu {} device {} bridge {})  ratio {:.5}  [{}]",
         db(m.meters.input.peak),
         if m.meters.input.clip { " CLIP" } else { "" },
         db(m.meters.output.peak),
@@ -479,7 +495,7 @@ fn run() -> Result<(), String> {
             println!("wrote {}", output.display());
         }
         Cmd::LegacyParams { ids } => println!("{}", app_chain::legacy_params(&ids)),
-        Cmd::Noise { chains, di, di_gain, block, stages, only, json } => noise::run(&chains, di.as_deref(), di_gain, block, stages, only.as_deref(), json.as_deref())?,
+        Cmd::Noise { chains, di, di_gain, di_seconds, block, stages, only, json } => noise::run(&chains, di.as_deref(), di_gain, di_seconds, block, stages, only.as_deref(), json.as_deref())?,
         Cmd::Run { chain, preset, every, dev, seconds, clip, master, measure, tuner } => {
             let pedals = app_chain::Pedals::default();
             let engine = Engine::with_factory(pedals.factory());

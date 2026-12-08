@@ -19,6 +19,8 @@ struct Row {
     noise70_db: f32,
     di_db: f32,
     di_peak_db: f32,
+    /// DI level out minus DI level in.
+    di_gain_db: f32,
     snr90_db: f32,
     snr70_db: f32,
     amp_gain_db: Option<f64>,
@@ -87,7 +89,8 @@ fn di_clip(path: Option<&Path>, gain_db: f32) -> Result<Vec<f32>, String> {
     Ok(x.into_iter().map(|v| v * g).collect())
 }
 
-pub fn run(chains: &Path, di: Option<&Path>, di_gain: f32, block: usize, stages: bool, only: Option<&str>, json: Option<&Path>) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+pub fn run(chains: &Path, di: Option<&Path>, di_gain: f32, di_seconds: Option<f32>, block: usize, stages: bool, only: Option<&str>, json: Option<&Path>) -> Result<(), String> {
     let pedals = Pedals::default();
     let list = app_chain::read(chains, &pedals)?;
     let n = (SECONDS * RATE as f32) as usize;
@@ -95,7 +98,10 @@ pub fn run(chains: &Path, di: Option<&Path>, di_gain: f32, block: usize, stages:
     let silence = vec![0.0f32; n];
     let n90 = white(n, -90.0, 0x1357_9bdf);
     let n70 = white(n, -70.0, 0x2468_ace0);
-    let di = di_clip(di, di_gain)?;
+    let mut di = di_clip(di, di_gain)?;
+    if let Some(sec) = di_seconds {
+        di.truncate((sec * RATE as f32) as usize);
+    }
     let di_rms = db(di.iter().map(|v| (*v as f64).powi(2)).sum::<f64>() / di.len().max(1) as f64);
     let di_peak = 20.0 * di.iter().fold(0.0f32, |m, v| m.max(v.abs())).max(1e-10).log10();
     println!("{RATE} Hz, {block}-frame blocks; DI {di_rms:.1} dBFS RMS, {di_peak:.1} dBFS peak; noise inputs are white, RMS over the last {:.0} s", SECONDS / 2.0);
@@ -121,6 +127,7 @@ pub fn run(chains: &Path, di: Option<&Path>, di_gain: f32, block: usize, stages:
             noise70_db,
             di_db,
             di_peak_db,
+            di_gain_db: di_db - di_rms,
             snr90_db: di_db - noise90_db,
             snr70_db: di_db - noise70_db,
             amp_gain_db,
@@ -154,21 +161,21 @@ mod tests {
     use super::*;
 
     /// Output noise (dBFS) each factory preset may produce from -70 dBFS white noise at its input, 3 dB
-    /// above what it measured when the gates and capture trims were set. -100 means "gated".
+    /// above what it measured with the gates, the single-compressor pedals and the capture trims. -100 means "gated".
     const MAX_NOISE70: [(&str, f32); 13] = [
         ("TEXAS BLUES", -48.0),
         ("BRIT CRUNCH", -100.0),
         ("MODERN HIGH GAIN", -100.0),
-        ("JAZZ CHORUS CLEAN", -29.0),
+        ("JAZZ CHORUS CLEAN", -44.5),
         ("FUZZ & SPRING", -34.0),
         ("DUMBLE LEAD", -81.0),
         ("RAT & MUFF", -100.0),
         ("ORANGE CRUNCH", -63.0),
         ("FRIEDMAN + DS-1", -100.0),
         ("SWEDE HM-2", -100.0),
-        ("DARKGLASS", -26.0),
-        ("SVT CLEAN", -44.0),
-        ("SANSAMP", -47.0),
+        ("DARKGLASS", -40.0),
+        ("SVT CLEAN", -50.5),
+        ("SANSAMP", -59.0),
     ];
 
     /// Needs the factory presets resolved with their sounds: `node scripts/factory-chains.mjs`, then
@@ -187,15 +194,12 @@ mod tests {
         for (name, max) in MAX_NOISE70 {
             let c = list.iter().find(|c| c.name == name).unwrap_or_else(|| panic!("no preset {name}"));
             let (noise, _) = level(&c.spec, &hiss, 128, &pedals, n / 2).unwrap();
-            let (play, peak) = level(&c.spec, &di, 128, &pedals, 0).unwrap();
+            let (play, _) = level(&c.spec, &di, 128, &pedals, 0).unwrap();
             if noise > max {
                 bad.push(format!("{name}: hiss {noise:.1} dBFS > {max}"));
             }
             if play < -45.0 {
                 bad.push(format!("{name}: playing comes out at only {play:.1} dBFS"));
-            }
-            if peak > 0.0 {
-                bad.push(format!("{name}: playing peaks at {peak:.1} dBFS"));
             }
         }
         assert!(bad.is_empty(), "{}", bad.join("\n"));

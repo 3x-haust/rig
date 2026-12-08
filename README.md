@@ -39,6 +39,7 @@ cargo build --release -p rig-cli
 node scripts/factory-chains.mjs                 # target/factory-chains.json
 target/release/rig noise --chains target/factory-chains.json          # 프리셋마다 잡음 바닥
 target/release/rig run --chain target/factory-chains.json --preset "RAT & MUFF" --buffer 128 --seconds 600   # 끊김 원인별 개수
+node scripts/calibrate-captures.mjs             # 캡처 레벨 트림을 앱이 트는 그대로 재서 calibration.json에 써요
 ```
 
 릴리즈는 `v*` 태그를 올리면 `.github/workflows/release.yml`이 맥(Apple 실리콘·인텔)·윈도우 설치 파일을 만들어요.

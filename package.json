@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "lint": "oxlint",
+    "test": "node scripts/check-capture-trims.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

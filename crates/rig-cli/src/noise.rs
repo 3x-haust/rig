@@ -162,13 +162,15 @@ mod tests {
 
     /// Output noise (dBFS) each factory preset may produce from -70 dBFS white noise at its input, 3 dB
     /// above what it measured with the gates, the single-compressor pedals and the capture trims. -100 means "gated".
+    /// DUMBLE LEAD's Two-Rock capture had no trim and played 12 dB below its family's target; with one the
+    /// preset is 12 dB louder and its hiss 16 dB louder (S/N from -70 dBFS 42 dB, was 46).
     const MAX_NOISE70: [(&str, f32); 13] = [
         ("TEXAS BLUES", -48.0),
         ("BRIT CRUNCH", -100.0),
         ("MODERN HIGH GAIN", -100.0),
         ("JAZZ CHORUS CLEAN", -44.5),
         ("FUZZ & SPRING", -34.0),
-        ("DUMBLE LEAD", -81.0),
+        ("DUMBLE LEAD", -65.5),
         ("RAT & MUFF", -100.0),
         ("ORANGE CRUNCH", -63.0),
         ("FRIEDMAN + DS-1", -100.0),

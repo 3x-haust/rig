@@ -1,11 +1,12 @@
-// Measures every library capture the way the app plays it (the model inside its host pedal's or amp's
-// Around with every control at its default, the amp's loudness normalization) and writes its level trim to src/data/calibration.json,
-// so each capture lands on its family's target loudness (`cal_target` in rig-dsp).
+// Measures every library capture a block can load, the way the app plays it (the model inside its host
+// pedal's or amp's Around, every control at its default, the amp's loudness normalization) and writes its
+// level trim to src/data/calibration.json, so each capture lands on its family's target loudness
+// (`cal_target` in rig-dsp). `node scripts/check-capture-trims.mjs` fails when one is missing.
 //
 //   cargo build --release -p rig-cli
 //   node scripts/calibrate-captures.mjs [--di <wav>] [--only id,id]
 //
-// Captures are downloaded into the app's library cache when missing (about 70 MB for all of them).
+// Captures are downloaded into the app's library cache when missing (about 220 MB for all of them).
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -88,17 +89,21 @@ try {
   const owner = new Map()
   for (const r of rows) for (const c of cat.PEDAL_BY_ID.get(r.id)?.captures ?? []) if (!owner.has(c)) owner.set(c, r.id)
   const host = (snd) => {
-    if (snd.gear === 'pedal') return snd.pedalId ?? owner.get(snd.id)
+    if (snd.gear === 'pedal') return snd.pedalId ?? owner.get(snd.id) ?? 'box:pedal'
     return owner.get(snd.id) ?? (snd.instrument === 'bass' || snd.gear === 'bass' ? 'amp:ampeg-svt-cl' : 'amp:marshall-jcm800-2203')
   }
-  const ids = Object.keys(cal.capture).filter((id) => cat.SOUND_BY_ID.get(id) && host(cat.SOUND_BY_ID.get(id)) && (!only || only.includes(id)))
+  const loadable = cat.SOUNDS.filter((s) => s.kind !== 'ir' && !s.manual && (s.path || s.url)).map((s) => s.id)
+  const ids = [...new Set([...loadable, ...Object.keys(cal.capture)])].filter((id) => cat.SOUND_BY_ID.get(id) && host(cat.SOUND_BY_ID.get(id)) && (!only || only.includes(id)))
+  const hostless = loadable.filter((id) => !host(cat.SOUND_BY_ID.get(id)))
+  if (hostless.length) throw new Error(`no gear to measure these captures in: ${hostless.join(', ')}`)
   await cat.ensureGear(['amp:ampeg-svt-cl', 'amp:marshall-jcm800-2203', ...ids.map((id) => host(cat.SOUND_BY_ID.get(id)))])
   const chains = []
   const families = {}
   for (const id of ids) {
     const gear = host(cat.SOUND_BY_ID.get(id))
+    const box = gear === 'box:pedal'
     const p = cat.PEDAL_BY_ID.get(gear)
-    if (!p) {
+    if (!p && !box) {
       console.log(`skip ${id}: no gear ${gear}`)
       continue
     }
@@ -116,7 +121,7 @@ try {
     }
     const keep = (b) => b && b.id.startsWith(block.id) && !b.id.endsWith(':cal')
     const spec = { ...r.spec, pre: r.spec.pre.filter(keep), amp: keep(r.spec.amp) ? r.spec.amp : null, cab: null, post: r.spec.post.filter(keep), masterDb: 0, inputGainDb: 0 }
-    families[id] = pedalSpec(p).family
+    families[id] = box ? (/comp/i.test(cat.SOUND_BY_ID.get(id).model ?? '') ? 'compressor' : 'overdrive-soft') : pedalSpec(p).family
     chains.push({ name: id, spec })
   }
   const chainFile = join(tmpdir(), 'rig-capture-chains.json')

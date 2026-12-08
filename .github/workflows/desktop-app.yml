@@ -63,6 +63,7 @@ jobs:
           if (-not (Test-Path asio\common)) { throw "unexpected ASIO SDK layout" }
       - run: npm ci
       - run: npm run build
+      - run: npm test
       - run: cargo test -p rig-app --lib
       - name: Build app (debug, no bundle)
         shell: bash

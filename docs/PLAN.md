@@ -141,3 +141,4 @@
 - 정함: Tauri(화면) + 러스트 소리 엔진(맥 CoreAudio, 윈도우 ASIO/WASAPI), 목표 3~6ms. 플러그인(VST3/AU)은 나중. 웹은 닫음(앱 내려받기 준비되면 내림)
 - 작업 폴더: ~/Personal/rig-wt/desktop (branch desktop). 엔진 rig-wt/engine(desktop-engine), 페달 회로 rig-wt/dsp(desktop-dsp), 설계 문서 desktop/docs/design
 - 순서: 엔진·회로·설계 동시 → 설계 확인 → Tauri 화면 → 윈도우 빌드(CI)·배포
+- 12-08 설계서 확정(desktop 브랜치 docs/design/desktop-ux.md): 창 자체가 기기 한 대, 저장은 ⌘S 직접(번호 빨강), 루퍼·녹음은 v1.1. 화면 작업 시작 rig-wt/ui(desktop-ui)

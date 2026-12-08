@@ -98,11 +98,29 @@ pub enum PlayerMode {
     Backing,
 }
 
-/// A clip at the device rate, stereo-interleaved or mono.
+/// A clip at the device rate, stereo-interleaved or mono. Its samples are locked in RAM: the audio thread
+/// reads them only at the playhead, and on a Mac short of memory the pages ahead of it were otherwise
+/// swapped or compressed and faulted back in on the audio thread (tens of ms each).
 pub struct Clip {
     pub(crate) data: Vec<f32>,
     pub(crate) stereo: bool,
     pub(crate) frames: usize,
+    locked: bool,
+}
+
+impl Clip {
+    fn new(data: Vec<f32>, stereo: bool, frames: usize) -> Clip {
+        let locked = crate::rt::lock_pages(&data);
+        Clip { data, stereo, frames, locked }
+    }
+}
+
+impl Drop for Clip {
+    fn drop(&mut self) {
+        if self.locked {
+            crate::rt::unlock_pages(&self.data);
+        }
+    }
 }
 
 impl Clip {
@@ -115,14 +133,14 @@ impl Clip {
             .collect();
         let frames = chans[0].len();
         if chans.len() == 1 {
-            return Clip { data: chans.into_iter().next().unwrap(), stereo: false, frames };
+            return Clip::new(chans.into_iter().next().unwrap(), false, frames);
         }
         let mut data = Vec::with_capacity(frames * 2);
         for i in 0..frames {
             data.push(chans[0][i]);
             data.push(chans[1][i]);
         }
-        Clip { data, stereo: true, frames }
+        Clip::new(data, true, frames)
     }
 
     pub fn frames(&self) -> usize {

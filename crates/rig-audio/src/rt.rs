@@ -134,3 +134,37 @@ pub fn realtime_policy() -> Option<(f32, f32, f32)> {
         None
     }
 }
+
+/// Wires `data`'s pages into RAM, so the audio thread never waits on a page coming back from swap or
+/// compressed memory. Off the audio thread only; returns whether it worked.
+pub fn lock_pages<T>(data: &[T]) -> bool {
+    #[cfg(unix)]
+    unsafe {
+        extern "C" {
+            fn mlock(addr: *const std::ffi::c_void, len: usize) -> i32;
+        }
+        let len = std::mem::size_of_val(data);
+        len > 0 && mlock(data.as_ptr() as *const _, len) == 0
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = data;
+        false
+    }
+}
+
+/// Undoes [`lock_pages`].
+pub fn unlock_pages<T>(data: &[T]) {
+    #[cfg(unix)]
+    unsafe {
+        extern "C" {
+            fn munlock(addr: *const std::ffi::c_void, len: usize) -> i32;
+        }
+        let len = std::mem::size_of_val(data);
+        if len > 0 {
+            munlock(data.as_ptr() as *const _, len);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = data;
+}

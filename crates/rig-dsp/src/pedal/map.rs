@@ -111,7 +111,10 @@ fn is_switch(d: &ParamDef) -> bool {
 }
 
 impl AroundPlan {
-    fn new(spec: &PedalSpec, capture: bool, drive_core: bool) -> Self {
+    /// `own`: roles the core handles itself, which then don't switch on the generic compressor. A noise
+    /// gate's release would otherwise put a 4:1 / -24 dB / +9 dB compressor in front of the gate and lift
+    /// the noise it is meant to cut.
+    fn new(spec: &PedalSpec, capture: bool, drive_core: bool, own: &HashMap<String, Center>) -> Self {
         let empty = Values::new();
         let r = RoleView::new(&spec.params, &spec.roles, &empty);
         let skip = re!(SKIP);
@@ -141,6 +144,7 @@ impl AroundPlan {
         }
         let all: Vec<&Effect> = switches.values().flat_map(|s| s.effects.iter().flatten()).collect();
         let want = |rs: &[&str]| rs.iter().any(|x| roles.iter().any(|r| r == x));
+        let want_own = |rs: &[&str]| rs.iter().any(|x| roles.iter().any(|r| r == x && !matches!(own.get(r.as_str()), Some(Center::Native))));
         let eff_num = |k: usize| all.iter().any(|e| e.num[k] != 0.0);
         let eff_hpf = all.iter().any(|e| e.hpf.is_some_and(|v| v != 0.0));
         let eff_lpf = all.iter().any(|e| e.lpf.is_some_and(|v| v != 0.0));
@@ -151,7 +155,7 @@ impl AroundPlan {
             (A::ON_HPF, want(&["hpf"]) || eff_hpf),
             (A::ON_SAT, sat_needed || want(&["sat_on"])),
             (A::ON_BIAS, want(&["bias"])),
-            (A::ON_COMP, want(&["ratio", "attack", "release", "attack_release", "amount"]) || eff_ratio),
+            (A::ON_COMP, want_own(&["ratio", "attack", "release", "attack_release", "amount"]) || eff_ratio),
             (A::ON_GATE, want(&["threshold", "gate"])),
             (A::ON_BASS, want(&["bass", "growl", "grunt", "bass_freq", "bass_boost"]) || eff_num(BASS)),
             (A::ON_LOMID, want(&["lomid", "lomid_freq"])),
@@ -907,8 +911,9 @@ impl PedalMap {
             }
         };
         let use_legacy = matches!(core, Core::Legacy(_));
-        let dsp = AroundPlan::new(&spec, false, is_drive(fam) || use_legacy);
-        let cap = AroundPlan::new(&spec, true, false);
+        let own = if matches!(core, Core::Gate) { native.clone() } else { HashMap::new() };
+        let dsp = AroundPlan::new(&spec, false, is_drive(fam) || use_legacy, &own);
+        let cap = AroundPlan::new(&spec, true, false, &HashMap::new());
         let cond = conditioning_defs(&spec);
         let cond_native = cond.iter().flatten().filter_map(|&i| spec.roles.get(&spec.params[i].id)).map(|r| (r.clone(), Center::Native)).collect();
         let reverb = r.has("reverb");

@@ -435,6 +435,11 @@ impl Rack {
         }
     }
 
+    /// Feeds the tuner ring from the audio thread (the engine reads it on its tuner thread).
+    pub fn set_tuner(&self, on: bool) {
+        self.shared.tuner.enabled.store(on, Ordering::Relaxed);
+    }
+
     pub fn meters(&self) -> crate::meters::MeterSnapshot {
         let ids: HashMap<u32, String> = self.placed.iter().map(|p| (p.key, p.id.clone())).collect();
         self.shared.meters.snapshot(|k| ids.get(&k).cloned())

@@ -29,6 +29,68 @@ impl AtomicF32 {
     }
 }
 
+/// Audio dropouts by cause.
+#[derive(Default)]
+pub(crate) struct DropoutCounters {
+    pub cpu: AtomicU64,
+    pub device: AtomicU64,
+}
+
+impl DropoutCounters {
+    pub fn read(&self, bridge: u64) -> Dropouts {
+        let (cpu, device) = (self.cpu.load(Ordering::Relaxed), self.device.load(Ordering::Relaxed));
+        Dropouts { total: cpu + device + bridge, cpu, device, bridge }
+    }
+}
+
+/// Counted dropouts (each a gap or a skipped buffer you can hear), split by cause.
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Dropouts {
+    pub total: u64,
+    /// Processing took longer than the buffer: the chain is too heavy for this buffer size.
+    pub cpu: u64,
+    /// The device or the system missed a cycle while processing was on time.
+    pub device: u64,
+    /// The hand-off between two different input and output devices ran dry or overflowed.
+    pub bridge: u64,
+}
+
+/// Per-callback dropout detection on the audio thread. One glitch tends to show up several ways (a late
+/// callback, CoreAudio's overload report, a jump in the next timestamp), so events within 50 ms count once.
+pub(crate) struct DropoutWatch {
+    calls: u64,
+    pos: u64,
+    last_event: Option<u64>,
+    window: u64,
+    prev_busy: bool,
+}
+
+impl DropoutWatch {
+    pub fn new(sample_rate: u32) -> Self {
+        DropoutWatch { calls: 0, pos: 0, last_event: None, window: sample_rate as u64 / 20, prev_busy: false }
+    }
+
+    /// After each callback of `frames`: `busy` is the share of the buffer period spent processing,
+    /// `missed` that the timestamps skipped a cycle, `reported` that the host reported an overload.
+    #[inline]
+    pub fn after(&mut self, counters: &DropoutCounters, frames: usize, busy: f64, missed: bool, reported: bool) {
+        self.calls += 1;
+        self.pos += frames as u64;
+        let heavy = busy > 0.75;
+        let fresh = self.last_event.is_none_or(|t| self.pos - t > self.window);
+        if (busy > 1.0 || missed || reported) && self.calls > 8 && fresh {
+            if heavy || self.prev_busy {
+                counters.cpu.fetch_add(1, Ordering::Relaxed);
+            } else {
+                counters.device.fetch_add(1, Ordering::Relaxed);
+            }
+            self.last_event = Some(self.pos);
+        }
+        self.prev_busy = heavy;
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Level {
     peak: AtomicF32,
@@ -54,6 +116,12 @@ impl Level {
         if peak >= clip_at {
             self.clip.store(true, Ordering::Relaxed);
         }
+    }
+
+    /// Marks a clip found before the limiter.
+    #[inline]
+    pub fn mark_clip(&self) {
+        self.clip.store(true, Ordering::Relaxed);
     }
 
     fn read(&self, reset_peak: bool) -> LevelReading {

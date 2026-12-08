@@ -15,7 +15,7 @@ use crate::bridge::{bridge, BridgeStats};
 use crate::cpal_backend::{self, CpalStreams, InputSide, OutputParts, StreamFault};
 use crate::device::{self, ActiveConfig, DeviceInfo, DeviceRef, HostInfo, StreamConfig};
 use crate::graph::PlayerCmd;
-use crate::meters::MeterSnapshot;
+use crate::meters::{Dropouts, MeterSnapshot};
 use crate::player::{decode_file, Clip, DecodedAudio, PlayerMode};
 use crate::rack::{ChainReport, Rack, RackError};
 use crate::spec::ChainSpec;
@@ -33,8 +33,8 @@ pub enum Event {
     /// The stream was invalidated (e.g. the device's sample rate changed elsewhere); the engine restarts it.
     StreamInvalidated { message: String },
     StreamError { message: String },
-    /// Total xruns (dropouts) so far, sent at most once a second while they keep happening.
-    Xruns { total: u64 },
+    /// Dropouts so far (all causes), sent at most once a second while they keep happening.
+    Xruns { total: u64, dropouts: Dropouts },
     DevicesChanged,
 }
 
@@ -100,7 +100,9 @@ pub struct LatencyReport {
 pub struct EngineMeters {
     #[serde(flatten)]
     pub meters: MeterSnapshot,
+    /// All dropouts so far (`dropouts.total`).
     pub xruns: u64,
+    pub dropouts: Dropouts,
     pub bridge_underruns: u64,
     pub bridge_overruns: u64,
     pub drift_ratio: f32,
@@ -153,12 +155,13 @@ struct Running {
 }
 
 impl Running {
-    fn xruns(&self) -> u64 {
+    fn dropouts(&self) -> Dropouts {
+        let bridge = self.bridge.as_ref().map_or(0, |b| b.underruns.load(Ordering::Relaxed) + b.overruns.load(Ordering::Relaxed));
         match &self.backend {
-            Some(Backend::Cpal(s)) => s.stats.xruns.load(Ordering::Relaxed),
+            Some(Backend::Cpal(s)) => s.stats.dropouts.read(bridge),
             #[cfg(target_os = "macos")]
-            Some(Backend::Duplex(d)) => d.stats.xruns.load(Ordering::Relaxed),
-            None => 0,
+            Some(Backend::Duplex(d)) => d.stats.dropouts.read(bridge),
+            None => Dropouts::default(),
         }
     }
 
@@ -234,7 +237,8 @@ impl Inner {
             .filter(|s| in_info.as_ref().is_none_or(|i| i.buffer_sizes.contains(s)))
             .collect();
         let buffer = match cfg.buffer_size {
-            Some(b) => b,
+            Some(b) if sizes.is_empty() || sizes.contains(&b) => b,
+            Some(b) => device::nearest_buffer(&sizes, b).ok_or_else(|| EngineError::Device("no common buffer size".into()))?,
             None => device::default_buffer(&sizes).ok_or_else(|| EngineError::Device("no common buffer size".into()))?,
         };
         let outputs = if cfg.output_channels.is_empty() {
@@ -298,7 +302,7 @@ impl Inner {
             let (reader, side) = match &input {
                 Some(dev) => {
                     drift = !same_device;
-                    let target = if same_device { 0 } else { buffer as usize + 32 };
+                    let target = if same_device { 0 } else { buffer as usize / 2 + 32 };
                     let (w, r, stats) = bridge(16384, target, drift);
                     bridge_stats = Some(stats);
                     (Some(r), Some(InputSide { device: dev, channel: cfg.input_channel, writer: w }))
@@ -440,11 +444,11 @@ impl Inner {
             r.stalled = true;
             let _ = self.events.try_send(Event::StreamError { message: "audio callbacks stopped".into() });
         }
-        let xr = r.xruns();
-        if xr > r.xruns_reported && r.xruns_at.elapsed() >= Duration::from_secs(1) {
-            r.xruns_reported = xr;
+        let d = r.dropouts();
+        if d.total > r.xruns_reported && r.xruns_at.elapsed() >= Duration::from_secs(1) {
+            r.xruns_reported = d.total;
             r.xruns_at = Instant::now();
-            let _ = self.events.try_send(Event::Xruns { total: xr });
+            let _ = self.events.try_send(Event::Xruns { total: d.total, dropouts: d });
         }
         if let Some(m) = lost {
             let cfg = r.request.clone();
@@ -630,9 +634,11 @@ impl Engine {
         let g = self.lock();
         let r = g.run.as_ref()?;
         let b = r.bridge.as_ref();
+        let dropouts = r.dropouts();
         Some(EngineMeters {
             meters: r.rack.meters(),
-            xruns: r.xruns(),
+            xruns: dropouts.total,
+            dropouts,
             bridge_underruns: b.map_or(0, |b| b.underruns.load(Ordering::Relaxed)),
             bridge_overruns: b.map_or(0, |b| b.overruns.load(Ordering::Relaxed)),
             drift_ratio: b.map_or(1.0, |b| b.ratio.load()),

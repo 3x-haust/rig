@@ -14,11 +14,13 @@ pub struct RenderOptions {
     pub block: usize,
     /// Silence appended after the input so tails ring out.
     pub tail_seconds: f32,
+    /// Run the master limiter, as the live engine does.
+    pub limit: bool,
 }
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        RenderOptions { sample_rate: 48000.0, block: 64, tail_seconds: 0.0 }
+        RenderOptions { sample_rate: 48000.0, block: 64, tail_seconds: 0.0, limit: false }
     }
 }
 
@@ -30,6 +32,7 @@ pub struct Rendered {
 
 pub fn render(spec: &ChainSpec, input: &[f32], opts: RenderOptions, factory: DspFactory) -> Result<Rendered, String> {
     let (mut rack, mut graph) = Rack::new(opts.sample_rate, opts.block, factory);
+    graph.set_limiter(opts.limit);
     let report = rack.set_chain(spec).map_err(|e| e.to_string())?;
     let errors = report.errors();
     if !errors.is_empty() {

@@ -313,3 +313,30 @@ fn compressor_onset_stays_within_the_supply_rails() {
         assert!(peak > 0.5 * limit, "{id}: onset peak {peak:.2} never reaches the rails ({limit:.2})");
     }
 }
+
+#[test]
+fn noise_gates_cut_hiss_and_pass_playing_at_unity() {
+    let fx: Fixtures = serde_json::from_slice(&std::fs::read(fixtures_dir().join("cases.json")).unwrap()).unwrap();
+    let mut spec = fx.specs["boss-ns2"].clone();
+    spec.cal = 0.0;
+    let values: Values = spec.params.iter().map(|d| (d.id.clone(), d.default)).collect();
+    let rms = |a: &[f32]| (a.iter().map(|v| v * v).sum::<f32>() / a.len() as f32).sqrt();
+    let db = |v: f32| 20.0 * v.max(1e-12).log10();
+    let len = SR as usize * 2;
+
+    let mut gate = Pedal::new(spec.clone());
+    gate.prepare(SR, N);
+    gate.set_values(&values);
+    let hiss = noise(len, 10f32.powf(-70.0 / 20.0) * 3f32.sqrt(), 3);
+    let (l, _, _) = run(&mut gate, &hiss, None);
+    let out = db(rms(&l[len / 2..]));
+    assert!(out < -100.0, "-70 dBFS hiss comes out at {out:.1} dBFS");
+
+    let mut gate = Pedal::new(spec);
+    gate.prepare(SR, N);
+    gate.set_values(&values);
+    let note = sine(len, 220.0, 0.25);
+    let (l, _, _) = run(&mut gate, &note, None);
+    let gain = db(rms(&l[len / 2..]) / rms(&note[len / 2..]));
+    assert!(gain.abs() < 0.5, "an open gate changes the level by {gain:.2} dB");
+}

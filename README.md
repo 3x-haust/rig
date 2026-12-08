@@ -18,7 +18,7 @@
 | `crates/rig-audio` | 장치 입출력, 체인, 미터, 튜너, 지연 재기 |
 | `crates/rig-models-sys` | NAM·AIDA-X·Proteus C++ 코어 연결 |
 | `crates/rig-dsp` | 페달 회로(드라이브·컴프·모듈레이션·딜레이·리버브 등) |
-| `crates/rig-cli` | 시험용 명령(`rig devices · run · render · bench · latency`) |
+| `crates/rig-cli` | 시험용 명령(`rig devices · run · render · bench · latency · noise`) |
 | `src-tauri` | Tauri 앱 |
 | `src` | 화면(React) |
 
@@ -30,6 +30,15 @@ npm ci
 npx tauri dev                 # 개발
 npx tauri build               # 맥 앱·dmg
 npx tauri build --features asio   # 윈도우 (CPAL_ASIO_DIR에 Steinberg ASIO SDK)
+```
+
+팩토리 프리셋을 앱과 똑같이 풀어서 재 보기:
+
+```bash
+cargo build --release -p rig-cli
+node scripts/factory-chains.mjs                 # target/factory-chains.json
+target/release/rig noise --chains target/factory-chains.json          # 프리셋마다 잡음 바닥
+target/release/rig run --chain target/factory-chains.json --preset "RAT & MUFF" --buffer 128 --seconds 600   # 끊김 원인별 개수
 ```
 
 릴리즈는 `v*` 태그를 올리면 `.github/workflows/release.yml`이 맥(Apple 실리콘·인텔)·윈도우 설치 파일을 만들어요.

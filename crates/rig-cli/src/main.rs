@@ -4,6 +4,9 @@ use std::time::{Duration, Instant};
 mod audit;
 
 use clap::{Parser, Subcommand};
+
+mod app_chain;
+mod noise;
 use rig_audio::blocks::default_factory;
 use rig_audio::offline::{read_mono, render, write_wav, RenderOptions};
 use rig_audio::spec::{BlockKind, ChainSpec};
@@ -102,8 +105,15 @@ enum Cmd {
     Fetch,
     /// Run live through a chain for a while, printing meters.
     Run {
+        /// A chain file: an engine chain, an app chain (pedals with their spec) or a list of named app chains.
         #[arg(long)]
         chain: Option<PathBuf>,
+        /// Which entry of a chain list to run (name, case-insensitive).
+        #[arg(long)]
+        preset: Option<String>,
+        /// Seconds between meter lines.
+        #[arg(long, default_value_t = 0.5)]
+        every: f64,
         #[command(flatten)]
         dev: DeviceArgs,
         #[arg(long, default_value_t = 5.0)]
@@ -158,8 +168,33 @@ enum Cmd {
         #[arg(long, default_value_t = 48000)]
         rate: u32,
     },
-    /// Print the controls of the hand-built legacy pedal models as JSON (for scripts/audit-specs.mjs).
-    LegacyParams,
+    /// Noise floor of chains: output for silence, -90/-70 dBFS white noise and a DI clip.
+    Noise {
+        /// Chain file (see `run --chain`), e.g. from `node scripts/factory-chains.mjs`.
+        #[arg(long)]
+        chains: PathBuf,
+        /// DI clip for the signal level (default: a synthetic pluck at -12 dBFS peak).
+        #[arg(long)]
+        di: Option<PathBuf>,
+        /// Gain applied to the DI clip.
+        #[arg(long, default_value_t = 0.0)]
+        di_gain: f32,
+        #[arg(long, default_value_t = 128)]
+        block: usize,
+        /// Also measure after each block (pre, amp, cab, post) to see where noise comes from.
+        #[arg(long)]
+        stages: bool,
+        /// Only chains whose name contains this.
+        #[arg(long)]
+        only: Option<String>,
+        /// Write results as JSON here.
+        #[arg(long)]
+        json: Option<PathBuf>,
+    },
+    /// Parameters of the legacy pedal models (JSON), as the app asks for them; all of them without ids
+    /// (scripts/audit-specs.mjs).
+    #[command(hide = true)]
+    LegacyParams { ids: Vec<String> },
     /// Render every control of every photo pedal and amp (chains from scripts/audit-specs.mjs) and report dead ones.
     Audit {
         #[arg(long)]
@@ -211,6 +246,22 @@ fn load_chain(path: &Path, cache: &Path) -> Result<ChainSpec, String> {
         }
     }
     Ok(spec)
+}
+
+fn pick_chain(path: &Path, cache: &Path, pedals: &app_chain::Pedals, preset: Option<&str>) -> Result<ChainSpec, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let app = text.trim_start().starts_with('[') || text.contains("\"pedal\"");
+    if !app {
+        return load_chain(path, cache);
+    }
+    let mut list = app_chain::read(path, pedals)?;
+    let i = match preset {
+        Some(p) => list.iter().position(|c| c.name.eq_ignore_ascii_case(p)).ok_or_else(|| format!("no chain named {p}"))?,
+        None => 0,
+    };
+    let c = list.swap_remove(i);
+    println!("chain {}", c.name);
+    Ok(c.spec)
 }
 
 fn db(v: f32) -> f32 {
@@ -367,24 +418,26 @@ fn bench(files: Vec<PathBuf>, cache: &Path, block: usize, rate: u32, seconds: f6
     Ok(())
 }
 
-fn print_meters(e: &Engine, t: f64) {
-    if let Some(m) = e.meters() {
-        let blocks: Vec<String> = m.meters.blocks.iter().map(|b| format!("{} {:.0}us", b.id, b.avg_us)).collect();
-        println!(
-            "{t:5.1}s  in {:6.1} dBFS{}  out {:6.1} dBFS{}  dsp {:4.1}% (max {:4.1}%)  xruns {}  bridge u/o {}/{} ratio {:.5}  [{}]",
-            db(m.meters.input.peak),
-            if m.meters.input.clip { " CLIP" } else { "" },
-            db(m.meters.output.peak),
-            if m.meters.output.clip { " CLIP" } else { "" },
-            m.meters.dsp_load * 100.0,
-            m.meters.dsp_max_load * 100.0,
-            m.xruns,
-            m.bridge_underruns,
-            m.bridge_overruns,
-            m.drift_ratio,
-            blocks.join(", ")
-        );
-    }
+fn print_meters(e: &Engine, t: f64) -> f32 {
+    let Some(m) = e.meters() else { return 0.0 };
+    let blocks: Vec<String> = m.meters.blocks.iter().map(|b| format!("{} {:.0}us", b.id, b.avg_us)).collect();
+    let d = m.dropouts;
+    println!(
+        "{t:5.1}s  in {:6.1} dBFS{}  out {:6.1} dBFS{}  dsp {:4.1}% (max {:5.1}%)  dropouts {} (cpu {} device {} bridge {})  ratio {:.5}  [{}]",
+        db(m.meters.input.peak),
+        if m.meters.input.clip { " CLIP" } else { "" },
+        db(m.meters.output.peak),
+        if m.meters.output.clip { " CLIP" } else { "" },
+        m.meters.dsp_load * 100.0,
+        m.meters.dsp_max_load * 100.0,
+        d.total,
+        d.cpu,
+        d.device,
+        d.bridge,
+        m.drift_ratio,
+        blocks.join(", ")
+    );
+    m.meters.dsp_max_load
 }
 
 fn run() -> Result<(), String> {
@@ -423,7 +476,7 @@ fn run() -> Result<(), String> {
             let rate = rate.unwrap_or(file_rate);
             let x = if rate != file_rate { rig_audio::resample::resample(&x, file_rate as f64, rate as f64) } else { x };
             let t = Instant::now();
-            let out = render(&spec, &x, RenderOptions { sample_rate: rate as f32, block, tail_seconds: tail }, default_factory())?;
+            let out = render(&spec, &x, RenderOptions { sample_rate: rate as f32, block, tail_seconds: tail, limit: true }, default_factory())?;
             let el = t.elapsed().as_secs_f64();
             write_wav(&output, rate, &out.left, Some(&out.right))?;
             println!("{} -> {} ({:.2} s audio in {:.2} s, {:.1}x realtime)", input.display(), output.display(), out.left.len() as f64 / rate as f64, el, out.left.len() as f64 / rate as f64 / el);
@@ -432,29 +485,6 @@ fn run() -> Result<(), String> {
             }
         }
         Cmd::Bench { files, block, rate, seconds } => bench(files, &cache, block, rate, seconds)?,
-        Cmd::LegacyParams => {
-            let out: serde_json::Map<String, serde_json::Value> = rig_audio::rig_dsp::pedal::legacy::MODELS
-                .iter()
-                .map(|m| {
-                    let params: Vec<serde_json::Value> = m
-                        .params
-                        .iter()
-                        .map(|p| {
-                            let mut d = serde_json::json!({ "id": p.id, "label": p.label, "min": p.min, "max": p.max, "default": p.default, "step": p.step });
-                            if p.min == 0.0 && p.max == 1.0 && p.step == 1.0 {
-                                d["kind"] = "switch".into();
-                            }
-                            if p.db {
-                                d["unit"] = "dB".into();
-                            }
-                            d
-                        })
-                        .collect();
-                    (m.id.to_string(), serde_json::Value::Array(params))
-                })
-                .collect();
-            println!("{}", serde_json::Value::Object(out));
-        }
         Cmd::Audit { chains, output, threads } => {
             let n = if threads == 0 { std::thread::available_parallelism().map_or(4, |n| n.get()) } else { threads };
             audit::run(&chains, &output, n)?;
@@ -464,13 +494,16 @@ fn run() -> Result<(), String> {
             write_wav(&output, rate, &x, None)?;
             println!("wrote {}", output.display());
         }
-        Cmd::Run { chain, dev, seconds, clip, master, measure, tuner } => {
-            let engine = Engine::new();
+        Cmd::LegacyParams { ids } => println!("{}", app_chain::legacy_params(&ids)),
+        Cmd::Noise { chains, di, di_gain, block, stages, only, json } => noise::run(&chains, di.as_deref(), di_gain, block, stages, only.as_deref(), json.as_deref())?,
+        Cmd::Run { chain, preset, every, dev, seconds, clip, master, measure, tuner } => {
+            let pedals = app_chain::Pedals::default();
+            let engine = Engine::with_factory(pedals.factory());
             let mut spec = match &chain {
-                Some(c) => load_chain(c, &cache)?,
+                Some(c) => pick_chain(c, &cache, &pedals, preset.as_deref())?,
                 None => ChainSpec::default(),
             };
-            spec.master_db = master;
+            spec.master_db += master;
             let report = engine.set_chain(spec).map_err(|e| e.to_string())?;
             for b in &report.blocks {
                 println!("block {}: {}", b.id, b.error.clone().unwrap_or_else(|| "ok".into()));
@@ -486,12 +519,13 @@ fn run() -> Result<(), String> {
             let events = engine.events();
             let start = Instant::now();
             let mut measured = !measure;
+            let mut worst_dsp = 0.0f32;
             while start.elapsed().as_secs_f64() < seconds {
-                std::thread::sleep(Duration::from_millis(500));
+                std::thread::sleep(Duration::from_secs_f64(every.max(0.05)));
                 while let Ok(ev) = events.try_recv() {
                     println!("event {}", serde_json::to_string(&ev).unwrap());
                 }
-                print_meters(&engine, start.elapsed().as_secs_f64());
+                worst_dsp = worst_dsp.max(print_meters(&engine, start.elapsed().as_secs_f64()));
                 if tuner {
                     if let Some(t) = engine.tuner() {
                         println!("       tuner {}{} {:+.1} cents ({:.2} Hz)", t.note, t.octave, t.cents, t.hz);
@@ -507,6 +541,23 @@ fn run() -> Result<(), String> {
             }
             if let Some(r) = engine.latency() {
                 println!("latency {}", serde_json::to_string_pretty(&r).unwrap());
+            }
+            if let Some(m) = engine.meters() {
+                let min = start.elapsed().as_secs_f64() / 60.0;
+                println!(
+                    "summary {:.1} min @ {} frames: dropouts {} ({:.2}/min; cpu {} device {} bridge {}), bridge underruns {} overruns {}, dsp {:.1}% (worst {:.1}%)",
+                    min,
+                    active.buffer_size,
+                    m.xruns,
+                    m.xruns as f64 / min,
+                    m.dropouts.cpu,
+                    m.dropouts.device,
+                    m.dropouts.bridge,
+                    m.bridge_underruns,
+                    m.bridge_overruns,
+                    m.meters.dsp_load * 100.0,
+                    worst_dsp * 100.0
+                );
             }
             engine.stop();
         }
@@ -547,7 +598,7 @@ fn run() -> Result<(), String> {
                     }
                 }
                 if let Some(m) = engine.meters() {
-                    println!("  xruns {}, bridge underruns {}", m.xruns, m.bridge_underruns);
+                    println!("  dropouts {} (cpu {} device {} bridge {})", m.xruns, m.dropouts.cpu, m.dropouts.device, m.dropouts.bridge);
                 }
                 engine.stop();
             }

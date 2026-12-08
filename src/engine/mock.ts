@@ -22,7 +22,7 @@ let tuner = false
 let muted = false
 let clipIn = false
 let clipOut = false
-let xruns = 0
+const drops = { cpu: 0, device: 0, bridge: 0 }
 let measured: number | null = null
 let metro: MetronomeSettings | null = null
 let player: PlayerState = { loaded: null, playing: false, positionSec: 0, lengthSec: 0, loop: true }
@@ -74,7 +74,8 @@ function frame(): Frame {
     channels: [pk, 0.002],
     dspLoad: running ? 0.12 + 0.01 * Math.sin(t) : 0,
     dspMaxLoad: running ? 0.18 : 0,
-    xruns,
+    xruns: drops.cpu + drops.device + drops.bridge,
+    dropouts: { ...drops },
     blocks,
     tuner: tuner ? { hz, midi: 45, note: 'A', octave: 2, cents, clarity: 0.95 } : null,
     player: player.loaded ? player : null,
@@ -190,7 +191,7 @@ export function installMock() {
   ;(window as unknown as { __rig: unknown }).__rig = {
     event: (ev: EngineEvent) => emit(EVENTS.event, ev),
     clip: (which: 'in' | 'out') => (which === 'in' ? (clipIn = true) : (clipOut = true)),
-    xrun: (n = 1) => (xruns += n),
+    xrun: (n = 1, cause: keyof typeof drops = 'cpu') => (drops[cause] += n),
     freeze: (f: Partial<Frame> | null) => {
       frozen = f
     },

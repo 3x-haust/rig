@@ -279,6 +279,16 @@ pub struct BlockLoad {
     pub load: f32,
 }
 
+/// Dropouts by cause: processing too slow for the buffer, the device or system missing a cycle, or the
+/// hand-off between two different input and output devices.
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Dropouts {
+    pub cpu: u64,
+    pub device: u64,
+    pub bridge: u64,
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Frame {
@@ -289,6 +299,7 @@ pub struct Frame {
     pub dsp_load: f32,
     pub dsp_max_load: f32,
     pub xruns: u64,
+    pub dropouts: Dropouts,
     pub blocks: Vec<BlockLoad>,
     pub tuner: Option<TunerReading>,
     pub player: Option<PlayerState>,

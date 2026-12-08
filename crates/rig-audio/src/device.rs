@@ -169,7 +169,29 @@ pub(crate) fn find_device(host: &cpal::Host, id: &str) -> Option<cpal::Device> {
     host.devices().ok()?.find(|d| device_id(d) == id || device_name(d) == id)
 }
 
-/// The default buffer: the smallest offered size of at least 64 frames (32 when nothing larger works).
+/// The buffer used when none is chosen: 128 frames (2.7 ms at 48 kHz), which a full chain with a neural
+/// amp keeps up with on most machines. Devices that can't do 128 get the closest size above it.
+pub const DEFAULT_BUFFER: u32 = 128;
+
 pub fn default_buffer(sizes: &[u32]) -> Option<u32> {
-    sizes.iter().copied().find(|s| *s >= 64).or_else(|| sizes.last().copied())
+    nearest_buffer(sizes, DEFAULT_BUFFER)
+}
+
+/// The offered size closest to `want`, preferring larger (safer) ones.
+pub fn nearest_buffer(sizes: &[u32], want: u32) -> Option<u32> {
+    sizes.iter().copied().filter(|s| *s >= want).min().or_else(|| sizes.iter().copied().max())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_buffer_is_128_or_the_next_size_up() {
+        assert_eq!(default_buffer(&BUFFER_CHOICES), Some(128));
+        assert_eq!(default_buffer(&[256, 512, 1024]), Some(256));
+        assert_eq!(default_buffer(&[32, 64]), Some(64));
+        assert_eq!(default_buffer(&[]), None);
+        assert_eq!(nearest_buffer(&[64, 128, 256], 100), Some(128));
+    }
 }

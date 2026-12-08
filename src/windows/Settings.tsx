@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { call, onEngineEvent } from '../engine/bridge'
 import type { DeviceInfo, HostInfo, LibraryUsage } from '../engine/contract'
-import { frame, toDb } from '../engine/frames'
-import { defaultBuffer, DEVICE_HEAVY_MS } from '../engine/devices'
+import { frame, subscribeFrames, toDb } from '../engine/frames'
+import { defaultBuffer, DEVICE_HEAVY_MS, DROPOUT_HELP, newestCause, type DropoutCause } from '../engine/devices'
 import { getState, setState, useApp, type AudioSettings, type Settings as S } from '../app/store'
 import { isMac, isTauri, isWin } from '../platform'
 import { Icon, type IconName } from '../ui/Icon'
@@ -83,6 +83,26 @@ function Row({ label, children, note }: { label: string; children: React.ReactNo
   )
 }
 
+/** The newest dropout cause while the engine reports dropouts (null when there are none). */
+const NO_DROPOUTS = { cpu: 0, device: 0, bridge: 0 }
+const currentCause = () => (frame.current.xruns > 0 ? (newestCause(NO_DROPOUTS, frame.current.dropouts ?? NO_DROPOUTS) ?? 'cpu') : null)
+
+function useDropoutCause() {
+  const [cause, setCause] = useState<DropoutCause | null>(currentCause)
+  useEffect(() => {
+    const zero = NO_DROPOUTS
+    let seen = frame.current.dropouts ?? zero
+    let now = currentCause()
+    return subscribeFrames((f) => {
+      const d = f.dropouts ?? zero
+      const next = f.xruns > 0 ? (newestCause(seen, d) ?? now ?? 'cpu') : null
+      seen = d
+      if (next !== now) setCause((now = next))
+    })
+  }, [])
+  return cause
+}
+
 function ChannelMeter() {
   const [w, setW] = useState(0)
   useEffect(() => {
@@ -148,6 +168,12 @@ function AudioTab() {
   const total = measured ?? lat?.totalMs
   const defBuf = defaultBuffer((outDev ?? inDev)?.bufferSizes)
   const heavy = (lat?.deviceMs ?? 0) >= DEVICE_HEAVY_MS
+  const dropout = useDropoutCause()
+  const fitBuffer = (id: string) => {
+    const d = devices.find((x) => x.id === id)
+    return a.bufferSize && d && !d.bufferSizes.includes(a.bufferSize) ? { bufferSize: null } : {}
+  }
+  const sameDevice = !asio && inDev && outDev && inDev.name.split(' ')[0] === outDev.name.split(' ')[0]
 
   return (
     <div className="set-form">
@@ -165,7 +191,7 @@ function AudioTab() {
         </Row>
       )}
       <Row label={asio ? '장치' : '입력 장치'}>
-        <select className="select" value={inDev?.id ?? ''} onChange={(e) => change({ inputDevice: e.target.value, noInput: false, ...(asio ? { outputDevice: e.target.value } : {}) })}>
+        <select className="select" value={inDev?.id ?? ''} onChange={(e) => change({ inputDevice: e.target.value, noInput: false, ...(asio ? { outputDevice: e.target.value } : {}), ...fitBuffer(e.target.value) })}>
           {!inputs.length && <option value="">입력 장치 없음</option>}
           {inputs.map((d) => (
             <option key={d.id} value={d.id}>
@@ -191,7 +217,7 @@ function AudioTab() {
       </Row>
       {!asio && (
         <Row label="출력 장치">
-          <select className="select" value={outDev?.id ?? ''} onChange={(e) => change({ outputDevice: e.target.value })}>
+          <select className="select" value={outDev?.id ?? ''} onChange={(e) => change({ outputDevice: e.target.value, ...fitBuffer(e.target.value) })}>
             {outputs.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -218,11 +244,11 @@ function AudioTab() {
           ))}
         </select>
       </Row>
-      <Row label="버퍼" note={asio ? 'ASIO 제어판에서 정해요' : '끊기면 한 단계 올려요'}>
-        <select className="select" disabled={asio} value={a.bufferSize ?? status?.config?.bufferSize ?? defBuf} onChange={(e) => change({ bufferSize: Number(e.target.value) })}>
+      <Row label="버퍼" note={dropout ? <span className="warn-text">{DROPOUT_HELP[dropout].why}</span> : asio ? 'ASIO 제어판에서 정해요' : '끊기면 한 단계 올려요'}>
+        <select className={`select${dropout ? ' attn' : ''}`} disabled={asio} value={a.bufferSize ?? status?.config?.bufferSize ?? defBuf} onChange={(e) => change({ bufferSize: Number(e.target.value) })}>
           {buffers.map((b) => (
             <option key={b} value={b}>
-              {b} 샘플{b === defBuf ? ' (기본)' : ''}
+              {b} 샘플{b === defBuf ? ' (권장)' : ''}
             </option>
           ))}
         </select>
@@ -247,7 +273,7 @@ function AudioTab() {
           {measuring ? '재는 중…' : '실제로 재기'}
         </button>
       </Row>
-      <Row label="입력 트림">
+      <Row label="입력 트림" note={a.inputTrimDb > 12 ? <span className="warn-text">트림을 많이 올리면 잡음도 커져요. 인터페이스 게인을 올리세요.</span> : '인터페이스 게인으로 먼저 맞추고, 모자란 만큼만 올려요'}>
         <input type="range" min={-24} max={24} step={0.5} value={a.inputTrimDb} aria-label="입력 트림" onChange={(e) => {
           const v = Number(e.target.value)
           saveAudio({ inputTrimDb: v })
@@ -259,7 +285,7 @@ function AudioTab() {
           시험음
         </button>
       </Row>
-      {!asio && inDev && outDev && inDev.name.split(' ')[0] !== outDev.name.split(' ')[0] && <p className="set-note">입력과 출력이 다른 장치예요. 같은 인터페이스를 쓰면 지연이 줄고 끊김이 없어요.</p>}
+      {!asio && inDev && outDev && !sameDevice && <p className={`set-note${dropout === 'bridge' ? ' warn-text' : ''}`}>입력과 출력이 다른 장치예요. 같은 인터페이스를 쓰면 지연이 줄고 끊김이 없어요.</p>}
     </div>
   )
 }

@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::meters::{DropoutCounters, DropoutWatch};
+
 use serde::Serialize;
 
 use crate::graph::Graph;
@@ -248,7 +250,7 @@ pub(crate) fn set_sample_rate(dev: AudioObjectID, rate: f64) -> Result<(), Strin
 
 #[derive(Default)]
 pub(crate) struct DuplexStats {
-    pub xruns: AtomicU64,
+    pub dropouts: DropoutCounters,
     pub callbacks: AtomicU64,
 }
 
@@ -277,7 +279,9 @@ struct DuplexState {
     mono: Vec<f32>,
     l: Vec<f32>,
     r: Vec<f32>,
-    last_time: f64,
+    last: Option<(f64, usize)>,
+    rate: f64,
+    watch: DropoutWatch,
     stats: Arc<DuplexStats>,
 }
 
@@ -301,13 +305,12 @@ impl DuplexState {
         if frames == 0 {
             return;
         }
+        let start = Instant::now();
+        let mut missed = false;
         if !out_time.is_null() {
             let t = (*out_time).sample_time;
-            let calls = self.stats.callbacks.load(Ordering::Relaxed);
-            if calls > 8 && (t - self.last_time - frames as f64).abs() > 0.5 {
-                self.stats.xruns.fetch_add(1, Ordering::Relaxed);
-            }
-            self.last_time = t;
+            missed = self.last.is_some_and(|(prev, n)| (t - prev - n as f64).abs() > 0.5);
+            self.last = Some((t, frames));
         }
         self.stats.callbacks.fetch_add(1, Ordering::Relaxed);
         let mut off = 0;
@@ -340,6 +343,8 @@ impl DuplexState {
             }
             off += n;
         }
+        let busy = start.elapsed().as_secs_f64() * self.rate / frames as f64;
+        self.watch.after(&self.stats.dropouts, frames, busy, missed, false);
     }
 }
 
@@ -386,7 +391,9 @@ impl Duplex {
             mono: vec![0.0; cap],
             l: vec![0.0; cap],
             r: vec![0.0; cap],
-            last_time: 0.0,
+            last: None,
+            rate: rate as f64,
+            watch: DropoutWatch::new(rate),
             stats: stats.clone(),
         }));
         let mut proc_id: IoProcId = None;

@@ -1,4 +1,6 @@
+pub mod analysis;
 pub mod block;
+pub mod cases;
 pub mod dsp;
 pub mod fam;
 pub mod pedal;

@@ -33,7 +33,12 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "app",
+      "dmg",
+      "nsis",
+      "msi"
+    ],
     "category": "Music",
     "shortDescription": "기타·베이스 멀티이펙터",
     "copyright": "제품 이름은 각 회사의 상표이고, 이 앱은 그 회사들과 관계없어요.",
@@ -45,20 +50,62 @@
       "icons/icon.ico"
     ],
     "fileAssociations": [
-      { "ext": ["nam"], "name": "NAM 캡처", "description": "Neural Amp Modeler 캡처", "role": "Viewer", "mimeType": "application/octet-stream" },
-      { "ext": ["aidax"], "name": "AIDA-X 캡처", "role": "Viewer", "mimeType": "application/json" },
-      { "ext": ["rigpreset"], "name": "RIG 프리셋", "description": "RIG 프리셋", "role": "Editor", "mimeType": "application/json" },
-      { "ext": ["wav"], "name": "IR 파일", "role": "Viewer", "rank": "Alternate", "mimeType": "audio/wav" },
-      { "ext": ["json"], "name": "캡처 JSON", "role": "Viewer", "rank": "Alternate", "mimeType": "application/json" }
+      {
+        "ext": [
+          "nam"
+        ],
+        "name": "NAM 캡처",
+        "description": "Neural Amp Modeler 캡처",
+        "role": "Viewer",
+        "mimeType": "application/octet-stream"
+      },
+      {
+        "ext": [
+          "aidax"
+        ],
+        "name": "AIDA-X 캡처",
+        "role": "Viewer",
+        "mimeType": "application/json"
+      },
+      {
+        "ext": [
+          "rigpreset"
+        ],
+        "name": "RIG 프리셋",
+        "description": "RIG 프리셋",
+        "role": "Editor",
+        "mimeType": "application/json"
+      },
+      {
+        "ext": [
+          "wav"
+        ],
+        "name": "IR 파일",
+        "role": "Viewer",
+        "rank": "Alternate",
+        "mimeType": "audio/wav"
+      },
+      {
+        "ext": [
+          "json"
+        ],
+        "name": "캡처 JSON",
+        "role": "Viewer",
+        "rank": "Alternate",
+        "mimeType": "application/json"
+      }
     ],
     "macOS": {
-      "minimumSystemVersion": "11.0"
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
     }
   },
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": ["rig"]
+        "schemes": [
+          "rig"
+        ]
       }
     }
   }

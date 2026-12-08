@@ -10,7 +10,7 @@ export interface PedalSpec {
   family: Family
   kind: string
   category: string
-  voicing: CatalogPedal['dsp']['voicing']
+  voicing: CatalogPedal['dsp']['voicing'] | Record<string, unknown>
   params: SpecParam[]
   roles: Record<string, string>
   legacy: { model: string; roles: Record<string, string> } | null

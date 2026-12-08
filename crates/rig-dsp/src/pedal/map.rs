@@ -120,7 +120,8 @@ fn is_switch(d: &ParamDef, role: &str) -> bool {
 impl AroundPlan {
     /// `own`: roles the core handles itself, which then don't switch on the generic compressor. A noise
     /// gate's release would otherwise put a 4:1 / -24 dB / +9 dB compressor in front of the gate and lift
-    /// the noise it is meant to cut, and a compressor's own knobs a second compressor in front of it.
+    /// the noise it is meant to cut, and a compressor's own knobs a second compressor in front of it (or
+    /// around a capture of it, which already is the pedal's compression).
     fn new(spec: &PedalSpec, capture: bool, drive_core: bool, own: &HashMap<String, Center>) -> Self {
         let empty = Values::new();
         let r = RoleView::new(&spec.params, &spec.roles, &empty);
@@ -1066,7 +1067,7 @@ impl PedalMap {
         let use_legacy = matches!(core, Core::Legacy(_));
         let own = if matches!(fam, "compressor" | "noise-gate") { native.clone() } else { HashMap::new() };
         let dsp = AroundPlan::new(&spec, false, is_drive(fam) || use_legacy, &own);
-        let cap = AroundPlan::new(&spec, true, false, &HashMap::new());
+        let cap = AroundPlan::new(&spec, true, false, &own);
         let cond = conditioning_defs(&spec);
         let role_of = |d: &ParamDef| spec.roles.get(&d.id).cloned().unwrap_or_else(|| d.id.clone());
         let is_cond = |i: usize| cond.iter().flatten().any(|&c| c == i);

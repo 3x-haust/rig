@@ -1,5 +1,5 @@
-// Measures every library capture the way the app plays it (the bare model, conditioning knobs at their
-// defaults, the amp's loudness normalization) and writes its level trim to src/data/calibration.json,
+// Measures every library capture the way the app plays it (the model inside its host pedal's or amp's
+// Around with every control at its default, the amp's loudness normalization) and writes its level trim to src/data/calibration.json,
 // so each capture lands on its family's target loudness (`cal_target` in rig-dsp).
 //
 //   cargo build --release -p rig-cli

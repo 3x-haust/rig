@@ -70,8 +70,12 @@ impl Pedals {
             let values: rig_dsp::Values = ps.params.iter().enumerate().map(|(i, d)| (d.id.clone(), knobs.get(i).copied().unwrap_or(d.default))).collect();
             let map = PedalMap::new(ps.clone());
             b.insert("params".into(), serde_json::to_value(map.params(&values)).unwrap());
-            b.insert("family".into(), format!("{PEDAL}{}", ps.id).into());
-            self.0.lock().unwrap().insert(ps.id.clone(), ps);
+            let key = match ps.capture.as_ref() {
+                Some(c) => format!("{}|{}", ps.id, c.path),
+                None => ps.id.clone(),
+            };
+            b.insert("family".into(), format!("{PEDAL}{key}").into());
+            self.0.lock().unwrap().insert(key, ps);
         }
         serde_json::from_value(v).map_err(|e| e.to_string())
     }

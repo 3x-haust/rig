@@ -3580,6 +3580,7 @@ dependencies = [
  "clap",
  "rig-audio",
  "rig-models-sys",
+ "serde",
  "serde_json",
 ]
 

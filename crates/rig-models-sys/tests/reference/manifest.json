@@ -1,0 +1,66 @@
+{
+  "frames": 36000,
+  "block": 128,
+  "cases": [
+    {
+      "name": "nam-wavenet",
+      "file": "third_party/NeuralAmpModelerCore/example_models/wavenet.nam",
+      "sr": 48000,
+      "info": {
+        "format": "nam",
+        "architecture": "WaveNet",
+        "latencySamples": 0,
+        "outputGainDb": 2.020729035139084,
+        "loudnessSource": "metadata"
+      }
+    },
+    {
+      "name": "nam-lstm",
+      "file": "third_party/NeuralAmpModelerCore/example_models/lstm.nam",
+      "sr": 48000,
+      "info": {
+        "format": "nam",
+        "architecture": "LSTM",
+        "latencySamples": 0,
+        "outputGainDb": 12.000000476837158,
+        "loudnessSource": "metadata"
+      }
+    },
+    {
+      "name": "nam-a2",
+      "file": "third_party/NeuralAmpModelerCore/example_models/A2.nam",
+      "sr": 48000,
+      "info": {
+        "format": "nam",
+        "architecture": "SlimmableContainer",
+        "latencySamples": 0,
+        "outputGainDb": 8.383899927139282,
+        "loudnessSource": "metadata"
+      }
+    },
+    {
+      "name": "nam-wavenet-44k",
+      "file": "third_party/NeuralAmpModelerCore/example_models/wavenet.nam",
+      "sr": 44100,
+      "info": {
+        "format": "nam",
+        "architecture": "WaveNet",
+        "latencySamples": 7,
+        "outputGainDb": 2.020729035139084,
+        "loudnessSource": "metadata"
+      }
+    },
+    {
+      "name": "aidax-lstm",
+      "file": "third_party/RTNeural/models/lstm.json",
+      "sr": 48000,
+      "info": {
+        "format": "aidax",
+        "architecture": "Dense-8(tanh) > LSTM-8 > Dense-1",
+        "latencySamples": 0,
+        "outputGainDb": 12.000000476837158,
+        "loudnessSource": "estimated"
+      }
+    }
+  ]
+}

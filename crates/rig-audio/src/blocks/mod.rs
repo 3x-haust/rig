@@ -2,6 +2,7 @@
 
 pub mod ir;
 pub mod model;
+pub mod pedal;
 
 use std::sync::Arc;
 

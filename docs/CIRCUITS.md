@@ -77,6 +77,86 @@ Notes on sources:
   - Outside the captured range, the generic roles add the difference.
   - Conditioned captures (NAM/AIDA-X with parameter inputs) receive the knob value directly.
 
+## Synths, pitch pedals and multi-effects (`crates/rig-dsp/src/pedal/models.rs`)
+
+These pedals map every control by hand (`MODELS` / `MULTI` in `src/engine/roles.ts`). The functions they use come from the manuals below. Where a manual gives no number (most Hz and second ranges), the range is a guess and is marked "no source".
+
+- **Synth family** (`fam/synth.rs`): a zero-latency tracker in the style of analog guitar synths. A comparator with hysteresis makes the square wave. Flip-flops divide it into the sub octaves, and a full-wave rectifier gives the octave up. Period-tracked oscillators, a resonant state-variable filter, and an envelope- or trigger-driven sweep complete it. Monophonic, like the units it stands for.
+- **BOSS SY-1** (owner's manual SY-1_eng02_W; Roland "SY-1 sound list")
+  - TYPE: LEAD1, LEAD2, PAD, BASS, STR, ORGN, BELL, SFX1, SFX2, SEQ1, SEQ2, each with VARIATION 1–11.
+  - TONE/RATE and DEPTH act on the selected sound. TONE/RATE is the tempo on SEQ and the rate on moving SFX. On variation 11, DEPTH is the pitch.
+  - DIRECT is the dry level and EFFECT the synth level.
+  - The per-sound waves and intervals are an approximation of the sound list's names (saw, square, sync, PWM, 5th/octave leads, synth brass, rotary organ, arpeggios). The dial order of TYPE is not in the catalog. It is assumed to run the same way as VARIATION (LEAD1 at the default position).
+- **EHX Micro Synth** (EHX manual)
+  - GUITAR, SUB OCTAVE, OCTAVE and SQUARE WAVE all go through one resonant filter.
+  - The filter sweeps from START FREQ to STOP FREQ at RATE whenever the input crosses TRIGGER. If START = STOP there is no sweep.
+  - ATTACK DELAY fades the voices in. RESONANCE is the filter Q.
+  - Sweep Hz and time ranges: no source.
+- **EarthQuaker Bit Commander** (EQD manual R2)
+  - BASE is the squared-up input. SUB is −2 octaves, DOWN is −1 octave, UP is the transformer-style octave up.
+  - FILTER is a low-pass, LEVEL is the master.
+- **EarthQuaker Data Corrupter** (EQD manual R4)
+  - The PLL master oscillator follows ROOT (−2/−1/unison).
+  - The 8 intervals are taken as the PLL multipliers ×1…×8, which span 3 octaves as the manual says. The manual does not list them.
+  - The subharmonic divides by 2…9, either the squared input (ROOT unison) or the oscillator.
+  - MOD Glide = portamento (RATE = speed), MOD Vibrato = pitch wobble. Rate ranges: no source.
+- **Source Audio C4** (C4 user guide)
+  - The toggle picks one of three presets. CONTROL 1/2 are each preset's two main parameters, and MIX/INPUT are as printed.
+  - The factory preset contents are not published (Neuro editor only). The three presets here are a bass synth, an envelope-filtered octave fuzz and a detuned lead: no source.
+- **EHX Superego** (EHX manual), on the new **freeze family** (`fam/freeze.rs`)
+  - Each note's sustain is captured 50 ms after the attack and looped with two crossfaded heads.
+  - SPEED/LAYER is the fade time in MOMENTARY, how much older layers stay in LATCH, and how long a note holds in AUTO (fully clockwise = until the next note).
+  - GLISS crossfades from one frozen sound to the next. The real unit glides the pitch.
+  - With RIG's bypass switch "on" standing in for the held footswitch, MOMENTARY holds the last note.
+- **EHX B9** (EHX manual)
+  - The 9 presets are built as octave-voice "drawbar" sets: Fat & Full −1/+1 oct, Gospel upper, Bottom End lower, Octaves fundamental + octave, and so on.
+  - CLICK is the key click on presets 1–5, the higher harmonics on 6, the tremolo depth on 7 (Cathedral), the vibrato depth on 8 (Continental) and the bell on 9.
+  - MOD is the chorus/tremolo/vibrato speed, off fully counter-clockwise.
+  - Drawbar levels are a guess.
+- **BOSS PS-6** (owner's manual)
+  - HARMONY minor/Major is diatonic in KEY, with the 11 SHIFT settings of the manual (−1 oct … 3rd & −4th).
+  - PITCH SHIFTER: −24 … +24, plus +7&−5 and +12&−5. DETUNE: ±5–20 cents and the pairs.
+  - S-BEND: BALANCE is the rise time and KEY the fall time (taken as the grain length here). The bend amounts follow the manual, with +3/+4 oct clamped to +2.
+  - Rise and fall time ranges: no source.
+- **EHX Pitch Fork** (EHX manual): SHIFT D, m2 … 3 oct; up, down or DUAL; BLEND dry → wet. LATCH only changes the footswitch behaviour, so it is inert.
+- **EarthQuaker Rainbow Machine** (EQD manual R3)
+  - PITCH runs from a 4th down to a 3rd up, unison at noon.
+  - SECONDARY is an octave below (CCW) or above (CW) the primary, off at noon.
+  - TRACKING is the grain length (clockwise = tight), TONE a wet low-pass.
+  - MAGIC is regeneration, active only with the MAGIC switch on.
+- **DigiTech Ricochet** (manual): PITCH 2nd, 4th, 5th, 7th, oct, 2 oct, oct + dry. RANGE is up or down. BALLISTICS is the glide into the interval (no source for times).
+- **DigiTech Whammy DT** (manual): the 21 Whammy modes are swept by POSITION. DROP TUNE (when on) shifts by PITCH −1…−7, oct, and +DRY settings.
+- **Eventide PitchFactor** (Sound On Sound review)
+  - PITCH A and B are ±2 octaves. MIX and PITCH MIX are as printed.
+  - DELAY A/B and XNOB (feedback) go to an echo, YNOB is the tone.
+  - DEPTH/SPEED wobble the pitch.
+  - The per-algorithm meaning of X/Y varies on the unit. This is the Diatonic/H910 reading.
+- **EHX POG2** (EHX manual)
+  - DRY, −2, −1, +1, +2 sliders. ATTACK swells the octave voices.
+  - LP FILTER with Q (two levels here, four on the unit). DETUNE adds depth and rate on the upper voices.
+  - DRY FX sends the dry through the attack.
+- **Octave family additions** (`fam/octave.rs`)
+  - The grain locks to a whole number of played periods. This removes most of the splice beating of a fixed 60 ms grain.
+  - Diatonic harmony comes from the tracked note, with an optional second diatonic voice.
+  - Also added: bend after each note, swell, voice resonance, regeneration, key click and a wet low-pass.
+  - The latency a fully wet voice adds is reported with `Block::latency()`.
+- **Multi-effects** (`MULTI` in roles.ts, `multi_family` in map.rs)
+  - The type selector picks the matching family, built from the same knobs: Strymon Mobius (manual rev F), Line 6 MM4 (manual), Wampler Terraform (2023 manual), UA Astra (UAFX control map) and Eventide ModFactor (manual; the TYPE encoder's 10 types come from its LEDs).
+  - Rotary uses the chorus family, Destroyer the new **lofi family** (sample-and-hold decimation 750 Hz–48 kHz, 4–24 bits, as the Mobius manual lists), and Quadrature/Ring Mod the new **ringmod family**.
+  - Autoswell is an attack swell. Envelope filters, Q-Wah and Formant use the envelope wah.
+  - Source Audio Mercury is a flanger (Classic / Thru-Zero / Shadow, per its guide).
+- **Freeze footswitches** on otherwise generic pedals (Chase Bliss Onward, Lossy) freeze the sound with the freeze family.
+
+## Amps (`ampRole` in roles.ts, `AroundPlan` in map.rs)
+
+- SPEED / INTENSITY (Fender "vibrato", Vox tremolo) is a tremolo of 4.3–8 Hz. That is the range Valve Wizard gives for Fender's tremolo oscillator ("Tremolo", valvewizard.co.uk). Vox: no Hz source.
+- The Roland JC SPEED/DEPTH act on the vibrato only (JC-120 manual: "neither the speed nor depth of the Chorus effect can be changed"). For the JC, the generic modulation section keeps them.
+- REVERB is a spring tank after the amp capture. Vox REVERB TONE is its tone.
+- VOX TONE CUT is in the power amp and cuts treble clockwise (AC30CC manual).
+- DEPTH / RESONANCE / THUMP is a low shelf (power-amp damping). PAD is −10 dB on the input.
+- Preamp VOLUME is the gain stage on amps without a GAIN knob for that channel, and the level otherwise.
+- A channel switch makes only the selected channel's knobs (`_2`, `_3` suffixes) count. The others stay at their defaults, as on the amp.
+
 ## Wet and dry stay sample-aligned
 
 - Browsers delay the signal inside some nodes:

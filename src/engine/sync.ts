@@ -15,7 +15,7 @@ let again = false
 const infos: Record<string, ModelInfo | undefined> = {}
 
 const shapeOf = (s: ChainSpec) =>
-  JSON.stringify([...s.pre, s.amp, s.cab, ...s.post].map((b) => (b ? { ...b, params: b.params.length, enabled: undefined, pedal: 'pedal' in b ? b.pedal?.id : undefined } : null)))
+  JSON.stringify([...s.pre, s.amp, s.cab, ...s.post].map((b) => (b ? { ...b, params: b.params.length, enabled: undefined, pedal: 'pedal' in b && b.pedal ? `${b.pedal.id}|${b.pedal.capture?.path ?? ''}` : undefined } : null)))
 
 const flat = (s: ChainSpec) => [...s.pre, s.amp, s.cab, ...s.post].filter((b): b is BlockSpec => Boolean(b))
 

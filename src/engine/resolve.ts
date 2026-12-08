@@ -119,6 +119,27 @@ function specOf(id: string) {
   return s
 }
 
+function conditioningNames(b: Block, info?: ModelInfo | null): string[] {
+  if (info?.params.length) return info.params.map((p) => p.name.toLowerCase())
+  return b.sound?.type === 'capture' ? (SOUND_BY_ID.get(b.sound.id)?.conditioning ?? []).map((n) => n.toLowerCase()) : []
+}
+
+/** A catalog pedal or amp played by its capture, with the controls the capture is not conditioned on acting around it. */
+function capturePedal(b: Block, path: string, info?: ModelInfo | null): BlockSpec | null {
+  const p = PEDAL_BY_ID.get(b.gear)
+  const pedal = specOf(b.gear)
+  if (!p || !pedal) return null
+  const defs = pedalParams(p).params
+  return {
+    id: b.id,
+    kind: 'dsp',
+    family: familyOf(p),
+    pedal: { ...pedal, capture: { path, conditioning: conditioningNames(b, info) } },
+    params: defs.map((d) => b.values[d.id] ?? d.default),
+    enabled: b.on,
+  }
+}
+
 function circuit(b: Block): BlockSpec | null {
   const p = PEDAL_BY_ID.get(b.gear)
   const pedal = specOf(b.gear)
@@ -135,7 +156,7 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
   const pre: BlockSpec[] = []
   const post: BlockSpec[] = []
 
-  const modelOf = (b: Block): BlockSpec | null => {
+  const pathOf = (b: Block): string | null => {
     const st = soundPath(b)
     if (!st) return null
     if ('loading' in st) {
@@ -146,8 +167,18 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
       failed[b.id] = st.error
       return null
     }
-    const params = conditioning(b, infos[b.id])
-    return { id: b.id, kind: 'model', path: st.path, params, enabled: b.on }
+    return st.path
+  }
+
+  const modelOf = (b: Block): BlockSpec | null => {
+    const path = pathOf(b)
+    if (!path) return null
+    return { id: b.id, kind: 'model', path, params: conditioning(b, infos[b.id]), enabled: b.on }
+  }
+
+  const aroundOf = (b: Block): BlockSpec | null => {
+    const path = pathOf(b)
+    return path ? capturePedal(b, path, infos[b.id]) : null
   }
 
   const stomp = (b: Block): BlockSpec[] => {
@@ -158,7 +189,7 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
     }
     if (g.kind === 'box') return boxBlocks(b)
     const viaModel = b.sound && b.sound.type !== 'circuit'
-    const spec = viaModel ? modelOf(b) : circuit(b)
+    const spec = viaModel ? aroundOf(b) : circuit(b)
     if (!spec) return []
     return [spec]
   }
@@ -186,6 +217,12 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
       amp = blocks.find((x) => x.id === b.id) ?? null
       pre.push(...blocks.filter((x) => x.id === `${b.id}:in`))
       post.unshift(...blocks.filter((x) => x.id === `${b.id}:eq`))
+    } else if (g && blockParams(b).photo) {
+      amp = aroundOf(b)
+      const gate = b.values.x_gate ?? 0
+      if (gate > 0) pre.push({ id: `${b.id}:gate`, kind: 'dsp', family: 'noise-gate', params: [-90 + gate * 6], enabled: b.on })
+      const input = b.values.x_input ?? 0
+      if (!neutral(input, 0)) pre.push({ id: `${b.id}:in`, kind: 'dsp', family: 'gain', params: [input], enabled: b.on })
     } else if (g) {
       amp = modelOf(b)
       const bp = blockParams(b, infos[b.id])

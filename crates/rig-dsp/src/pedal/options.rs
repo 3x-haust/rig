@@ -95,6 +95,12 @@ pub fn option_effect(role: &str, text: &str) -> Option<Effect> {
     if o.is_empty() {
         return None;
     }
+    if o == "mute" {
+        return Some(Effect::with(LEVEL, -120.0));
+    }
+    if o == "reduction" {
+        return Some(Effect::default());
+    }
     let mut e = Effect::default();
     let f = hz(o);
     if f != 0.0 && !f.is_nan() {
@@ -256,6 +262,9 @@ pub fn index_effect(role: &str, i: usize, n: usize) -> Effect {
     let u = if n > 1 { i as f64 / (n - 1) as f64 } else { 0.0 };
     if matches!(role, "gain" | "gain_range" | "crunch" | "boost") {
         return Effect::with(GAIN, u * 8.0 - if role == "boost" || role == "crunch" { 0.0 } else { 3.0 });
+    }
+    if role == "channel" {
+        return Effect::with(GAIN, -6.0 + u * 14.0);
     }
     if role == "clip" {
         return if u > 0.66 {

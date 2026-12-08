@@ -10,6 +10,8 @@ const MIN_DELAY: f64 = 0.001;
 #[derive(Clone)]
 pub struct Shifter {
     pub depth: Smooth,
+    semis: f64,
+    win: f64,
     cur: f64,
     phase: f64,
     line: Delay,
@@ -18,7 +20,7 @@ pub struct Shifter {
 
 impl Default for Shifter {
     fn default() -> Self {
-        Self { depth: Smooth::new(0.0, 0.03), cur: 0.0, phase: 0.0, line: Delay::default(), sr: 48000.0 }
+        Self { depth: Smooth::new(0.0, 0.03), semis: 0.0, win: WINDOW, cur: 0.0, phase: 0.0, line: Delay::default(), sr: 48000.0 }
     }
 }
 
@@ -34,7 +36,24 @@ impl Shifter {
     }
 
     pub fn set_semis(&mut self, semis: f64) {
-        self.depth.set(depth_for(semis.clamp(-36.0, 24.0)) as f32);
+        self.semis = semis.clamp(-36.0, 24.0);
+        self.depth.set(((1.0 - 2f64.powf(self.semis / 12.0)) * self.win) as f32);
+    }
+
+    /// Grain length in seconds (at most [`WINDOW`]). A whole number of input periods splices with less
+    /// beating than a fixed window.
+    pub fn set_window(&mut self, s: f64) {
+        let w = s.clamp(0.008, WINDOW);
+        if (w - self.win).abs() > 1e-4 {
+            self.win = w;
+            self.set_semis(self.semis);
+        }
+    }
+
+    /// Average delay of the shifted signal in samples (the latency of a fully wet voice).
+    pub fn mean_delay(&self) -> f64 {
+        let d = self.depth.target() as f64;
+        ((-d).max(0.0) + MIN_DELAY + 0.5 * d.abs()) * self.sr
     }
 
     #[inline]
@@ -62,7 +81,7 @@ impl Shifter {
     #[inline]
     pub fn advance(&mut self) {
         self.line.advance();
-        self.phase += 1.0 / (WINDOW * self.sr);
+        self.phase += 1.0 / (self.win * self.sr);
         if self.phase >= 1.0 {
             self.phase -= 1.0;
         }

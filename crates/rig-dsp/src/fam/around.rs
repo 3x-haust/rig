@@ -105,6 +105,7 @@ params! {
     TREM_DEPTH = lin("trem_depth", "Tremolo depth", "", 0.0, 0.5, 0.0);
     OUT = lin("out", "Output", "x", 0.0, 64.0, 1.0);
     CAL = lin("cal", "Calibration trim", "x", 0.0, 64.0, 1.0);
+    TREM_RATE = log("trem_rate", "Tremolo rate", "Hz", 0.1, 20.0, 4.5);
 }
 
 pub const COUNT: usize = A::COUNT as usize;
@@ -490,6 +491,7 @@ impl Block for Around {
             x if x == A::LPF_HZ as usize => self.eq[EQ_LPF].freq.set(v),
             x if x == A::DAMP_HZ as usize => self.eq[EQ_DAMP].freq.set(v),
             x if x == A::MOD_RATE as usize => self.mod_lfo.freq.set(v),
+            x if x == A::TREM_RATE as usize => self.trem.freq.set(v),
             x if x == A::MOD_WAVE as usize => self.mod_wave = if v >= 0.5 { Wave::Square } else { Wave::Triangle },
             x if x == A::COMP_THR as usize || x == A::COMP_RATIO as usize => self.comp.curve(self.s[sm(A::COMP_THR)].target(), 6.0, self.s[sm(A::COMP_RATIO)].target()),
             _ => {}

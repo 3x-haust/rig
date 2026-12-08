@@ -67,6 +67,7 @@ export interface BlockParams {
   controls: Map<string, Control>
   family: Family | null
   extras: Set<string>
+  photo?: boolean
 }
 
 const cache = new Map<string, BlockParams>()
@@ -97,7 +98,7 @@ function gearParams(g: GearInfo): BlockParams {
       const knobs = pp.params.filter((d) => (d.kind ?? 'knob') === 'knob')
       const defs = knobs.length >= 2 ? rowOrder(pp.params, pp.controls, g.heightIn) : AMP_STD
       const roles = knobs.length >= 2 ? pp.roles : Object.fromEntries(AMP_STD.map((d) => [d.id, d.id]))
-      out = { defs: [...defs, ...AMP_EXTRA], roles: { ...roles, x_input: 'input', x_gate: 'gate' }, controls: pp.controls, family: fam, extras: new Set(AMP_EXTRA.map((d) => d.id)) }
+      out = { defs: [...defs, ...AMP_EXTRA], roles: { ...roles, x_input: 'input', x_gate: 'gate' }, controls: pp.controls, family: fam, extras: new Set(AMP_EXTRA.map((d) => d.id)), photo: knobs.length >= 2 }
     } else {
       out = { defs: rowOrder(pp.params, pp.controls, g.heightIn), roles: pp.roles, controls: pp.controls, family: fam, extras: new Set() }
     }

@@ -26,6 +26,9 @@ export type Family =
   | 'delay-tape'
   | 'reverb'
   | 'octave'
+  | 'synth'
+  | 'freeze'
+  | 'multi'
   | 'volume'
   | 'bass-preamp'
   | 'thru'
@@ -35,7 +38,54 @@ const TIME = new Set<Family>(['delay-digital', 'delay-analog', 'delay-tape', 're
 
 export const isDrive = (f: Family) => DRIVE.has(f) || f === 'bass-preamp'
 
+interface ModelSpec {
+  family: Family
+  model: string
+  options?: Record<string, string[]>
+  live?: string[]
+}
+
+/**
+ * Pedals whose controls a native model maps one by one (crates/rig-dsp/src/pedal/models.rs); their roles
+ * are the control ids. `options` fills selector labels the catalog lacks, `live` keeps controls that look
+ * like utilities but change the sound on this unit.
+ */
+export const MODELS: Record<string, ModelSpec> = {
+  'boss-sy1': { family: 'synth', model: 'sy1', options: { mode: ['SEQ2', 'SEQ1', 'SFX2', 'SFX1', 'BELL', 'ORGN', 'STR', 'BASS', 'PAD', 'LEAD2', 'LEAD1'] } },
+  'ehx-micro-synth': { family: 'synth', model: 'micro-synth' },
+  'earthquaker-bit-commander': { family: 'synth', model: 'bit-commander' },
+  'earthquaker-data-corrupter': { family: 'synth', model: 'data-corrupter' },
+  'source-audio-c4': { family: 'synth', model: 'c4', live: ['preset'] },
+  'ehx-superego': { family: 'freeze', model: 'superego' },
+  'ehx-b9': { family: 'octave', model: 'b9' },
+  'boss-ps6': { family: 'octave', model: 'ps6' },
+  'ehx-pitchfork': { family: 'octave', model: 'pitchfork' },
+  'earthquaker-rainbow-machine': { family: 'octave', model: 'rainbow-machine' },
+  'digitech-ricochet': { family: 'octave', model: 'ricochet' },
+  'digitech-whammy-dt': { family: 'octave', model: 'whammy-dt' },
+  'eventide-pitchfactor': { family: 'octave', model: 'pitchfactor' },
+  'ehx-pog2': { family: 'octave', model: 'pog2' },
+}
+
+/**
+ * Multi-effects whose type selector picks a family (crates/rig-dsp/src/pedal/map.rs `multi_family`);
+ * `options` names the types when the catalog has an endless encoder instead of a labelled selector.
+ */
+export const MULTI: Record<string, { selector: string; options?: string[] }> = {
+  'strymon-mobius': { selector: 'type' },
+  'line6-mm4': { selector: 'model' },
+  'wampler-terraform': { selector: 'mode' },
+  'ua-astra': { selector: 'type' },
+  'eventide-modfactor': { selector: 'type', options: ['Chorus', 'Phaser', 'Q-Wah', 'Flanger', 'ModFilter', 'Rotary', 'TremoloPan', 'Vibrato', 'Undulator', 'RingMod'] },
+}
+
+const FAMILY_FIX: Record<string, Family> = { 'source-audio-mercury': 'flanger' }
+
 export function familyOf(p: CatalogPedal): Family {
+  const m = MODELS[p.id]
+  if (m) return m.family
+  if (MULTI[p.id]) return 'multi'
+  if (FAMILY_FIX[p.id]) return FAMILY_FIX[p.id]
   const f = p.dsp.family as Family | 'other'
   if (f !== 'other') return f
   switch (p.category) {
@@ -596,8 +646,11 @@ export function pedalParams(p: CatalogPedal): PedalParams {
   const cs = (p.controls ?? []).map((c, i) => ({ c, id: ids[i] })).filter((x): x is { c: Control; id: string } => Boolean(x.id) && !(p.kind === 'amp' && AMP_DECOR.test(x.c.param ?? '')))
   const names = cs.map((x) => x.c.param || x.id)
   const range = typeof p.dsp.voicing.rangeDb === 'number' ? p.dsp.voicing.rangeDb : 15
+  const amp = p.kind === 'amp' ? ampContext(p, names) : null
+  const model = MODELS[p.id]
   for (const { c, id } of cs) {
-    const role = roleOf(fam, c.param || id, names, c.label, c.type)
+    const base = roleOf(fam, c.param || id, names, c.label, c.type)
+    const role = model ? (base === 'util' && !model.live?.includes(id) ? 'util' : id) : amp ? ampRole(amp, c.param || id, base) : base
     const label = (c.label || SHORT[c.param ?? ''] || (c.param ?? id).replace(/_/g, ' ')).toUpperCase()
     let def: ParamDef
     if (c.type === 'switch' || c.type === 'button' || c.type === 'footswitch') {
@@ -614,6 +667,10 @@ export function pedalParams(p: CatalogPedal): PedalParams {
       const t = Math.min(Math.max(c.type === 'knob' && p.kind !== 'amp' ? photoT(c) : typeof c.value === 'number' ? clamp(c.value, 0, 1) : (ROLE_DEFAULT[role] ?? 5) / 10, FLOOR[role] ?? 0), CEIL[role] ?? 1)
       def = k(id, label, Math.round(t * 100) / 10, kind ? { kind } : {})
     }
+    const opts = model?.options?.[id]
+    if (opts && def.max - def.min + 1 === opts.length) def.options = opts
+    const multi = MULTI[p.id]
+    if (multi?.options && id === multi.selector) def = { id, label, min: 0, max: multi.options.length - 1, default: 0, step: 1, kind: 'knob', options: multi.options }
     params.push(def)
     roles[id] = role
     controls.set(id, c)
@@ -632,6 +689,70 @@ export function pedalParams(p: CatalogPedal): PedalParams {
     }
   }
   return { params, roles, controls }
+}
+
+interface AmpContext {
+  gainByChannel: Set<string>
+  trem: boolean
+}
+
+const channelOf = (n: string) => n.match(/_(\d)$/)?.[1] ?? (n.match(/_(od1|od2|crunch|clean)$/)?.[1] ?? '1')
+
+function ampContext(p: CatalogPedal, names: string[]): AmpContext {
+  const gains = new Set(names.filter((n) => /^(gain|drive)(_|$)/.test(n)).map(channelOf))
+  return {
+    gainByChannel: gains,
+    trem: names.includes('speed') && !/\bjc-|katana/i.test(`${p.id} ${p.name}`),
+  }
+}
+
+/**
+ * Amp panels name things differently from pedals: preamp VOLUME is the gain stage on master-volume
+ * amps, SPEED/INTENSITY is the tremolo ("vibrato" on Fenders), REVERB is the spring tank, DEPTH/RESONANCE
+ * is the power-amp low end, CUT the power-amp treble cut.
+ */
+function ampRole(a: AmpContext, name: string, role: string) {
+  const n = name.toLowerCase()
+  if (/^(normal_|vibrato_)?volume(_\w+)?$/.test(n)) return a.gainByChannel.has(channelOf(n)) ? 'level' : 'gain'
+  if (/^master(_\d)?$|^attenuator$|^power_(scale|control|mode)(_\d)?$/.test(n)) return 'level'
+  if (a.trem && n === 'speed') return 'trem_rate'
+  if (a.trem && /^(intensity|depth)$/.test(n)) return 'trem_depth'
+  if (/^reverb_tone$/.test(n)) return 'reverb_tone'
+  if (/^reverb(_\w+)?$/.test(n) && !/select/.test(n)) return 'reverb'
+  if (/^(resonance|depth|thump|depth_punch|deep|bottom(_\d)?|girth|depth_boost)$/.test(n)) return 'resonance'
+  if (/^cut$/.test(n)) return 'cut'
+  if (/^(channel|channel_\d|ch\d|channel_select)$/.test(n)) return 'channel'
+  if (/^mute$/.test(n)) return 'mute'
+  if (/^(pad|input_mode)$/.test(n)) return 'pad'
+  if (/^(shift|mid_lean_bold|scoop)$/.test(n)) return 'scoop'
+  if (/^(limiter|compressor|compression|comp_on)$/.test(n)) return 'amount'
+  if (/^(noise_gate)$/.test(n)) return 'gate'
+  if (/^(fx_loop|loop|loop_volume|channel_insert|midi_program|shift_copy|cabinet_bypass|vu_meter|balance|crossover|biamp|bridge|preamp_defeat)$/.test(n)) return 'util'
+  return role
+}
+
+/**
+ * Amps with a channel switch: which controls belong to which channel, so the knobs of the channels
+ * that are not selected do nothing (as on the amp). `<x>_select` / `<x>_ab` pick between x and x_2.
+ */
+export function selectorsOf(p: CatalogPedal, params: ParamDef[], roles: Record<string, string>) {
+  if (p.kind !== 'amp') return []
+  const ids = params.map((d) => d.id)
+  const out: { id: string; groups: string[][] }[] = []
+  const sel = params.find((d) => roles[d.id] === 'channel' && d.step === 1 && d.max >= 1)
+  if (sel) {
+    const n = Math.round(sel.max - sel.min) + 1
+    const suffixed = (k: number) => ids.filter((id) => id !== sel.id && roles[id] !== 'channel' && (k === 0 ? !/_\d$/.test(id) && ids.includes(`${id}_2`) : id.endsWith(`_${k + 1}`)))
+    const groups = Array.from({ length: n }, (_, k) => suffixed(k))
+    if (groups.filter((g) => g.length).length > 1) out.push({ id: sel.id, groups })
+  }
+  for (const d of params) {
+    const m = d.id.match(/^(.+)_(select|ab)$/)
+    if (!m || d.step !== 1) continue
+    const a = ids.filter((id) => id === m[1] || id.startsWith(`${m[1]}_`) && !/(select|ab)$/.test(id))
+    if (a.length >= 2) out.push({ id: d.id, groups: a.slice(0, Math.round(d.max - d.min) + 1).map((x) => [x]) })
+  }
+  return out
 }
 
 export class RoleView {
@@ -699,3 +820,27 @@ export const shelvesOf = (p: CatalogPedal) => ({
   bassHz: num(p.dsp.voicing, 'bassShelfHz', num(p.dsp.voicing, 'lowShelfHz', 100)),
   trebleHz: num(p.dsp.voicing, 'trebleShelfHz', num(p.dsp.voicing, 'highShelfHz', 3000)),
 })
+
+const INERT: [RegExp, string][] = [
+  [/^(power|standby|power_.*|on_c)$/, 'power or standby'],
+  [/tap|tempo/, 'tap tempo (RIG sets tempo with the TAP footswitch)'],
+  [/^(rec|record|auto_rec|rec_mode|loop_up|loop_down|exit|store|save)$/, 'looper or preset memory buttons'],
+  [/preset|favorite|bank|program|midi|select|^fs_\d$|^ab$|^presets$/, 'preset or bank selection on the unit'],
+  [/menu|home|page|view|action|edit|encoder|value|display|mode_led/, 'screen navigation on the unit'],
+  [/loop_\d|both|routing|phase|ground|buffer|phantom|xlr|di_|phones|aux|kick|hotswitch|trails/, 'routing, jacks and outputs (no effect on this signal)'],
+  [/momentary|latch|flex/, 'footswitch latch, momentary or performance (FLEX) behaviour'],
+]
+
+/** Why a control does nothing to the sound on the real unit either, or null when it should change the sound. */
+export function inertReason(id: string, role: string, options?: (string | null | undefined)[]): string | null {
+  const opts = (options ?? []).filter(Boolean).map((o) => String(o).toUpperCase())
+  if (opts.length > 1 && opts.every((o) => /^(UN)?LATCH$|^MOMENTARY$|^BYPASS$|^ALT$/.test(o))) return 'footswitch latch or momentary behaviour'
+  if (/^(encoder_\d|joystick|expression|page_(left|right)|home|view|action)$/.test(id)) return 'screen navigation on the unit'
+  if (/^phones(_\d)?$/.test(id)) return 'headphone output level'
+  if (/^(drums|rhythm_level|bass)$/.test(id) && role === 'character') return 'backing band level (RIG does not generate the accompaniment)'
+  if (/^(bypass_button|fs_\d|fs_[a-d])$/.test(id) && role !== 'util') return 'preset or bank selection on the unit'
+  if (role === 'ramp') return 'acts only while the effect is switched on or between speeds (rise/ramp time)'
+  if (role !== 'util' && !/^(momentary|latch|tap|tempo|flex)$/.test(id)) return null
+  const n = id.toLowerCase()
+  return INERT.find(([re]) => re.test(n))?.[1] ?? 'no effect on the sound'
+}

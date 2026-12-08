@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+mod audit;
+
 use clap::{Parser, Subcommand};
 use rig_audio::blocks::default_factory;
 use rig_audio::offline::{read_mono, render, write_wav, RenderOptions};
@@ -155,6 +157,17 @@ enum Cmd {
         seconds: f64,
         #[arg(long, default_value_t = 48000)]
         rate: u32,
+    },
+    /// Print the controls of the hand-built legacy pedal models as JSON (for scripts/audit-specs.mjs).
+    LegacyParams,
+    /// Render every control of every photo pedal and amp (chains from scripts/audit-specs.mjs) and report dead ones.
+    Audit {
+        #[arg(long)]
+        chains: PathBuf,
+        #[arg(long = "out")]
+        output: PathBuf,
+        #[arg(long, default_value_t = 0)]
+        threads: usize,
     },
     /// CPU benchmark: realtime factor per model/IR at a given buffer size.
     Bench {
@@ -419,6 +432,33 @@ fn run() -> Result<(), String> {
             }
         }
         Cmd::Bench { files, block, rate, seconds } => bench(files, &cache, block, rate, seconds)?,
+        Cmd::LegacyParams => {
+            let out: serde_json::Map<String, serde_json::Value> = rig_audio::rig_dsp::pedal::legacy::MODELS
+                .iter()
+                .map(|m| {
+                    let params: Vec<serde_json::Value> = m
+                        .params
+                        .iter()
+                        .map(|p| {
+                            let mut d = serde_json::json!({ "id": p.id, "label": p.label, "min": p.min, "max": p.max, "default": p.default, "step": p.step });
+                            if p.min == 0.0 && p.max == 1.0 && p.step == 1.0 {
+                                d["kind"] = "switch".into();
+                            }
+                            if p.db {
+                                d["unit"] = "dB".into();
+                            }
+                            d
+                        })
+                        .collect();
+                    (m.id.to_string(), serde_json::Value::Array(params))
+                })
+                .collect();
+            println!("{}", serde_json::Value::Object(out));
+        }
+        Cmd::Audit { chains, output, threads } => {
+            let n = if threads == 0 { std::thread::available_parallelism().map_or(4, |n| n.get()) } else { threads };
+            audit::run(&chains, &output, n)?;
+        }
         Cmd::Di { output, seconds, rate } => {
             let x = pluck((seconds * rate as f64) as usize, rate as f32);
             write_wav(&output, rate, &x, None)?;

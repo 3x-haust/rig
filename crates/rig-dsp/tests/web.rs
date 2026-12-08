@@ -31,6 +31,9 @@
 //!   WaveShaper curves put asymmetric shapes (asym, tube) a hair off zero, a constant DC that dominates
 //!   a lone impulse, so the impulse measurements are skipped for those shapes.
 //! - octave: 1 ms base delay instead of 100 ms, so envelopes and impulse responses differ in time.
+//! - noise gates with a release/decay control (NS-2 and a few others): the web ran its generic 4:1
+//!   compressor with +9 dB makeup in front of the gate, which lifted the noise floor into the gate's
+//!   open range. Native runs the gate alone at unity, so these cases are skipped.
 
 use rig_dsp::cases::{compare, load, run, Case, Diff};
 use rig_dsp::analysis::Metrics;
@@ -80,7 +83,10 @@ fn tol(c: &Case) -> Tol {
     }
 }
 
-const SKIP: [(&str, &str); 3] = [
+const SKIP: [(&str, &str); 6] = [
+    ("boss-ns2~default", "no compressor in front of the gate"),
+    ("boss-ns2~threshold-max", "no compressor in front of the gate"),
+    ("boss-ns2~mode-0", "no compressor in front of the gate"),
     ("boss-dd3~mode-3", "HOLD: the web version runs away (loop gain > 1 at the repeat filter's resonance)"),
     ("mxr-m169~feedback-max", "max regen self-oscillates into the BBD saturation in both; the first-echo detector picks a late peak"),
     ("strymon-dig~time-max", "the first-echo detector picks the second repeat in one of the two"),

@@ -11,6 +11,8 @@
 //                     (EQ and the cab IR are both linear, so after the cab sounds the same as between amp and cab)
 // - cab:            Ir{ path }, params [lowcutHz, highcutHz, levelDb]
 // - capture file:   Model{ path } (+ "<id>:in" gain, "<id>:eq" Dsp{ family: 'tone3' } params [bassDb, midDb, trebleDb, outDb])
+// - library/TONE3000 capture (pedal or amp): + "<id>:cal" Dsp{ family: 'gain' } params [dB] right after it, the
+//                   capture's level trim from calibration.json (the web app's capture trim)
 // Synthetic blocks are left out while their knobs sit at neutral.
 
 import { PEDAL_BY_ID, SOUND_BY_ID, libraryUrls, type CatalogSound } from '../gear/catalog'
@@ -22,6 +24,21 @@ import { blockParams, gearInfo } from '../gear/model'
 import type { Block, Preset } from '../model/types'
 import type { BlockSpec, ChainSpec, ModelInfo } from './contract'
 import { call } from './bridge'
+import calibration from '../data/calibration.json'
+
+const CAL = calibration as { capture: Record<string, number>; captureDefault: number }
+
+/** Level trim for a library or TONE3000 capture, so each sits at its family's calibrated loudness. */
+export function captureTrimDb(b: Block): number | null {
+  const s = b.sound
+  if (!s || (s.type !== 'capture' && s.type !== 't3k')) return null
+  return s.type === 'capture' ? (CAL.capture[s.id] ?? CAL.captureDefault) : CAL.captureDefault
+}
+
+const trimBlock = (b: Block): BlockSpec[] => {
+  const db = captureTrimDb(b)
+  return db === null || db === 0 ? [] : [{ id: `${b.id}:cal`, kind: 'dsp', family: 'gain', params: [db], enabled: b.on }]
+}
 
 export type PathState = { path: string } | { loading: true } | { error: string }
 
@@ -160,7 +177,7 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
     const viaModel = b.sound && b.sound.type !== 'circuit'
     const spec = viaModel ? modelOf(b) : circuit(b)
     if (!spec) return []
-    return [spec]
+    return viaModel ? [spec, ...trimBlock(b)] : [spec]
   }
 
   const boxBlocks = (b: Block): BlockSpec[] => {
@@ -188,6 +205,7 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
       post.unshift(...blocks.filter((x) => x.id === `${b.id}:eq`))
     } else if (g) {
       amp = modelOf(b)
+      if (amp) post.unshift(...trimBlock(b))
       const bp = blockParams(b, infos[b.id])
       const role = (r: string) => bp.defs.find((d) => (bp.roles[d.id] ?? d.id) === r)
       const val = (r: string, def: number) => {

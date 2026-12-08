@@ -26,7 +26,7 @@ const RECIPES: Recipe[] = [
   {
     name: 'BRIT CRUNCH',
     pre: [['klon-centaur', { gain: 4, treble: 5.5, level: 5.5 }], ['mxr-m101', {}, false]],
-    amp: ['amp:marshall-jcm800-2203'],
+    amp: ['amp:marshall-jcm800-2203', { x_gate: 5 }],
     cab: ['cab:marshall-1960a'],
     post: [['boss-dd3', { level: 3, feedback: 3, time: 5, mode: 2 }, false], ['ehx-holy-grail-nano', { mode: 1, reverb: 3 }]],
     volume: 0,
@@ -65,7 +65,7 @@ const RECIPES: Recipe[] = [
   },
   {
     name: 'RAT & MUFF',
-    pre: [['proco-rat-2', { gain: 5.5, filter: 3.5 }], ['ehx-big-muff-box', {}, false], ['mxr-m117r', {}, false]],
+    pre: [['boss-ns2', { threshold: 4.5 }], ['proco-rat-2', { gain: 5.5, filter: 3.5 }], ['ehx-big-muff-box', {}, false], ['mxr-m117r', {}, false]],
     amp: ['amp:marshall-jcm800-2203', {}],
     cab: ['cab:marshall-1960a'],
     post: [['boss-dd3', { mode: 2 }, false]],

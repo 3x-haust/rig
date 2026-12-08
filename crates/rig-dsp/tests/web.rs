@@ -6,7 +6,8 @@
 //! different the measurement that the difference moves is either loosened or skipped, with the reason:
 //!
 //! - compressor: split-band models (`hpf` role) use a real LR2 crossover. The web used Q 0.5 *dB*
-//!   biquads, so its "flat" lows/highs sum had a +6.5 dB bump around the crossover. The output stage
+//!   biquads, so its "flat" lows/highs sum had a +6.5 dB bump around the crossover, which the compressor
+//!   then works on: their level and sweep bounds are 1 dB and 0.5 dB looser. The output stage
 //!   also soft-clips at the pedal's supply rails (9 V, or 18 V for the Cali76); the cases here stay below
 //!   its knee, so they are unaffected (robust.rs checks the onset it bounds).
 //! - chorus / tremolo / vibe / flanger / phaser: LFOs start at phase 0 at 1 Hz-or-target, the web's
@@ -31,9 +32,11 @@
 //!   WaveShaper curves put asymmetric shapes (asym, tube) a hair off zero, a constant DC that dominates
 //!   a lone impulse, so the impulse measurements are skipped for those shapes.
 //! - octave: 1 ms base delay instead of 100 ms, so envelopes and impulse responses differ in time.
-//! - noise gates with a release/decay control (NS-2 and a few others): the web ran its generic 4:1
-//!   compressor with +9 dB makeup in front of the gate, which lifted the noise floor into the gate's
-//!   open range. Native runs the gate alone at unity, so these cases are skipped.
+//! - compressors and noise gates: the web app also ran its generic 4:1 compressor (+ makeup) in front
+//!   of the pedal's own compressor or gate whenever the pedal had a ratio/attack/release/amount control,
+//!   compressing twice and lifting the noise into the gate's open range. Both sides now run only the
+//!   pedal's own compressor or gate: the web references for those pedals were re-rendered with the same
+//!   fix in the web source (`ONLY=<pedal>~ node harness/render-web.mjs`, then `fixtures -- metrics`).
 
 use rig_dsp::cases::{compare, load, run, Case, Diff};
 use rig_dsp::analysis::Metrics;
@@ -65,8 +68,10 @@ fn family(c: &Case) -> &str {
     }
 }
 
-fn tol(c: &Case) -> Tol {
+fn tol(c: &Case, specs: &HashMap<String, rig_dsp::PedalSpec>) -> Tol {
+    let split_band = c.pedal.as_ref().and_then(|p| specs.get(p)).is_some_and(|s| s.roles.values().any(|r| r == "hpf"));
     match family(c) {
+        "compressor" if split_band => Tol { level: 2.5, imp_level: Some(1.0), spec: 2.5, sweep: Some(2.5), thd: Some(1.0), env: Some(1.0), ..EXACT },
         "compressor" => Tol { level: 1.5, imp_level: Some(1.0), spec: 2.5, sweep: Some(2.0), thd: Some(1.0), env: Some(1.0), ..EXACT },
         "chorus" => Tol { level: 1.0, imp_level: None, spec: 0.6, sweep: Some(1.2), thd: None, env: Some(1.0), rate: Some(0.03), ..EXACT },
         "slow chorus" => Tol { level: 1.0, imp_level: None, spec: 1.0, sweep: Some(3.0), thd: None, env: Some(2.5), rate: Some(0.08), ..EXACT },
@@ -83,17 +88,14 @@ fn tol(c: &Case) -> Tol {
     }
 }
 
-const SKIP: [(&str, &str); 6] = [
-    ("boss-ns2~default", "no compressor in front of the gate"),
-    ("boss-ns2~threshold-max", "no compressor in front of the gate"),
-    ("boss-ns2~mode-0", "no compressor in front of the gate"),
+const SKIP: [(&str, &str); 3] = [
     ("boss-dd3~mode-3", "HOLD: the web version runs away (loop gain > 1 at the repeat filter's resonance)"),
     ("mxr-m169~feedback-max", "max regen self-oscillates into the BBD saturation in both; the first-echo detector picks a late peak"),
     ("strymon-dig~time-max", "the first-echo detector picks the second repeat in one of the two"),
 ];
 
-fn check(c: &Case, d: &Diff) -> Vec<String> {
-    let t = tol(c);
+fn check(c: &Case, d: &Diff, specs: &HashMap<String, rig_dsp::PedalSpec>) -> Vec<String> {
+    let t = tol(c, specs);
     let mut bad = Vec::new();
     let mut over = |what: &str, v: Option<f64>, lim: Option<f64>| {
         if let (Some(v), Some(lim)) = (v, lim) {
@@ -132,7 +134,7 @@ fn native_matches_web() {
     let mut failures = Vec::new();
     for (c, (id, r)) in cases.iter().zip(&results) {
         assert_eq!(&c.id, id);
-        let bad = check(c, &compare(r, &web[id]));
+        let bad = check(c, &compare(r, &web[id]), &fx.specs);
         if !bad.is_empty() {
             failures.push(format!("{} [{}]: {}", c.id, c.family, bad.join(", ")));
         }

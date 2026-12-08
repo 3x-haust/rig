@@ -101,7 +101,7 @@ fn is_switch(d: &ParamDef) -> bool {
 impl AroundPlan {
     /// `own`: roles the core handles itself, which then don't switch on the generic compressor. A noise
     /// gate's release would otherwise put a 4:1 / -24 dB / +9 dB compressor in front of the gate and lift
-    /// the noise it is meant to cut.
+    /// the noise it is meant to cut, and a compressor's own knobs a second compressor in front of it.
     fn new(spec: &PedalSpec, capture: bool, drive_core: bool, own: &HashMap<String, Center>) -> Self {
         let empty = Values::new();
         let r = RoleView::new(&spec.params, &spec.roles, &empty);
@@ -135,7 +135,11 @@ impl AroundPlan {
         let eff_num = |k: usize| all.iter().any(|e| e.num[k] != 0.0);
         let eff_hpf = all.iter().any(|e| e.hpf.is_some_and(|v| v != 0.0));
         let eff_lpf = all.iter().any(|e| e.lpf.is_some_and(|v| v != 0.0));
-        let eff_ratio = all.iter().any(|e| e.ratio.is_some_and(|v| v != 0.0));
+        let eff_ratio = switches
+            .iter()
+            .filter(|(k, _)| !matches!(own.get(k.split('#').next().unwrap_or(k)), Some(Center::Native)))
+            .flat_map(|(_, s)| s.effects.iter().flatten())
+            .any(|e| e.ratio.is_some_and(|v| v != 0.0));
         let eff_vib = all.iter().any(|e| e.vibrato);
         let sat_needed = (!capture && !drive_core && (want(&["gain"]) || eff_num(GAIN))) || want(&["bias"]);
         let on = vec![
@@ -775,7 +779,7 @@ impl PedalMap {
             }
         };
         let use_legacy = matches!(core, Core::Legacy(_));
-        let own = if matches!(core, Core::Gate) { native.clone() } else { HashMap::new() };
+        let own = if matches!(fam, "compressor" | "noise-gate") { native.clone() } else { HashMap::new() };
         let dsp = AroundPlan::new(&spec, false, is_drive(fam) || use_legacy, &own);
         let cap = AroundPlan::new(&spec, true, false, &HashMap::new());
         Self { spec, core, native, dsp, cap, legacy_roles }

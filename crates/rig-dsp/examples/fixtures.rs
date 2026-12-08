@@ -46,6 +46,7 @@ fn metrics(cache: &Path) {
     let di = analysis::read_wav(&fs::read(fixtures_dir().join("di.wav")).unwrap()).unwrap().1.remove(0);
     let web = cache.join("web");
     let cases: Value = serde_json::from_slice(&fs::read(web.join("cases.json")).unwrap()).unwrap();
+    let prev: Map<String, Value> = fs::read(fixtures_dir().join("web.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let mut out = Map::new();
     let mut kept = Vec::new();
     for c in cases["cases"].as_array().unwrap() {
@@ -57,8 +58,17 @@ fn metrics(cache: &Path) {
             let x = analysis::signal(s, &di).unwrap();
             let p = web.join("out").join(id).join(format!("{s}.f32"));
             if !p.exists() {
-                ok = false;
-                break;
+                // Not re-rendered this time (ONLY=…): keep the reference already in web.json.
+                match prev.get(id).and_then(|m| m.get(s)) {
+                    Some(m) => {
+                        per.insert(s.to_string(), m.clone());
+                        continue;
+                    }
+                    None => {
+                        ok = false;
+                        break;
+                    }
+                }
             }
             let y = read_f32(&p);
             let n = x.len();

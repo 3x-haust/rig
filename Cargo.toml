@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/rig-dsp", "crates/rig-audio", "crates/rig-models-sys"]
+members = ["crates/rig-dsp", "crates/rig-audio", "crates/rig-models-sys", "crates/rig-cli"]
 
 [workspace.package]
 edition = "2021"

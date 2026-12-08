@@ -131,6 +131,40 @@ impl Biquad {
     }
 }
 
+/// Master limiter, like the web app's `makeLimiter` (hard knee, 20:1, instant attack, 80 ms release) with
+/// its threshold at the -1 dBFS the web's limiter reached after its automatic makeup gain. Below the
+/// threshold the gain is exactly 1.
+#[derive(Clone, Copy, Debug)]
+pub struct Limiter {
+    gain_db: f32,
+    release: f32,
+}
+
+impl Limiter {
+    pub const THRESHOLD_DB: f32 = -1.0;
+    const RATIO: f32 = 20.0;
+
+    pub fn new(sample_rate: f32) -> Self {
+        Limiter { gain_db: 0.0, release: (-1.0 / (sample_rate * 0.08)).exp() }
+    }
+
+    /// Gain for a sample whose (stereo) peak is `peak`.
+    #[inline]
+    pub fn gain(&mut self, peak: f32) -> f32 {
+        if self.gain_db == 0.0 && peak < 0.891 {
+            return 1.0;
+        }
+        let level = 20.0 * peak.max(1e-9).log10();
+        let target = if level > Self::THRESHOLD_DB { (Self::THRESHOLD_DB - level) * (1.0 - 1.0 / Self::RATIO) } else { 0.0 };
+        self.gain_db = if target < self.gain_db { target } else { target + (self.gain_db - target) * self.release };
+        if self.gain_db > -1e-4 {
+            self.gain_db = 0.0;
+            return 1.0;
+        }
+        10f32.powf(self.gain_db / 20.0)
+    }
+}
+
 /// Replaces non-finite samples with 0 and reports whether any were found.
 #[inline]
 pub fn sanitize(buf: &mut [f32]) -> bool {

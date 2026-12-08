@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::dsp::{sanitize, Ramp};
+use crate::dsp::{sanitize, Limiter, Ramp};
 use crate::meters::{Meters, MAX_SLOTS};
 use crate::player::{Clip, PlayerMode, PlayerState};
 use crate::probe::Probe;
@@ -94,6 +94,8 @@ pub struct Graph {
     meter_coeff: f32,
     in_ms: f32,
     out_ms: f32,
+    limiter: Limiter,
+    limit: bool,
 }
 
 pub(crate) struct GraphEnds {
@@ -134,6 +136,8 @@ impl Graph {
             meter_coeff: 1.0 - (-(max_frames as f32) / (0.3 * sample_rate)).exp(),
             in_ms: 0.0,
             out_ms: 0.0,
+            limiter: Limiter::new(sample_rate),
+            limit: true,
         };
         (g, GraphEnds { cmd_tx, garbage_rx, probe_rx, tuner_rx })
     }
@@ -144,6 +148,11 @@ impl Graph {
 
     pub fn max_frames(&self) -> usize {
         self.max_frames
+    }
+
+    /// The master limiter (on by default; offline renders can measure the chain without it).
+    pub fn set_limiter(&mut self, on: bool) {
+        self.limit = on;
     }
 
     /// Processes mono `input` into `out_l`/`out_r` (all the same length, any length). Real-time safe.
@@ -366,10 +375,18 @@ impl Graph {
         if bad {
             m.non_finite.fetch_add(1, Ordering::Relaxed);
         }
-        m.output.update(out_l, Some(out_r), 1.0, self.meter_coeff, &mut self.out_ms);
-        for x in out_l.iter_mut().chain(out_r.iter_mut()) {
-            *x = x.clamp(-1.0, 1.0);
+        let mut over = false;
+        for (a, b) in out_l.iter_mut().zip(out_r.iter_mut()) {
+            let peak = a.abs().max(b.abs());
+            over |= peak >= 1.0;
+            let g = if self.limit { self.limiter.gain(peak) } else { 1.0 };
+            *a = (*a * g).clamp(-1.0, 1.0);
+            *b = (*b * g).clamp(-1.0, 1.0);
         }
+        if over {
+            m.output.mark_clip();
+        }
+        m.output.update(out_l, Some(out_r), f32::INFINITY, self.meter_coeff, &mut self.out_ms);
     }
 }
 

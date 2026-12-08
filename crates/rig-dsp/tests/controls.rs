@@ -1,4 +1,5 @@
-//! Every photo control of the circuit-path pedals changes the sound (fixture from `scripts/audit.sh` +
+//! Every photo control of the circuit-path pedals changes the sound, with the signal and measure of
+//! `rig audit` (fixture from `scripts/audit.sh` +
 //! `scripts/audit-fixture.mjs`; captures and amps need their model files and are covered by `rig audit`).
 
 use rig_dsp::cases::fixtures_dir;
@@ -30,7 +31,7 @@ struct Ctl {
 }
 
 fn pluck(n: usize) -> Vec<f32> {
-    let notes: [&[f32]; 3] = [&[82.41], &[110.0, 164.81, 220.0], &[196.0]];
+    let notes: [&[f32]; 6] = [&[82.41], &[110.0], &[82.41, 123.47, 164.81], &[146.83], &[110.0, 164.81, 220.0, 277.18], &[196.0]];
     let mut y = vec![0.0f32; n];
     let mut s: u32 = 0x2545_f491;
     let step = (SR * 0.6) as usize;
@@ -60,7 +61,7 @@ fn pluck(n: usize) -> Vec<f32> {
 }
 
 fn signal() -> Vec<f32> {
-    let n = (0.5 * SR) as usize;
+    let n = (0.75 * SR) as usize;
     let (f0, f1) = (40.0f64, 12000.0f64);
     let k = (f1 / f0).ln();
     let dur = n as f64 / SR as f64;
@@ -69,8 +70,8 @@ fn signal() -> Vec<f32> {
         let ph = 2.0 * std::f64::consts::PI * f0 * dur / k * ((t / dur * k).exp() - 1.0);
         (0.25 * ph.sin() * ((i.min(n - i)) as f64 / 480.0).min(1.0)) as f32
     });
-    let tail = pluck((0.9 * SR) as usize).into_iter().enumerate().map(|(i, v)| v * 0.12 * (-(i as f32) / (0.35 * SR)).exp());
-    pluck((1.8 * SR) as usize).into_iter().chain(sweep).chain(tail).collect()
+    let tail = pluck((1.25 * SR) as usize).into_iter().enumerate().map(|(i, v)| v * 0.12 * (-(i as f32) / (0.35 * SR)).exp());
+    pluck((2.0 * SR) as usize).into_iter().chain(sweep).chain(tail).collect()
 }
 
 fn render(map: &PedalMap, block: &mut dyn Block, values: &Values, x: &[f32]) -> (Vec<f32>, Vec<f32>) {
@@ -98,7 +99,7 @@ fn render(map: &PedalMap, block: &mut dyn Block, values: &Values, x: &[f32]) -> 
 /// render (the measure `rig audit` uses); parts below −70 dBFS are skipped.
 fn diff_db(a: &(Vec<f32>, Vec<f32>), b: &(Vec<f32>, Vec<f32>)) -> f64 {
     let n = a.0.len().min(b.0.len());
-    let cuts = [0, (1.8 * SR) as usize, (2.3 * SR) as usize, n];
+    let cuts = [0, (2.0 * SR) as usize, (2.75 * SR) as usize, n];
     let mut best = -200.0f64;
     for w in cuts.windows(2) {
         let (s, e) = (w[0], w[1].min(n));

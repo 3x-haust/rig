@@ -59,7 +59,7 @@ lines.push('Every control of every pedal and amp with photo controls, rendered n
 lines.push('')
 lines.push('- Input: 2 s of plucked notes and chords, a 0.75 s log sine sweep (40 Hz–12 kHz), then 1.25 s of one quiet note dying away (from −24 dB, so gates and envelope controls have something to act on, and tails show); 48 kHz. The "before" run had silence there instead.')
 lines.push('- Each control is swept min → max (5 points, or every position of a switch/selector) with the others at their defaults.')
-lines.push('- A control is **live** when two of its positions differ by at least −20 dB (residual relative to the louder render; a 1 dB level change gives about −19 dB). −20 to −40 dB is **near-dead**, below is **dead**.')
+lines.push('- A control is **live** when two of its positions differ by at least −20 dB (residual relative to the louder render; a 1 dB level change gives about −19 dB), measured separately over the notes, the sweep and the quiet note and taking the largest. −20 to −40 dB is **near-dead**, below is **dead**. The "before" run measured the whole signal at once; the line "after, whole-signal measure" applies that older measure to the new run so the two can be compared.')
 lines.push('- Controls that only matter with another control moved (a mid frequency with the mid at noon, a channel-2 knob on channel 1) are retried with each other control at its ends; those count as live and are marked "with …".')
 lines.push('- **Inert** controls do nothing to the sound on the real unit either (power, standby, presets, tuner display, MIDI). The app shows them as fixed.')
 lines.push('- The sound path is the one the app uses: the pedal\'s circuit family, or its capture with the remaining controls around it; amps use their (or the nearest) capture.')
@@ -68,6 +68,10 @@ lines.push('## Totals')
 lines.push('')
 if (before) lines.push(`- Before: ${fmt(tally(before))}`)
 lines.push(`- ${before ? 'After' : 'Now'}: ${fmt(a)}`)
+if (before) {
+  const whole = after.map((it) => ({ ...it, controls: it.controls.map((c) => (c.inert || c.whole_db == null ? c : { ...c, verdict: c.whole_db >= -20 ? 'live' : c.whole_db >= -40 ? 'near-dead' : 'dead' })) }))
+  lines.push(`- After, whole-signal measure: ${fmt(tally(whole))}`)
+}
 lines.push(`- Live only together with another control: ${a.dependent}`)
 lines.push('')
 

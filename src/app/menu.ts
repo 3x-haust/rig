@@ -170,17 +170,17 @@ export function nativeMenu(s: AppState): MenuNode[] {
   return [app, ...buildMenu(s).map((m): MenuNode => ({ type: 'submenu', id: m.id, text: m.text, items: m.items.map(conv) }))]
 }
 
-let lastRun = { id: '', at: 0 }
+let lastRun = { id: '', at: 0, from: '' }
 
 const inText = () => {
   const el = document.activeElement
   return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement | null)?.isContentEditable
 }
 
-export function runAction(id: string) {
+export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
   const now = performance.now()
-  if (lastRun.id === id && now - lastRun.at < 80) return
-  lastRun = { id, at: now }
+  if (lastRun.id === id && lastRun.from !== from && now - lastRun.at < 80) return
+  lastRun = { id, at: now, from }
   const s = getState()
   const p = currentPreset(s)
   const sel = selection(s, p)

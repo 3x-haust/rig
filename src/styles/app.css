@@ -64,13 +64,13 @@ body.resizing-h * {
   white-space: nowrap;
 }
 
-.caption {
+.titlebar-caption {
   margin-left: auto;
   display: flex;
   height: 100%;
 }
 
-.caption button {
+.titlebar-caption button {
   width: 46px;
   height: 32px;
   border: 0;
@@ -80,11 +80,11 @@ body.resizing-h * {
   place-items: center;
 }
 
-.caption button:hover {
+.titlebar-caption button:hover {
   background: rgba(255, 255, 255, 0.1);
 }
 
-.caption button.close:hover {
+.titlebar-caption button.close:hover {
   background: #c42b1c;
   color: #fff;
 }
@@ -289,7 +289,9 @@ body.resizing-h * {
 }
 
 .status {
-  width: 126px;
+  min-width: 126px;
+  flex: none;
+  white-space: nowrap;
   height: 28px;
   border: 0;
   display: flex;

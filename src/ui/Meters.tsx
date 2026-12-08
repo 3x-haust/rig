@@ -153,7 +153,10 @@ export function StatusDisplay({ onOpen }: { onOpen: () => void }) {
       const key = `${total}|${load}|${xruns}`
       if (key === last) return
       last = key
-      if (ms.current) ms.current.textContent = total ? `${total.toFixed(1)} ms` : '— ms'
+      if (ms.current) {
+        ms.current.textContent = total ? `${total.toFixed(1)} ms` : '— ms'
+        ms.current.classList.toggle('warn', Boolean(total && total > 20))
+      }
       if (dsp.current) {
         dsp.current.textContent = `DSP ${load}%`
         dsp.current.classList.toggle('warn', load >= 75)

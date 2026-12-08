@@ -44,7 +44,7 @@ export function onKeyDown(e: KeyboardEvent) {
   const inText = textTarget(e.target)
   const act = (id: string) => {
     e.preventDefault()
-    runAction(id)
+    runAction(id, 'key')
   }
 
   if (k === 'F6') {

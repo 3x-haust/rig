@@ -32,8 +32,11 @@ const store = (name: string) => localStorage.getItem(`rigmock:${name}`)
 
 function latency(c: ActiveConfig | null) {
   if (!c) return null
-  const io = (c.bufferSize / c.sampleRate) * 1000 + 0.8
-  return { inputMs: +io.toFixed(1), outputMs: +io.toFixed(1), processMs: 0.3, totalMs: +(io * 2 + 0.3).toFixed(1), measuredMs: measured, deviceMs: 1.6, rigMs: +(io * 2 - 1.6 + 0.3).toFixed(1) }
+  const built = DEVICES.filter((d) => d.builtIn).some((d) => d.id === c.input?.id || d.id === c.output.id)
+  const buf = (c.bufferSize / c.sampleRate) * 1000
+  const dev = built ? 72.4 : 1.6
+  const rig = buf * 2 + 0.3
+  return { inputMs: +(buf + dev / 2).toFixed(1), outputMs: +(buf + dev / 2).toFixed(1), processMs: 0.3, totalMs: +(dev + rig).toFixed(1), measuredMs: measured, deviceMs: dev, rigMs: +rig.toFixed(1) }
 }
 
 function start(cfg: StreamConfig): ActiveConfig {
@@ -46,7 +49,7 @@ function start(cfg: StreamConfig): ActiveConfig {
     output: { id: outDev.id, name: outDev.name, channels: outDev.outputChannels },
     outputChannels: cfg.outputChannels?.length ? cfg.outputChannels : [0, 1],
     sampleRate: cfg.sampleRate ?? 48000,
-    bufferSize: cfg.bufferSize ?? 128,
+    bufferSize: cfg.bufferSize ?? (outDev.bufferSizes.filter((b) => b >= 64).sort((a, b) => a - b)[0] ?? 128),
     backend: 'mock',
     driftCorrection: inDev.id !== outDev.id,
   }
@@ -82,6 +85,7 @@ function frame(): Frame {
 
 export function installMock() {
   ;(window as { __RIG_MOCK__?: boolean }).__RIG_MOCK__ = true
+  if (location.hash.startsWith('#settings')) start((JSON.parse(store('settings') ?? '{}').audio ?? {}) as StreamConfig)
   mockWindows('main')
   mockIPC(
     async (cmd, args) => {

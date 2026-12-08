@@ -87,7 +87,7 @@ export function TitleBar() {
         RIG — {title}
         {edited ? ' ●' : ''}
       </div>
-      <div className="caption">
+      <div className="titlebar-caption">
         <button aria-label="최소화" onClick={() => winOp((w) => w.minimize())}>
           <Icon name="min" />
         </button>

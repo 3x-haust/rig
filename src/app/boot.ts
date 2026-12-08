@@ -110,7 +110,7 @@ export async function boot() {
   watchTitle()
   watchMenu()
   void installDrops()
-  void onMenu(runAction)
+  void onMenu((id) => runAction(id, 'menu'))
   void onSettingsChanged((json) => {
     const next = mergeSettings(JSON.parse(json))
     const prev = getState().settings

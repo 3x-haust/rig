@@ -608,3 +608,24 @@ mod real_tests {
         assert!(!e.hosts().is_empty());
     }
 }
+
+#[cfg(test)]
+mod real_device_tests {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn real_output_only() {
+        let e = RealEngine::new();
+        e.set_master(-120.0).unwrap();
+        let cfg = e.start(StreamConfig { no_input: true, ..Default::default() }).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        let st = e.status();
+        let f = e.poll_frame();
+        println!("{}", serde_json::to_string(&cfg).unwrap());
+        println!("{}", serde_json::to_string(&st.latency).unwrap());
+        println!("dsp {} xruns {}", f.dsp_load, f.xruns);
+        e.stop().unwrap();
+        assert!(st.running);
+    }
+}

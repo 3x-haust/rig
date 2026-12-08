@@ -1,6 +1,6 @@
 //! Lock-free meters shared between the audio thread (writer) and the UI (poller).
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 
 use serde::Serialize;
 
@@ -29,11 +29,34 @@ impl AtomicF32 {
     }
 }
 
-/// Audio dropouts by cause.
-#[derive(Default)]
+/// Audio dropouts by cause, and how the audio callback's thread is doing.
 pub(crate) struct DropoutCounters {
     pub cpu: AtomicU64,
     pub device: AtomicU64,
+    /// Slowest callback since the last read, as a share of its buffer period: wall-clock time, and
+    /// the thread's own CPU time in that same callback (-1 when the platform has no thread clock).
+    worst_wall: AtomicF32,
+    worst_cpu: AtomicF32,
+    /// The callback thread's real-time policy in µs (period, computation, constraint); 0 = not real-time.
+    rt: [AtomicF32; 3],
+    /// Whether the callback thread is in the device's audio workgroup: 1 yes, 0 no, -1 unknown.
+    pub workgroup: AtomicI32,
+    /// Smallest and largest callback sizes since the last read.
+    frames: [AtomicU32; 2],
+}
+
+impl Default for DropoutCounters {
+    fn default() -> Self {
+        DropoutCounters {
+            cpu: AtomicU64::new(0),
+            device: AtomicU64::new(0),
+            worst_wall: AtomicF32::default(),
+            worst_cpu: AtomicF32::default(),
+            rt: Default::default(),
+            workgroup: AtomicI32::new(-1),
+            frames: [AtomicU32::new(u32::MAX), AtomicU32::new(0)],
+        }
+    }
 }
 
 impl DropoutCounters {
@@ -41,6 +64,48 @@ impl DropoutCounters {
         let (cpu, device) = (self.cpu.load(Ordering::Relaxed), self.device.load(Ordering::Relaxed));
         Dropouts { total: cpu + device + bridge, cpu, device, bridge }
     }
+
+    /// Takes the slowest-callback reading and reports the thread setup.
+    pub fn thread(&self) -> IoThread {
+        let wall = self.worst_wall.take();
+        let cpu = self.worst_cpu.take();
+        let rt = [self.rt[0].load(), self.rt[1].load(), self.rt[2].load()];
+        let lo = self.frames[0].swap(u32::MAX, Ordering::Relaxed);
+        let hi = self.frames[1].swap(0, Ordering::Relaxed);
+        IoThread {
+            frames: (hi > 0).then_some([lo, hi]),
+            worst_wall: wall,
+            worst_cpu: (cpu >= 0.0).then_some(cpu),
+            realtime: (rt[0] > 0.0 || rt[1] > 0.0).then_some(rt),
+            workgroup: match self.workgroup.load(Ordering::Relaxed) {
+                1 => Some(true),
+                0 => Some(false),
+                _ => None,
+            },
+        }
+    }
+
+    /// Called once on the callback thread.
+    pub fn note_thread(&self) {
+        if let Some((p, c, k)) = crate::rt::realtime_policy() {
+            self.rt[0].store(p);
+            self.rt[1].store(c);
+            self.rt[2].store(k);
+        }
+    }
+}
+
+/// The audio callback thread: its slowest recent callback (wall-clock and own CPU time, as shares of the
+/// buffer period) and its scheduling.
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct IoThread {
+    /// Smallest and largest callback (frames) since the last reading.
+    pub frames: Option<[u32; 2]>,
+    pub worst_wall: f32,
+    pub worst_cpu: Option<f32>,
+    pub realtime: Option<[f32; 3]>,
+    pub workgroup: Option<bool>,
 }
 
 /// Counted dropouts (each a gap or a skipped buffer you can hear), split by cause.
@@ -71,13 +136,23 @@ impl DropoutWatch {
         DropoutWatch { calls: 0, pos: 0, last_event: None, window: sample_rate as u64 / 20, prev_busy: false }
     }
 
-    /// After each callback of `frames`: `busy` is the share of the buffer period spent processing,
+    /// After each callback of `frames`: `busy` is the share of the buffer period the callback took
+    /// (wall clock), `cpu` the share the thread actually ran (when known; less means it was preempted),
     /// `missed` that the timestamps skipped a cycle, `reported` that the host reported an overload.
     #[inline]
-    pub fn after(&mut self, counters: &DropoutCounters, frames: usize, busy: f64, missed: bool, reported: bool) {
+    pub fn after(&mut self, counters: &DropoutCounters, frames: usize, busy: f64, cpu: Option<f64>, missed: bool, reported: bool) {
         self.calls += 1;
         self.pos += frames as u64;
-        let heavy = busy > 0.75;
+        if self.calls == 1 {
+            counters.note_thread();
+        }
+        counters.frames[0].fetch_min(frames as u32, Ordering::Relaxed);
+        counters.frames[1].fetch_max(frames as u32, Ordering::Relaxed);
+        if busy as f32 > counters.worst_wall.load() {
+            counters.worst_wall.store(busy as f32);
+            counters.worst_cpu.store(cpu.map_or(-1.0, |c| c as f32));
+        }
+        let heavy = cpu.unwrap_or(busy) > 0.75;
         let fresh = self.last_event.is_none_or(|t| self.pos - t > self.window);
         if (busy > 1.0 || missed || reported) && self.calls > 8 && fresh {
             if heavy || self.prev_busy {

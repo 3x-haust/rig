@@ -11,7 +11,7 @@ use crate::meters::{DropoutCounters, DropoutWatch};
 use serde::Serialize;
 
 use crate::graph::Graph;
-use crate::rt::{flush_denormals, no_alloc, restore_fp_mode};
+use crate::rt::{flush_denormals, no_alloc, restore_fp_mode, thread_cpu_ns};
 
 type AudioObjectID = u32;
 type OSStatus = i32;
@@ -32,6 +32,7 @@ const LATENCY: u32 = fourcc(b"ltnc");
 const SAFETY_OFFSET: u32 = fourcc(b"saft");
 const STREAMS: u32 = fourcc(b"stm#");
 const IS_ALIVE: u32 = fourcc(b"livn");
+const IO_THREAD_WORKGROUP: u32 = fourcc(b"oswg");
 const VIRTUAL_FORMAT: u32 = fourcc(b"sfmt");
 const FORMAT_LPCM: u32 = fourcc(b"lpcm");
 const FLAG_FLOAT: u32 = 1;
@@ -121,6 +122,53 @@ extern "C" {
 extern "C" {
     fn CFStringCreateWithBytes(alloc: *const c_void, bytes: *const u8, len: isize, encoding: u32, external: u8) -> *const c_void;
     fn CFRelease(cf: *const c_void);
+}
+
+extern "C" {
+    fn os_workgroup_join(wg: *mut c_void, token: *mut JoinToken) -> i32;
+    fn os_workgroup_leave(wg: *mut c_void, token: *mut JoinToken);
+    fn os_release(object: *mut c_void);
+}
+
+#[repr(C)]
+struct JoinToken {
+    sig: u32,
+    opaque: [u8; 36],
+}
+
+const EALREADY: i32 = 37;
+
+/// The device's IO-thread audio workgroup (`kAudioDevicePropertyIOThreadOSWorkgroup`).
+pub(crate) struct Workgroup(*mut c_void);
+
+unsafe impl Send for Workgroup {}
+
+impl Workgroup {
+    pub fn of(dev: AudioObjectID) -> Option<Workgroup> {
+        let mut wg: *mut c_void = std::ptr::null_mut();
+        let mut size = std::mem::size_of::<*mut c_void>() as u32;
+        let st = unsafe { AudioObjectGetPropertyData(dev, &addr(IO_THREAD_WORKGROUP, SCOPE_GLOBAL), 0, std::ptr::null(), &mut size, &mut wg as *mut _ as *mut c_void) };
+        (st == 0 && !wg.is_null()).then_some(Workgroup(wg))
+    }
+
+    /// On the IO thread: whether it already is in the workgroup (the HAL joins its own IO threads).
+    pub fn is_member(&self) -> Option<bool> {
+        let mut token = JoinToken { sig: 0, opaque: [0; 36] };
+        match unsafe { os_workgroup_join(self.0, &mut token) } {
+            0 => {
+                unsafe { os_workgroup_leave(self.0, &mut token) };
+                Some(false)
+            }
+            EALREADY => Some(true),
+            _ => None,
+        }
+    }
+}
+
+impl Drop for Workgroup {
+    fn drop(&mut self) {
+        unsafe { os_release(self.0) };
+    }
 }
 
 fn addr(selector: u32, scope: u32) -> Address {
@@ -283,6 +331,7 @@ struct DuplexState {
     rate: f64,
     watch: DropoutWatch,
     stats: Arc<DuplexStats>,
+    workgroup: Option<Workgroup>,
 }
 
 impl DuplexState {
@@ -306,6 +355,10 @@ impl DuplexState {
             return;
         }
         let start = Instant::now();
+        let cpu0 = thread_cpu_ns();
+        if let Some(wg) = self.workgroup.as_ref().filter(|_| self.last.is_none()) {
+            self.stats.dropouts.workgroup.store(wg.is_member().map_or(-1, i32::from), Ordering::Relaxed);
+        }
         let mut missed = false;
         if !out_time.is_null() {
             let t = (*out_time).sample_time;
@@ -343,8 +396,10 @@ impl DuplexState {
             }
             off += n;
         }
-        let busy = start.elapsed().as_secs_f64() * self.rate / frames as f64;
-        self.watch.after(&self.stats.dropouts, frames, busy, missed, false);
+        let period = frames as f64 / self.rate;
+        let busy = start.elapsed().as_secs_f64() / period;
+        let cpu = cpu0.zip(thread_cpu_ns()).map(|(a, b)| b.saturating_sub(a) as f64 * 1e-9 / period);
+        self.watch.after(&self.stats.dropouts, frames, busy, cpu, missed, false);
     }
 }
 
@@ -395,6 +450,7 @@ impl Duplex {
             rate: rate as f64,
             watch: DropoutWatch::new(rate),
             stats: stats.clone(),
+            workgroup: Workgroup::of(dev),
         }));
         let mut proc_id: IoProcId = None;
         let st = unsafe { AudioDeviceCreateIOProcID(dev, io_proc, state as *mut c_void, &mut proc_id) };

@@ -10,7 +10,7 @@ use cpal::{FromSample, SampleFormat, SizedSample, StreamInstant};
 use crate::bridge::{BridgeReader, BridgeWriter};
 use crate::graph::Graph;
 use crate::meters::{AtomicF32, DropoutCounters, DropoutWatch};
-use crate::rt::{flush_denormals, no_alloc, restore_fp_mode};
+use crate::rt::{flush_denormals, no_alloc, restore_fp_mode, thread_cpu_ns};
 
 #[derive(Default)]
 pub(crate) struct CpalStats {
@@ -75,6 +75,8 @@ pub(crate) struct OutputParts {
     pub graph: Graph,
     pub reader: Option<BridgeReader>,
     pub channels: Vec<u16>,
+    #[cfg(target_os = "macos")]
+    pub workgroup: Option<crate::coreaudio::Workgroup>,
 }
 
 fn output_callback<T>(mut parts: OutputParts, total: usize, rate: u32, stats: Arc<CpalStats>) -> impl FnMut(&mut [T], &cpal::OutputCallbackInfo) + Send + 'static
@@ -89,6 +91,11 @@ where
         let fp = flush_denormals();
         no_alloc(|| {
             let start = Instant::now();
+            let cpu0 = thread_cpu_ns();
+            #[cfg(target_os = "macos")]
+            if let Some(wg) = parts.workgroup.as_ref().filter(|_| last.is_none()) {
+                stats.dropouts.workgroup.store(wg.is_member().map_or(-1, i32::from), Ordering::Relaxed);
+            }
             let frames = data.len() / total;
             let ts = info.timestamp();
             let lat = ts.playback.duration_since(ts.callback).as_secs_f32() * 1000.0;
@@ -113,8 +120,10 @@ where
                 }
                 off += n;
             }
-            let busy = start.elapsed().as_secs_f64() * rate as f64 / frames.max(1) as f64;
-            watch.after(&stats.dropouts, frames, busy, missed, stats.overload.swap(false, Ordering::Relaxed));
+            let period = frames.max(1) as f64 / rate as f64;
+            let busy = start.elapsed().as_secs_f64() / period;
+            let cpu = cpu0.zip(thread_cpu_ns()).map(|(a, b)| b.saturating_sub(a) as f64 * 1e-9 / period);
+            watch.after(&stats.dropouts, frames, busy, cpu, missed, stats.overload.swap(false, Ordering::Relaxed));
         });
         restore_fp_mode(fp);
     }

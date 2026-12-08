@@ -73,3 +73,64 @@ pub fn no_alloc<T>(f: impl FnOnce() -> T) -> T {
         f()
     }
 }
+
+/// CPU time the calling thread has used, in nanoseconds (None where the platform has no cheap,
+/// fine-grained per-thread clock). Against wall-clock time it tells real work from preemption.
+#[inline]
+pub fn thread_cpu_ns() -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        const CLOCK_THREAD_CPUTIME_ID: u32 = 16;
+        Some(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID))
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    unsafe {
+        #[repr(C)]
+        struct Timespec {
+            sec: i64,
+            nsec: i64,
+        }
+        extern "C" {
+            fn clock_gettime(clock: i32, ts: *mut Timespec) -> i32;
+        }
+        let mut ts = Timespec { sec: 0, nsec: 0 };
+        (clock_gettime(3, &mut ts) == 0).then(|| ts.sec as u64 * 1_000_000_000 + ts.nsec as u64)
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+/// The calling thread's real-time scheduling, as (period, computation, constraint) in microseconds.
+/// None when the thread runs under the ordinary time-sharing policy.
+pub fn realtime_policy() -> Option<(f32, f32, f32)> {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        extern "C" {
+            fn pthread_self() -> usize;
+            fn pthread_mach_thread_np(t: usize) -> u32;
+            fn thread_policy_get(thread: u32, flavor: u32, info: *mut u32, count: *mut u32, get_default: *mut i32) -> i32;
+            fn mach_timebase_info(info: *mut [u32; 2]) -> i32;
+        }
+        const THREAD_TIME_CONSTRAINT_POLICY: u32 = 2;
+        let mut info = [0u32; 4];
+        let mut count = 4u32;
+        let mut get_default = 0i32;
+        let thread = pthread_mach_thread_np(pthread_self());
+        if thread_policy_get(thread, THREAD_TIME_CONSTRAINT_POLICY, info.as_mut_ptr(), &mut count, &mut get_default) != 0 || get_default != 0 {
+            return None;
+        }
+        let mut tb = [0u32; 2];
+        mach_timebase_info(&mut tb);
+        let us = |t: u32| (t as f64 * tb[0] as f64 / tb[1].max(1) as f64 / 1000.0) as f32;
+        Some((us(info[0]), us(info[1]), us(info[2])))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}

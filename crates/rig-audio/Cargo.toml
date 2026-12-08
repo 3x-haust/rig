@@ -21,5 +21,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 symphonia = { version = "0.5", default-features = false, features = ["wav", "flac", "mp3", "pcm", "isomp4", "aac", "ogg", "vorbis"] }
 
+# WASAPI's callback threads only join MMCSS "Pro Audio" with cpal's `realtime` feature.
+[target.'cfg(windows)'.dependencies]
+cpal = { version = "0.18", features = ["realtime"] }
+
 [dev-dependencies]
 rig-models-sys = { path = "../rig-models-sys", features = ["rt-check"] }

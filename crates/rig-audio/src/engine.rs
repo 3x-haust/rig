@@ -15,7 +15,7 @@ use crate::bridge::{bridge, BridgeStats};
 use crate::cpal_backend::{self, CpalStreams, InputSide, OutputParts, StreamFault};
 use crate::device::{self, ActiveConfig, DeviceInfo, DeviceRef, HostInfo, StreamConfig};
 use crate::graph::PlayerCmd;
-use crate::meters::{Dropouts, MeterSnapshot};
+use crate::meters::{Dropouts, IoThread, MeterSnapshot};
 use crate::player::{decode_file, Clip, DecodedAudio, PlayerMode};
 use crate::rack::{ChainReport, Rack, RackError};
 use crate::spec::ChainSpec;
@@ -103,6 +103,8 @@ pub struct EngineMeters {
     /// All dropouts so far (`dropouts.total`).
     pub xruns: u64,
     pub dropouts: Dropouts,
+    /// The audio callback thread's slowest recent callback and its scheduling.
+    pub io_thread: IoThread,
     pub bridge_underruns: u64,
     pub bridge_overruns: u64,
     pub drift_ratio: f32,
@@ -162,6 +164,15 @@ impl Running {
             #[cfg(target_os = "macos")]
             Some(Backend::Duplex(d)) => d.stats.dropouts.read(bridge),
             None => Dropouts::default(),
+        }
+    }
+
+    fn io_thread(&self) -> IoThread {
+        match &self.backend {
+            Some(Backend::Cpal(s)) => s.stats.dropouts.thread(),
+            #[cfg(target_os = "macos")]
+            Some(Backend::Duplex(d)) => d.stats.dropouts.thread(),
+            None => IoThread::default(),
         }
     }
 
@@ -309,7 +320,13 @@ impl Inner {
                 }
                 None => (None, None),
             };
-            let parts = OutputParts { graph: g, reader, channels: outputs.clone() };
+            let parts = OutputParts {
+                graph: g,
+                reader,
+                channels: outputs.clone(),
+                #[cfg(target_os = "macos")]
+                workgroup: ca_out.and_then(crate::coreaudio::Workgroup::of),
+            };
             let streams = cpal_backend::start(&output, side, rate, buffer, parts, fault_tx).map_err(EngineError::Device)?;
             backend = Some(Backend::Cpal(streams));
         }
@@ -639,6 +656,7 @@ impl Engine {
             meters: r.rack.meters(),
             xruns: dropouts.total,
             dropouts,
+            io_thread: r.io_thread(),
             bridge_underruns: b.map_or(0, |b| b.underruns.load(Ordering::Relaxed)),
             bridge_overruns: b.map_or(0, |b| b.overruns.load(Ordering::Relaxed)),
             drift_ratio: b.map_or(1.0, |b| b.ratio.load()),

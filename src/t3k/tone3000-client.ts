@@ -181,6 +181,30 @@ export async function startSelectFlow(
   window.location.href = buildAuthorizeUrl(publishableKey, redirectUri, extra, pkce);
 }
 
+/** Authorize URL for the select flow, for apps that open it in the system browser. */
+export async function selectFlowUrl(publishableKey: string, redirectUri: string, options?: SelectOptions): Promise<string> {
+  const pkce = await buildPkceParams();
+  return buildAuthorizeUrl(publishableKey, redirectUri, { prompt: 'select_tone', ...authorizeParams(options) }, pkce);
+}
+
+/** Authorize URL for the load-tone flow, for apps that open it in the system browser. */
+export async function loadToneFlowUrl(publishableKey: string, redirectUri: string, toneId: number | string, options?: LoadToneOptions): Promise<string> {
+  const pkce = await buildPkceParams();
+  return buildAuthorizeUrl(publishableKey, redirectUri, { prompt: 'load_tone', tone_id: String(toneId), ...authorizeParams(options) }, pkce);
+}
+
+/** Complete a callback URL received outside the page (loopback listener or deep link). */
+export async function handleCallbackUrl(publishableKey: string, redirectUri: string, url: string): Promise<OAuthCallbackResult> {
+  const params = new URL(url).searchParams;
+  return completeCallback(publishableKey, redirectUri, {
+    code: params.get('code'),
+    state: params.get('state'),
+    error: params.get('error'),
+    toneId: params.get('tone_id'),
+    canceled: params.get('canceled') === 'true',
+  });
+}
+
 /**
  * **Select Flow (Popup)** — Same as `startSelectFlow` but in a popup window.
  *
@@ -533,6 +557,11 @@ export class T3KClient {
   }
 
   /** Make an authenticated request to the TONE3000 API. */
+  /** A fresh access token, refreshed if needed, for downloads done outside the page. */
+  accessToken(): Promise<string> {
+    return this.getAccessToken();
+  }
+
   async fetch(path: string, init?: RequestInit): Promise<Response> {
     const token = await this.getAccessToken();
     let res = await globalThis.fetch(`${T3K_API}${path}`, {

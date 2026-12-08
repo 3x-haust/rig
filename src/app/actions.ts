@@ -1,0 +1,613 @@
+import { call } from '../engine/bridge'
+import { ensureGear, kindOf } from '../gear/catalog'
+import { blockParams, captionName, gearTitle } from '../gear/model'
+import { cloneBlock, insertBlock, makeBlock, mapBlock, moveBlock, removeBlocks, replaceGear, blankPreset, autoStomps, zoneList, zoneMax } from '../model/ops'
+import type { Block, Preset, SoundRef, Zone } from '../model/types'
+import { BANK, USER_SLOTS, chainOf, findBlock, isFactory, keyIndex, presetNo, slotOf, stompsOf } from '../model/types'
+import { factorySync } from '../model/factory'
+import { commit, record, redo as historyRedo, undo as historyUndo, writePreset } from './edit'
+import { persist } from './persist'
+import { currentPreset, getState, presetAt, savedPreset, selection, setState, setUi, displayName, type FootMode, type Slot } from './store'
+import { isMac } from '../platform'
+
+let toastId = 0
+export function toast(text: string, undo = false) {
+  const id = ++toastId
+  setUi({ toast: { id, text, undo } })
+  window.setTimeout(() => {
+    if (getState().ui.toast?.id === id) setUi({ toast: null })
+  }, 5000)
+}
+
+const say = (() => {
+  let el: HTMLElement | null = null
+  return (text: string) => {
+    el ??= document.getElementById('live')
+    if (el) {
+      el.textContent = ''
+      window.setTimeout(() => el && (el.textContent = text), 30)
+    }
+  }
+})()
+
+export const announce = say
+
+export function select(id: string, mode: 'set' | 'add' | 'range' = 'set') {
+  const s = getState()
+  const p = currentPreset(s)
+  const cur = selection(s, p)
+  let next = [id]
+  const zone = slotOf(p, id)
+  if (mode !== 'set' && (zone === 'pre' || zone === 'post')) {
+    const anchor = cur[0]
+    if (slotOf(p, anchor) === zone) {
+      if (mode === 'add') next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
+      else {
+        const list = zoneList(p, zone).map((b) => b.id)
+        const [a, b] = [list.indexOf(anchor), list.indexOf(id)].sort((x, y) => x - y)
+        next = [anchor, ...list.slice(a, b + 1).filter((x) => x !== anchor)]
+      }
+      if (!next.length) next = [id]
+    }
+  }
+  setState({ sel: { ...s.sel, [s.cur]: next } })
+  persist('session')
+}
+
+export function selectAll() {
+  const s = getState()
+  const p = currentPreset(s)
+  const ids = stompsOf(p).map((b) => b.id)
+  if (ids.length) setState({ sel: { ...s.sel, [s.cur]: ids } })
+}
+
+export function stepBlock(d: -1 | 1 | 'first' | 'last') {
+  const s = getState()
+  const p = currentPreset(s)
+  const list = chainOf(p)
+  const i = list.findIndex((b) => b.id === selection(s, p)[0])
+  const j = d === 'first' ? 0 : d === 'last' ? list.length - 1 : Math.max(0, Math.min(list.length - 1, i + d))
+  select(list[j].id)
+}
+
+export function toggleBlocks(ids = selection(getState())) {
+  const p = currentPreset(getState())
+  const blocks = ids.map((id) => findBlock(p, id)).filter((b): b is Block => Boolean(b))
+  if (!blocks.length) return
+  const anyOn = blocks.some((b) => b.on)
+  const on = blocks.length > 1 ? !anyOn : !blocks[0].on
+  commit('켜기/끄기', (q) => blocks.reduce((acc, b) => mapBlock(acc, b.id, (x) => ({ ...x, on })), q))
+  const name = blocks.length > 1 ? `블록 ${blocks.length}개` : captionName(blocks[0])
+  announce(`${name} ${on ? '켜짐' : '꺼짐'}`)
+}
+
+export function setOn(id: string, on: boolean) {
+  commit('켜기/끄기', (q) => mapBlock(q, id, (x) => ({ ...x, on })))
+}
+
+export function setBlocksOn(ids: string[], on: boolean) {
+  commit(on ? '모두 켜기' : '모두 끄기', (q) => ids.reduce((acc, id) => mapBlock(acc, id, (x) => ({ ...x, on })), q))
+}
+
+let dragSeq = 0
+export const newGesture = () => `drag:${++dragSeq}`
+
+export function setParam(id: string, param: string, value: number, group?: string) {
+  const p = currentPreset(getState())
+  const b = findBlock(p, id)
+  if (!b) return
+  const d = blockParams(b).defs.find((x) => x.id === param)
+  if ((b.values[param] ?? d?.default) === value) return
+  commit(`${d?.label ?? param} 바꾸기`, (q) => mapBlock(q, id, (x) => ({ ...x, values: { ...x.values, [param]: value } })), { group: group ?? `p:${id}:${param}` })
+}
+
+export function resetBlock(id = selection(getState())[0]) {
+  const p = currentPreset(getState())
+  const b = findBlock(p, id)
+  if (!b) return
+  const fresh = makeBlock(b.gear, {}, b.on, b.sound)
+  commit('처음 값으로', (q) => mapBlock(q, id, (x) => ({ ...x, values: fresh.values })))
+}
+
+export function insertGear(gear: string, zone: Zone, at: number, sound?: SoundRef) {
+  const p = currentPreset(getState())
+  if (zoneList(p, zone).length >= zoneMax(zone)) {
+    toast(zone === 'pre' ? '앰프 앞은 12개까지예요' : '앰프 뒤는 8개까지예요')
+    return null
+  }
+  const b = makeBlock(gear, {}, true, sound)
+  commit(`${captionName(b)} 넣기`, (q) => {
+    const next = insertBlock(q, zone, at, b)
+    return { ...next, stomps: fillStomps(next, b.id) }
+  })
+  select(b.id)
+  addRecent(gear)
+  return b
+}
+
+function fillStomps(p: Preset, id: string) {
+  const i = p.stomps.findIndex((x) => !x)
+  if (i < 0 || p.stomps.some((x) => x?.includes(id))) return p.stomps
+  const next = [...p.stomps]
+  next[i] = [id]
+  return next
+}
+
+export function replaceBlock(id: string, gear: string, sound?: SoundRef) {
+  const p = currentPreset(getState())
+  const b = findBlock(p, id)
+  if (!b) return
+  const zone = slotOf(p, id)
+  const kind = kindOf(gear)
+  if ((zone === 'amp' && kind !== 'amp' && !gear.startsWith('box:')) || (zone === 'cab' && kind !== 'cab')) return
+  commit(`${captionName(b)} 바꾸기`, (q) => mapBlock(q, id, (x) => replaceGear(x, gear, sound)))
+  addRecent(gear)
+}
+
+export function removeSelected(ids = selection(getState())) {
+  const p = currentPreset(getState())
+  const gone = ids.filter((id) => {
+    const z = slotOf(p, id)
+    return z === 'pre' || z === 'post'
+  })
+  if (!gone.length) return
+  const names = gone.map((id) => captionName(findBlock(p, id)!))
+  commit(`${names.length > 1 ? `블록 ${names.length}개` : names[0]} 빼기`, (q) => removeBlocks(q, gone))
+  toast(`${names.length > 1 ? `블록 ${names.length}개를` : `${names[0]}를`} 뺐어요`, true)
+}
+
+export function moveTo(id: string, zone: Zone, at: number, copy = false) {
+  const p = currentPreset(getState())
+  const b = findBlock(p, id)
+  if (!b) return
+  if (copy) {
+    const c = cloneBlock(b)
+    commit(`${captionName(b)} 복사`, (q) => insertBlock(q, zone, at, c))
+    select(c.id)
+    return
+  }
+  commit('순서 바꾸기', (q) => moveBlock(q, id, zone, at))
+}
+
+export function duplicate(ids = selection(getState())) {
+  let last: string | null = null
+  commit('복제', (q) => {
+    let acc = q
+    for (const id of ids) {
+      const z = slotOf(acc, id)
+      if (z !== 'pre' && z !== 'post') continue
+      const list = zoneList(acc, z)
+      const at = list.findIndex((b) => b.id === id) + 1
+      const c = cloneBlock(list[at - 1])
+      acc = insertBlock(acc, z, at, c)
+      last = c.id
+    }
+    return acc
+  })
+  if (last) select(last)
+}
+
+let clip: Block[] = []
+const CLIP_PREFIX = 'RIG-BLOCKS:'
+
+export function copyBlocks(e?: ClipboardEvent, cut = false) {
+  const s = getState()
+  const p = currentPreset(s)
+  const blocks = selection(s, p).map((id) => findBlock(p, id)).filter((b): b is Block => Boolean(b))
+  clip = blocks.map((b) => structuredClone(b))
+  const text = CLIP_PREFIX + JSON.stringify(clip)
+  if (e?.clipboardData) {
+    e.clipboardData.setData('text/plain', text)
+    e.preventDefault()
+  } else void navigator.clipboard?.writeText(text).catch(() => undefined)
+  if (cut) removeSelected(blocks.map((b) => b.id))
+}
+
+export function pasteBlocks(e?: ClipboardEvent, settingsOnly = false) {
+  const text = e?.clipboardData?.getData('text/plain')
+  if (text?.startsWith(CLIP_PREFIX)) {
+    try {
+      clip = JSON.parse(text.slice(CLIP_PREFIX.length)) as Block[]
+      e?.preventDefault()
+    } catch {
+      /* keep internal clipboard */
+    }
+  }
+  if (!clip.length) return
+  const s = getState()
+  const p = currentPreset(s)
+  const target = findBlock(p, selection(s, p)[0]) ?? p.amp
+  const zone = slotOf(p, target.id)!
+  if (settingsOnly) {
+    const src = clip[0]
+    if (src.gear !== target.gear) {
+      toast('같은 장비에만 설정을 붙여 넣을 수 있어요')
+      return
+    }
+    commit('설정만 붙여넣기', (q) => mapBlock(q, target.id, (x) => ({ ...x, values: { ...src.values } })))
+    return
+  }
+  if (zone === 'amp' || zone === 'cab') {
+    const same = clip.find((b) => kindOf(b.gear) === zone)
+    if (same) commit('붙여넣기', (q) => mapBlock(q, target.id, () => ({ ...structuredClone(same), id: target.id })))
+    return
+  }
+  const list = zoneList(p, zone)
+  let at = list.findIndex((b) => b.id === target.id) + 1
+  const fresh = clip.filter((b) => kindOf(b.gear) === 'pedal' || b.gear.startsWith('box:pedal')).map(cloneBlock)
+  if (!fresh.length) return
+  commit('붙여넣기', (q) => fresh.reduce((acc, b) => insertBlock(acc, zone, at++, b), q))
+  select(fresh[fresh.length - 1].id)
+}
+
+export const hasClip = () => clip.length > 0
+
+export function pasteAt(zone: Zone, at: number) {
+  const fresh = clip.filter((b) => kindOf(b.gear) === 'pedal' || b.gear === 'box:pedal').map(cloneBlock)
+  if (!fresh.length) return
+  let i = at
+  commit('붙여넣기', (q) => fresh.reduce((acc, b) => insertBlock(acc, zone, i++, b), q))
+  select(fresh[fresh.length - 1].id)
+}
+
+export function undo() {
+  const label = historyUndo()
+  if (label) announce(`되돌림: ${label}`)
+}
+export function redo() {
+  const label = historyRedo()
+  if (label) announce(`다시 함: ${label}`)
+}
+
+export function addRecent(gear: string) {
+  const s = getState()
+  setState({ recents: [gear, ...s.recents.filter((x) => x !== gear)].slice(0, 50) })
+  persist('recents')
+}
+
+export function toggleFavorite(gear: string) {
+  const s = getState()
+  setState({ favorites: s.favorites.includes(gear) ? s.favorites.filter((x) => x !== gear) : [...s.favorites, gear] })
+  persist('favorites')
+}
+
+export function toggleFavPreset(key = getState().cur) {
+  const s = getState()
+  setState({ favPresets: s.favPresets.includes(key) ? s.favPresets.filter((x) => x !== key) : [...s.favPresets, key] })
+  persist('favorites')
+}
+
+export async function loadPreset(key: string) {
+  const s = getState()
+  if (s.ui.audition) cancelAudition()
+  const p = presetAt(s, key)
+  await ensureGear(chainOf(p).map((b) => b.gear)).catch(() => undefined)
+  setState({ cur: key })
+  setUi({ bankView: null })
+  persist('session')
+  announce(`${presetNo(key)} ${displayName(p)}`)
+}
+
+export function presetKeys(): string[] {
+  const s = getState()
+  const keys: string[] = []
+  s.user.forEach((p, i) => (p || `u:${i}` in s.edits) && keys.push(`u:${i}`))
+  return keys
+}
+
+export function stepPreset(d: -1 | 1) {
+  const s = getState()
+  const list = isFactory(s.cur) ? factorySync().map((_, i) => `f:${i}`) : presetKeys()
+  if (!list.length) return
+  const i = list.indexOf(s.cur)
+  const j = i < 0 ? 0 : (i + d + list.length) % list.length
+  void loadPreset(list[j])
+}
+
+export function savePreset() {
+  const s = getState()
+  if (isFactory(s.cur)) {
+    setUi({ sheet: { kind: 'saveAs', factory: true } })
+    return
+  }
+  const p = currentPreset(s)
+  const user = [...s.user]
+  user[keyIndex(s.cur)] = p
+  const edits = { ...s.edits }
+  delete edits[s.cur]
+  setState({ user, edits })
+  persist('presets', true)
+  persist('edits', true)
+  toast(`${presetNo(s.cur)}에 저장했어요`)
+}
+
+export function firstEmptySlot() {
+  const s = getState()
+  const i = s.user.findIndex((p, k) => !p && !(`u:${k}` in s.edits))
+  return i < 0 ? USER_SLOTS - 1 : i
+}
+
+export function saveAs(slot: number, name: string) {
+  const s = getState()
+  const p = { ...structuredClone(currentPreset(s)), name: name.trim() || 'NEW PRESET', id: `u${Date.now().toString(36)}` }
+  const user = [...s.user]
+  user[slot] = p
+  const edits = { ...s.edits }
+  if (!isFactory(s.cur)) delete edits[s.cur]
+  delete edits[`u:${slot}`]
+  if (isFactory(s.cur)) delete edits[s.cur]
+  setState({ user, edits, cur: `u:${slot}` })
+  persist('presets', true)
+  persist('edits', true)
+  persist('session')
+  setUi({ sheet: null })
+  toast(`${presetNo(`u:${slot}`)}에 저장했어요`)
+}
+
+export function revertPreset(key = getState().cur) {
+  const s = getState()
+  const saved = savedPreset(s, key)
+  if (!saved || !(key in s.edits)) return
+  commit('저장한 상태로 되돌리기', () => saved)
+}
+
+export function newPreset() {
+  const s = getState()
+  const slot = firstEmptySlot()
+  const p = blankPreset(s.instrument)
+  setState({ cur: `u:${slot}` })
+  writePreset(`u:${slot}`, p)
+  persist('session')
+}
+
+export function renamePreset(key: string, name: string) {
+  const s = getState()
+  if (s.cur !== key) return
+  commit('프리셋 이름 바꾸기', (p) => ({ ...p, name: name.trim() || p.name }))
+}
+
+export function duplicatePreset(key: string) {
+  const s = getState()
+  const slot = firstEmptySlot()
+  const p = { ...structuredClone(presetAt(s, key)), id: `u${Date.now().toString(36)}` }
+  const user = [...s.user]
+  user[slot] = p
+  setState({ user })
+  persist('presets', true)
+  toast(`${presetNo(`u:${slot}`)}에 복제했어요`)
+}
+
+export function deletePreset(key: string) {
+  if (isFactory(key)) return
+  const s = getState()
+  const user = [...s.user]
+  const before = user[keyIndex(key)]
+  user[keyIndex(key)] = null
+  const edits = { ...s.edits }
+  delete edits[key]
+  setState({ user, edits })
+  persist('presets', true)
+  persist('edits')
+  if (before) toast(`${presetNo(key)}를 지웠어요`)
+}
+
+export function movePreset(from: string, to: number) {
+  const s = getState()
+  if (isFactory(from)) return
+  const i = keyIndex(from)
+  const user = [...s.user]
+  const [p] = user.splice(i, 1)
+  user.splice(to, 0, p)
+  const keyMap = (k: string) => {
+    if (isFactory(k)) return k
+    const n = keyIndex(k)
+    if (n === i) return `u:${to}`
+    if (i < to && n > i && n <= to) return `u:${n - 1}`
+    if (i > to && n >= to && n < i) return `u:${n + 1}`
+    return k
+  }
+  const edits = Object.fromEntries(Object.entries(s.edits).map(([k, v]) => [keyMap(k), v]))
+  setState({ user, edits, cur: keyMap(s.cur), favPresets: s.favPresets.map(keyMap) })
+  persist('presets', true)
+  persist('edits')
+}
+
+export function setInstrument(inst: 'guitar' | 'bass') {
+  const s = getState()
+  if (s.instrument === inst) return
+  setState({ instrument: inst })
+  persist('session')
+  const p = currentPreset(s)
+  if (p.instrument !== inst) {
+    const keys = presetKeys()
+    const i = keys.indexOf(s.cur)
+    const order = [...keys.slice(i + 1), ...keys.slice(0, i)]
+    const hit = order.find((k) => presetAt(getState(), k).instrument === inst)
+    if (hit) void loadPreset(hit)
+  }
+}
+
+export function setFootMode(m: FootMode) {
+  setState({ footMode: m })
+  setUi({ bankView: null })
+  persist('session')
+}
+
+export function cycleFootMode() {
+  const order: FootMode[] = ['stomp', 'scene', 'preset']
+  const s = getState()
+  setFootMode(order[(order.indexOf(s.footMode) + 1) % order.length])
+}
+
+export function pressFoot(i: number, long = false) {
+  const s = getState()
+  const p = currentPreset(s)
+  if (s.ui.linking !== null) return
+  if (s.footMode === 'stomp') {
+    const ids = p.stomps[i]
+    if (!ids?.length) {
+      setUi({ linking: i })
+      return
+    }
+    toggleBlocks(ids)
+    return
+  }
+  if (s.footMode === 'scene') {
+    if (long) {
+      const scene = Object.fromEntries(stompsOf(p).map((b) => [b.id, b.on]))
+      commit(`장면 ${i + 1} 저장`, (q) => ({ ...q, scenes: q.scenes.map((x, k) => (k === i ? scene : x)), scene: i }))
+      toast(`장면 ${i + 1}에 지금 켜짐·꺼짐을 저장했어요`)
+      return
+    }
+    loadScene(i)
+    return
+  }
+  const bank = s.ui.bankView ?? Math.floor(keyIndex(s.cur) / BANK)
+  const key = isFactory(s.cur) ? `f:${i}` : `u:${bank * BANK + i}`
+  void loadPreset(key)
+}
+
+export function loadScene(i: number) {
+  const p = currentPreset(getState())
+  const sc = p.scenes[i]
+  if (!sc) {
+    toast(`장면 ${i + 1}은 비어 있어요 · 길게 누르면 저장`)
+    return
+  }
+  const apply = (b: Block) => (b.id in sc ? { ...b, on: sc[b.id] } : b)
+  commit(`장면 ${i + 1}`, (q) => ({ ...q, pre: q.pre.map(apply), post: q.post.map(apply), scene: i }), { silent: false })
+}
+
+export function bankStep(d: -1 | 1) {
+  const s = getState()
+  if (s.footMode === 'preset' && !isFactory(s.cur)) {
+    const cur = s.ui.bankView ?? Math.floor(keyIndex(s.cur) / BANK)
+    setUi({ bankView: Math.max(0, Math.min(USER_SLOTS / BANK - 1, cur + d)) })
+    return
+  }
+  stepPreset(d)
+}
+
+export function linkFoot(i: number, ids: string[]) {
+  commit('발 스위치 연결', (p) => ({ ...p, stomps: p.stomps.map((x, k) => (k === i ? (ids.length ? ids : null) : x)) }))
+  setUi({ linking: null })
+}
+
+const taps: number[] = []
+export function tapTempo() {
+  const now = performance.now()
+  if (taps.length && now - taps[taps.length - 1] > 2000) taps.length = 0
+  taps.push(now)
+  if (taps.length > 5) taps.shift()
+  if (taps.length < 2) return
+  const gaps = taps.slice(1).map((t, i) => t - taps[i])
+  const bpm = Math.round(60000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length))
+  setTempo(Math.max(30, Math.min(300, bpm)))
+}
+
+export function setTempo(bpm: number) {
+  const s = getState()
+  setState({ metronome: { ...s.metronome, bpm } })
+  void call('engine_metronome', { settings: getState().metronome })
+  commit('템포', (p) => ({ ...p, tempo: bpm }), { group: 'tempo' })
+  persist('session')
+}
+
+export function setMetronome(patch: Partial<ReturnType<typeof getState>['metronome']>) {
+  const s = getState()
+  setState({ metronome: { ...s.metronome, ...patch } })
+  void call('engine_metronome', { settings: getState().metronome })
+  persist('session')
+}
+
+export function setTuner(on: boolean) {
+  setUi({ tuner: on })
+  void call('engine_tuner', { on, a4: getState().settings.a4 })
+}
+
+export function openSlot(slot: Slot | null) {
+  setUi({ slot, sidebar: true, sideTab: 'gear', browseSub: null })
+}
+
+export function startAudition(slot: Slot, gear: string) {
+  const s = getState()
+  const base = s.ui.audition?.base ?? currentPreset(s)
+  let temp = s.ui.audition?.temp ?? ''
+  let next: Preset
+  if (slot.kind === 'replace') {
+    const b = findBlock(base, slot.id)
+    if (!b) return
+    next = mapBlock(base, slot.id, (x) => replaceGear(x, gear))
+    temp = slot.id
+  } else {
+    const b = makeBlock(gear)
+    temp = b.id
+    next = insertBlock(base, slot.zone, slot.at, b)
+  }
+  writePreset(s.cur, next)
+  setUi({ audition: { slot, gear, base, temp } })
+  setState({ sel: { ...getState().sel, [s.cur]: [temp] } })
+}
+
+export function confirmAudition() {
+  const s = getState()
+  const a = s.ui.audition
+  if (!a) return
+  const after = currentPreset(s)
+  record(a.slot.kind === 'replace' ? '장비 바꾸기' : `${gearTitle(findBlock(after, a.temp) ?? after.amp).name} 넣기`, a.base, after)
+  if (a.slot.kind === 'insert') {
+    commit('발 스위치 연결', (p) => ({ ...p, stomps: fillStomps(p, a.temp) }), { silent: true })
+  }
+  addRecent(a.gear)
+  setUi({ audition: null, slot: null })
+}
+
+export function cancelAudition() {
+  const s = getState()
+  const a = s.ui.audition
+  if (!a) return
+  writePreset(s.cur, a.base)
+  setUi({ audition: null })
+}
+
+export function setSound(id: string, sound: SoundRef | undefined, ir?: string) {
+  const p = currentPreset(getState())
+  const b = findBlock(p, id)
+  if (!b) return
+  commit('소리 바꾸기', (q) => mapBlock(q, id, (x) => (ir !== undefined ? { ...x, ir } : { ...x, sound })))
+}
+
+export function setZoom(z: 'auto' | number) {
+  const s = getState()
+  setState({ settings: { ...s.settings, zoom: z } })
+  persist('settings')
+  applyZoom()
+}
+
+const ZOOMS = [0.8, 0.9, 1, 1.1, 1.25, 1.5]
+export function stepZoom(d: -1 | 1 | 0) {
+  const s = getState()
+  const cur = s.settings.zoom === 'auto' ? 1 : s.settings.zoom
+  if (d === 0) return setZoom('auto')
+  const i = ZOOMS.findIndex((z) => Math.abs(z - cur) < 0.01)
+  setZoom(ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i < 0 ? 2 : i) + d))])
+}
+
+export function applyZoom() {
+  const z = getState().settings.zoom
+  const f = z === 'auto' ? 1 : z
+  void call('set_zoom', { factor: f }).catch(() => undefined)
+}
+
+export function setMaster(db: number) {
+  const s = getState()
+  setState({ settings: { ...s.settings, masterDb: db } })
+  persist('settings')
+}
+
+export function autoLinkIfEmpty() {
+  const p = currentPreset(getState())
+  if (p.stomps.every((x) => !x)) commit('발 스위치 연결', (q) => ({ ...q, stomps: autoStomps(q) }), { silent: true })
+}
+
+export const modKey = isMac ? '⌘' : 'Ctrl'

@@ -1,4 +1,4 @@
-import { loadRows, type GearRow } from '../audio/catalog'
+import { loadRows, type GearRow } from '../gear/catalog'
 import type { Tone } from './types'
 
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '')

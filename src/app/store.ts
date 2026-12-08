@@ -1,0 +1,285 @@
+import { useRef, useSyncExternalStore } from 'react'
+import type { Block, Instrument, Preset, Zone } from '../model/types'
+import { USER_SLOTS, chainOf, isFactory, keyIndex, presetNo } from '../model/types'
+import { factorySync } from '../model/factory'
+import { blankPreset } from '../model/ops'
+import type { ChainReport, EngineStatus, LibraryUsage, MetronomeSettings, PlayerState } from '../engine/contract'
+
+export type FootMode = 'stomp' | 'scene' | 'preset'
+export type SideTab = 'presets' | 'gear'
+
+export interface AudioSettings {
+  host: string | null
+  inputDevice: string | null
+  inputChannel: number
+  outputDevice: string | null
+  outputChannels: number[]
+  sampleRate: number | null
+  bufferSize: number | null
+  noInput: boolean
+  inputTrimDb: number
+}
+
+export interface Settings {
+  audio: AudioSettings
+  firstRunDone: boolean
+  zoom: 'auto' | number
+  knobPixels: 150 | 200 | 300
+  wheelKnobs: boolean
+  openLastPreset: boolean
+  settingsTab: string
+  masterDb: number
+  a4: number
+  pointerLock: boolean
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  audio: { host: null, inputDevice: null, inputChannel: 0, outputDevice: null, outputChannels: [0, 1], sampleRate: 48000, bufferSize: 128, noInput: false, inputTrimDb: 0 },
+  firstRunDone: false,
+  zoom: 'auto',
+  knobPixels: 200,
+  wheelKnobs: true,
+  openLastPreset: true,
+  settingsTab: 'audio',
+  masterDb: 0,
+  a4: 440,
+  pointerLock: true,
+}
+
+export type Slot = { kind: 'insert'; zone: Zone; at: number } | { kind: 'replace'; id: string }
+
+export interface Audition {
+  slot: Slot
+  gear: string
+  base: Preset
+  temp: string
+}
+
+export type Sheet =
+  | { kind: 'firstRun'; step: number }
+  | { kind: 'saveAs'; factory?: boolean }
+  | { kind: 'rename'; key: string }
+  | { kind: 'shortcuts' }
+  | { kind: 't3kWait'; blockId: string }
+  | { kind: 't3kConfirm'; blockId: string; tone: T3kPick }
+  | { kind: 'dropWhere'; paths: string[] }
+  | null
+
+export interface T3kPick {
+  toneId: number
+  modelId: number
+  title: string
+  author?: string
+  authorUrl?: string
+  url?: string
+  license?: string
+  format: string
+  gear: string
+  image?: string
+  modelUrl: string
+}
+
+export interface Toast {
+  id: number
+  text: string
+  undo?: boolean
+}
+
+export interface UiState {
+  sidebar: boolean
+  sideTab: SideTab
+  sideWidth: number
+  split: number | null
+  tuner: boolean
+  popover: null | 'presets' | 'metronome' | 'input' | 'sound' | 'filter' | 'foot-mode'
+  sheet: Sheet
+  toast: Toast | null
+  slot: Slot | null
+  audition: Audition | null
+  linking: number | null
+  bankView: number | null
+  page: Record<string, number>
+  search: string
+  browseInstrument: 'guitar' | 'bass' | 'all' | 'auto'
+  browseSub: string | null
+  chips: string[]
+  brandFilter: string[]
+  formatFilter: string[]
+  sort: 'pick' | 'name' | 'brand'
+  presetFilter: 'all' | 'mine' | 'factory' | 'fav'
+  presetSearch: string
+  clipNoticeShown: boolean
+  dragging: string | null
+  offline: boolean
+}
+
+export interface EngineView {
+  status: EngineStatus | null
+  report: ChainReport | null
+  deviceLost: string | null
+  fallback: string | null
+  error: string | null
+  xrunBase: number
+  measured: number | null
+  loading: Record<string, 'loading' | 'error'>
+  errors: Record<string, string>
+}
+
+export interface AppState {
+  ready: boolean
+  user: (Preset | null)[]
+  edits: Record<string, Preset>
+  cur: string
+  sel: Record<string, string[]>
+  instrument: Instrument
+  footMode: FootMode
+  favorites: string[]
+  favPresets: string[]
+  recents: string[]
+  settings: Settings
+  ui: UiState
+  engine: EngineView
+  metronome: MetronomeSettings
+  player: PlayerState & { clip: string | null; source: 'live' | 'player' }
+  usage: LibraryUsage | null
+}
+
+const initialUi: UiState = {
+  sidebar: true,
+  sideTab: 'presets',
+  sideWidth: 300,
+  split: null,
+  tuner: false,
+  popover: null,
+  sheet: null,
+  toast: null,
+  slot: null,
+  audition: null,
+  linking: null,
+  bankView: null,
+  page: {},
+  search: '',
+  browseInstrument: 'auto',
+  browseSub: null,
+  chips: [],
+  brandFilter: [],
+  formatFilter: [],
+  sort: 'pick',
+  presetFilter: 'all',
+  presetSearch: '',
+  clipNoticeShown: false,
+  dragging: null,
+  offline: !navigator.onLine,
+}
+
+let state: AppState = {
+  ready: false,
+  user: Array(USER_SLOTS).fill(null),
+  edits: {},
+  cur: 'u:0',
+  sel: {},
+  instrument: 'guitar',
+  footMode: 'stomp',
+  favorites: [],
+  favPresets: [],
+  recents: [],
+  settings: DEFAULT_SETTINGS,
+  ui: initialUi,
+  engine: { status: null, report: null, deviceLost: null, fallback: null, error: null, xrunBase: 0, measured: null, loading: {}, errors: {} },
+  metronome: { on: false, bpm: 120, beats: 4, unit: 4, accents: ['accent', 'normal', 'normal', 'normal'], sound: 'click', volumeDb: -6 },
+  player: { loaded: null, playing: false, positionSec: 0, lengthSec: 0, loop: true, clip: null, source: 'live' },
+  usage: null,
+}
+
+const subs = new Set<() => void>()
+const subscribe = (f: () => void) => {
+  subs.add(f)
+  return () => {
+    subs.delete(f)
+  }
+}
+
+export const getState = () => state
+
+export function setState(patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
+  const p = typeof patch === 'function' ? patch(state) : patch
+  state = { ...state, ...p }
+  subs.forEach((f) => f())
+}
+
+export function setUi(patch: Partial<UiState> | ((u: UiState) => Partial<UiState>)) {
+  setState((s) => ({ ui: { ...s.ui, ...(typeof patch === 'function' ? patch(s.ui) : patch) } }))
+}
+
+export function setEngine(patch: Partial<EngineView>) {
+  setState((s) => ({ engine: { ...s.engine, ...patch } }))
+}
+
+export const listen = subscribe
+
+function shallowEqual(a: unknown, b: unknown) {
+  if (Object.is(a, b)) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
+  if (ka.length !== kb.length) return false
+  return ka.every((k) => Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+}
+
+export function useApp<T>(sel: (s: AppState) => T): T {
+  const cache = useRef<{ state: AppState; value: T } | null>(null)
+  const get = () => {
+    const c = cache.current
+    if (c && c.state === state) return c.value
+    const value = sel(state)
+    if (c && shallowEqual(c.value, value)) {
+      cache.current = { state, value: c.value }
+      return c.value
+    }
+    cache.current = { state, value }
+    return value
+  }
+  return useSyncExternalStore(subscribe, get)
+}
+
+export function savedPreset(s: AppState, key: string): Preset | null {
+  const i = keyIndex(key)
+  return isFactory(key) ? (factorySync()[i] ?? null) : (s.user[i] ?? null)
+}
+
+const blanks = new Map<string, Preset>()
+
+export function presetAt(s: AppState, key: string): Preset {
+  const p = s.edits[key] ?? savedPreset(s, key)
+  if (p) return p
+  let b = blanks.get(key)
+  if (!b) {
+    b = blankPreset(s.instrument)
+    blanks.set(key, b)
+  }
+  return b
+}
+
+export const currentPreset = (s: AppState) => presetAt(s, s.cur)
+
+export const isEdited = (s: AppState, key: string) => key in s.edits
+export const isEmptySlot = (s: AppState, key: string) => !isFactory(key) && !s.user[keyIndex(key)] && !(key in s.edits)
+
+export function selection(s: AppState, p = currentPreset(s)): string[] {
+  const ids = new Set(chainOf(p).map((b) => b.id))
+  const sel = (s.sel[s.cur] ?? []).filter((id) => ids.has(id))
+  return sel.length ? sel : [p.amp.id]
+}
+
+export function selectedBlock(s: AppState): Block {
+  const p = currentPreset(s)
+  const id = selection(s, p)[0]
+  return chainOf(p).find((b) => b.id === id) ?? p.amp
+}
+
+export function displayName(p: Preset) {
+  return p.instrument === 'bass' ? `베이스 · ${p.name}` : p.name
+}
+
+export const presetLabel = (s: AppState, key: string) => `${presetNo(key)} ${displayName(presetAt(s, key))}`

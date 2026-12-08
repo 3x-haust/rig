@@ -1,11 +1,9 @@
 //! Rust half of the UI ↔ engine contract (src/engine/contract.ts mirrors every type here).
 //!
-//! Swapping in the real engine: implement `EngineApi` for a wrapper around `rig_audio`
-//! (its `ChainSpec`/`BlockSpec`/`BlockKind` serialize exactly like the ones below, so they can be
-//! re-exported from `rig_audio::spec` instead), then change the single line in `lib.rs` that calls
-//! `Engine::new(Arc::new(FakeEngine::new()))`.
+//! `RealEngine` wraps `rig_audio::Engine`; `FakeEngine` is used when `RIG_FAKE_ENGINE` is set.
 
 mod fake;
+mod real;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub use fake::FakeEngine;
+pub use real::RealEngine;
 
 pub const EVENT_FRAME: &str = "engine://frame";
 pub const EVENT_ENGINE: &str = "engine://event";
@@ -210,6 +209,10 @@ pub struct LatencyReport {
     pub process_ms: f32,
     pub total_ms: f32,
     pub measured_ms: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_ms: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rig_ms: Option<f32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -446,13 +449,15 @@ pub fn engine_hosts(engine: State<'_, Engine>) -> Vec<HostInfo> {
 }
 
 #[tauri::command]
-pub fn engine_devices(engine: State<'_, Engine>, host: Option<String>) -> Res<Vec<DeviceInfo>> {
-    engine.api.devices(host.as_deref())
+pub async fn engine_devices(engine: State<'_, Engine>, host: Option<String>) -> Res<Vec<DeviceInfo>> {
+    let api = engine.api.clone();
+    tauri::async_runtime::spawn_blocking(move || api.devices(host.as_deref())).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn engine_start(engine: State<'_, Engine>, config: StreamConfig) -> Res<ActiveConfig> {
-    engine.api.start(config)
+pub async fn engine_start(engine: State<'_, Engine>, config: StreamConfig) -> Res<ActiveConfig> {
+    let api = engine.api.clone();
+    tauri::async_runtime::spawn_blocking(move || api.start(config)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -466,8 +471,9 @@ pub fn engine_status(engine: State<'_, Engine>) -> EngineStatus {
 }
 
 #[tauri::command]
-pub fn engine_set_chain(engine: State<'_, Engine>, spec: ChainSpec) -> Res<ChainReport> {
-    engine.api.set_chain(spec)
+pub async fn engine_set_chain(engine: State<'_, Engine>, spec: ChainSpec) -> Res<ChainReport> {
+    let api = engine.api.clone();
+    tauri::async_runtime::spawn_blocking(move || api.set_chain(spec)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -521,8 +527,9 @@ pub fn engine_metronome(engine: State<'_, Engine>, settings: MetronomeSettings) 
 }
 
 #[tauri::command]
-pub fn engine_player(engine: State<'_, Engine>, cmd: PlayerCommand) -> Res<PlayerState> {
-    engine.api.player(cmd)
+pub async fn engine_player(engine: State<'_, Engine>, cmd: PlayerCommand) -> Res<PlayerState> {
+    let api = engine.api.clone();
+    tauri::async_runtime::spawn_blocking(move || api.player(cmd)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -577,5 +584,27 @@ mod tests {
         assert!(st["latency"]["totalMs"].as_f64().unwrap() > 5.0);
         let fr = serde_json::to_value(f.poll_frame()).unwrap();
         assert!(fr.get("dspLoad").is_some() && fr["tuner"].is_null());
+    }
+}
+
+#[cfg(test)]
+mod real_tests {
+    use super::*;
+
+    #[test]
+    fn real_chain_while_stopped() {
+        let e = RealEngine::new();
+        let spec: ChainSpec = serde_json::from_str(
+            r#"{"inputGainDb":0,"pre":[{"id":"od","kind":"dsp","family":"overdrive-soft","params":[0.5]},{"id":"b","kind":"dsp","family":"gain","params":[3]}],"post":[],"masterDb":-6}"#,
+        )
+        .unwrap();
+        let r = e.set_chain(spec).unwrap();
+        assert_eq!(r.blocks.len(), 2);
+        assert!(r.blocks.iter().all(|b| b.ok));
+        e.set_param("od", 0, 0.9).unwrap();
+        e.set_param("b", 0, 1.0).unwrap();
+        e.set_bypass("b", false).unwrap();
+        assert!(!e.status().running);
+        assert!(!e.hosts().is_empty());
     }
 }

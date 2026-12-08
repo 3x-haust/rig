@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as A from '../app/actions'
 import { getState, setState, setUi, useApp, currentPreset, isEmptySlot, type T3kPick } from '../app/store'
 import { setAudio } from '../app/audio'
+import { defaultBuffer } from '../engine/devices'
 import { persist } from '../app/persist'
 import { call } from '../engine/bridge'
 import type { DeviceInfo, HostInfo } from '../engine/contract'
@@ -158,7 +159,7 @@ function FirstRun({ step }: { step: number }) {
         )}
         <Field label="샘플레이트 · 버퍼">
           <span className="dim">
-            {(audio.sampleRate ?? 48000) / 1000} kHz · {audio.bufferSize ?? 128} 샘플
+            {(status?.config?.sampleRate ?? audio.sampleRate ?? 48000) / 1000} kHz · {status?.config?.bufferSize ?? audio.bufferSize ?? defaultBuffer((outDev ?? inDev)?.bufferSizes)} 샘플
           </span>
         </Field>
         <Field label="">
@@ -175,7 +176,11 @@ function FirstRun({ step }: { step: number }) {
             </button>
           </div>
         )}
-        {builtIn && <div className="note warn">내장 마이크와 내장 스피커는 되울림이 생겨요. 헤드폰을 쓰거나 인터페이스를 고르세요.</div>}
+        {builtIn && (
+          <div className="note warn">
+            내장 마이크·스피커는 장치 자체 지연이 70~80 ms라 치는 소리가 늦게 들려요. 오디오 인터페이스에 기타를 꽂고 그 장치를 고르세요.
+          </div>
+        )}
       </div>
     )
   else if (step === 1) content = <ChannelPick inDev={inDev} />
@@ -188,7 +193,7 @@ function FirstRun({ step }: { step: number }) {
           <AutoTrim />
         </div>
         <p className="faint">
-          {status?.config ? `${status.config.input?.name ?? '입력 없음'} · ${status.config.sampleRate / 1000} kHz · ${status.config.bufferSize} 샘플 · 왕복 약 ${status.latency?.totalMs.toFixed(1) ?? '—'} ms` : '오디오가 꺼져 있어요'}
+          {status?.config ? `${status.config.input?.name ?? '입력 없음'} · ${status.config.sampleRate / 1000} kHz · ${status.config.bufferSize} 샘플 · 왕복 약 ${status.latency?.totalMs.toFixed(1) ?? '—'} ms${status.latency?.deviceMs != null && status.latency.rigMs != null ? ` (장치 ${status.latency.deviceMs.toFixed(1)} + RIG ${status.latency.rigMs.toFixed(1)})` : ''}` : '오디오가 꺼져 있어요'}
         </p>
       </div>
     )

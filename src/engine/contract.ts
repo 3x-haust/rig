@@ -101,6 +101,8 @@ export interface LatencyReport {
   processMs: number
   totalMs: number
   measuredMs?: number | null
+  deviceMs?: number
+  rigMs?: number
 }
 
 export interface EngineStatus {

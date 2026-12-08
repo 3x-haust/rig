@@ -33,7 +33,7 @@ const store = (name: string) => localStorage.getItem(`rigmock:${name}`)
 function latency(c: ActiveConfig | null) {
   if (!c) return null
   const io = (c.bufferSize / c.sampleRate) * 1000 + 0.8
-  return { inputMs: +io.toFixed(1), outputMs: +io.toFixed(1), processMs: 0.3, totalMs: +(io * 2 + 0.3).toFixed(1), measuredMs: measured }
+  return { inputMs: +io.toFixed(1), outputMs: +io.toFixed(1), processMs: 0.3, totalMs: +(io * 2 + 0.3).toFixed(1), measuredMs: measured, deviceMs: 1.6, rigMs: +(io * 2 - 1.6 + 0.3).toFixed(1) }
 }
 
 function start(cfg: StreamConfig): ActiveConfig {

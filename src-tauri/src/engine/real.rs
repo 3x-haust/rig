@@ -1,0 +1,387 @@
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::thread;
+use std::time::Instant;
+
+use parking_lot::Mutex;
+use rig_audio::blocks::builtin;
+use rig_audio::PlayerMode as RigPlayerMode;
+
+use super::*;
+
+/// Wraps `rig_audio::Engine`. DSP circuits are not in rig-dsp yet, so every `dsp` block except
+/// `gain` runs as a unity gain stub; their knob values are kept out of the engine until they land.
+pub struct RealEngine {
+    rig: Arc<rig_audio::Engine>,
+    sink: Arc<Mutex<Option<EventSink>>>,
+    state: Mutex<State>,
+}
+
+#[derive(Default)]
+struct State {
+    stubs: HashSet<String>,
+    master_db: f32,
+    muted: bool,
+    a4: f32,
+    tuner: bool,
+    metronome: Option<(MetronomeSettings, Instant)>,
+    tone: Option<PathBuf>,
+}
+
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+fn convert<A: serde::Serialize, B: serde::de::DeserializeOwned>(a: &A) -> Result<B, String> {
+    serde_json::from_value(serde_json::to_value(a).map_err(err)?).map_err(err)
+}
+
+fn active(a: rig_audio::ActiveConfig) -> ActiveConfig {
+    let dev = |d: rig_audio::device::DeviceRef| DeviceRef { id: d.id, name: d.name, channels: d.channels };
+    ActiveConfig {
+        host: a.host,
+        input: a.input.map(dev),
+        input_channel: a.input_channel,
+        output: dev(a.output),
+        output_channels: a.output_channels,
+        sample_rate: a.sample_rate,
+        buffer_size: a.buffer_size,
+        backend: a.backend,
+        drift_correction: a.drift_correction,
+    }
+}
+
+fn built_in(id: &str, name: &str) -> bool {
+    let s = format!("{id} {name}").to_lowercase();
+    ["builtin", "built-in", "macbook", "imac", "mac mini", "mac studio", "studio display", "내장", "realtek", "speakers (", "microphone array"].iter().any(|k| s.contains(k))
+}
+
+impl RealEngine {
+    pub fn new() -> RealEngine {
+        let factory: rig_audio::blocks::DspFactory = Arc::new(|_family: &str| builtin("gain"));
+        let rig = Arc::new(rig_audio::Engine::with_factory(factory));
+        let engine = RealEngine { rig, sink: Arc::new(Mutex::new(None)), state: Mutex::new(State { a4: 440.0, ..Default::default() }) };
+        engine.spawn_events();
+        engine
+    }
+
+    fn emit(&self, e: EngineEvent) {
+        if let Some(s) = self.sink.lock().as_ref() {
+            s(e)
+        }
+    }
+
+    fn spawn_events(&self) {
+        let rx = self.rig.events();
+        let sink = self.sink.clone();
+        thread::Builder::new()
+            .name("rig-events".into())
+            .spawn(move || {
+                for ev in rx.iter() {
+                    let out = match ev {
+                        rig_audio::Event::DeviceLost { device, .. } => Some(EngineEvent::DeviceLost { device }),
+                        rig_audio::Event::DeviceReturned { device } => Some(EngineEvent::DeviceBack { device }),
+                        rig_audio::Event::Restarted { config } => Some(EngineEvent::RateChanged { sample_rate: config.sample_rate }),
+                        rig_audio::Event::RestartFailed { message } | rig_audio::Event::StreamError { message } => Some(EngineEvent::Error { message }),
+                        _ => None,
+                    };
+                    if let (Some(e), Some(s)) = (out, sink.lock().as_ref()) {
+                        s(e)
+                    }
+                }
+            })
+            .expect("event thread");
+    }
+
+    fn apply_master(&self) -> Result<(), String> {
+        let st = self.state.lock();
+        let db = if st.muted || st.tuner { -120.0 } else { st.master_db };
+        drop(st);
+        self.rig.set_master_db(db).map_err(err)
+    }
+
+    fn latency_report(&self) -> Option<LatencyReport> {
+        let l = self.rig.latency()?;
+        let half = (l.buffer_ms / 2.0) as f32;
+        let dev_in = l.input.as_ref().map(|d| d.device_ms).unwrap_or(0.0) as f32;
+        let dev_out = l.output.as_ref().map(|d| d.device_ms).unwrap_or(0.0) as f32;
+        Some(LatencyReport {
+            input_ms: half + dev_in,
+            output_ms: half + dev_out,
+            process_ms: (l.bridge_ms + l.dsp_ms) as f32,
+            total_ms: l.estimated_ms as f32,
+            measured_ms: l.measured_ms.map(|m| m as f32),
+            device_ms: Some(dev_in + dev_out),
+            rig_ms: Some((l.buffer_ms + l.bridge_ms + l.dsp_ms) as f32),
+        })
+    }
+
+    fn player_state(&self) -> PlayerState {
+        let p = self.rig.player_status();
+        PlayerState { loaded: p.path, playing: p.playing, position_sec: p.position_s as f32, length_sec: p.duration_s as f32, looping: p.looping }
+    }
+
+    fn tone_file(&self) -> Result<PathBuf, String> {
+        if let Some(p) = self.state.lock().tone.clone() {
+            return Ok(p);
+        }
+        let rate = 48000u32;
+        let n = rate as usize;
+        let amp = 10f32.powf(-20.0 / 20.0);
+        let mut data = Vec::with_capacity(n * 2);
+        for i in 0..n {
+            let t = i as f32 / rate as f32;
+            let fade = (i.min(n - i) as f32 / 480.0).min(1.0);
+            let v = ((2.0 * std::f32::consts::PI * 440.0 * t).sin() * amp * fade * 32767.0) as i16;
+            data.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut wav = Vec::with_capacity(44 + data.len());
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&rate.to_le_bytes());
+        wav.extend_from_slice(&(rate * 2).to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(&data);
+        let path = std::env::temp_dir().join("rig-test-tone.wav");
+        std::fs::write(&path, wav).map_err(err)?;
+        self.state.lock().tone = Some(path.clone());
+        Ok(path)
+    }
+}
+
+impl EngineApi for RealEngine {
+    fn hosts(&self) -> Vec<HostInfo> {
+        rig_audio::Engine::hosts().into_iter().map(|h| HostInfo { id: h.id, name: h.name, default: h.default }).collect()
+    }
+
+    fn devices(&self, host: Option<&str>) -> Result<Vec<DeviceInfo>, String> {
+        let list = rig_audio::Engine::devices(host).map_err(err)?;
+        Ok(list
+            .into_iter()
+            .map(|d| DeviceInfo {
+                built_in: Some(built_in(&d.id, &d.name)),
+                id: d.id,
+                name: d.name,
+                host: d.host,
+                input_channels: d.input_channels,
+                output_channels: d.output_channels,
+                sample_rates: d.sample_rates,
+                default_sample_rate: d.default_sample_rate,
+                buffer_sizes: d.buffer_sizes,
+                default_input: d.default_input,
+                default_output: d.default_output,
+            })
+            .collect())
+    }
+
+    fn start(&self, config: StreamConfig) -> Result<ActiveConfig, String> {
+        let cfg: rig_audio::StreamConfig = convert(&config)?;
+        self.rig.stop();
+        let a = match self.rig.start(cfg.clone()) {
+            Ok(a) => a,
+            Err(first) => {
+                let safe = rig_audio::StreamConfig { sample_rate: Some(48000), buffer_size: Some(256), ..cfg };
+                let a = self.rig.start(safe).map_err(|_| err(&first))?;
+                self.emit(EngineEvent::Fallback { message: "설정한 장치를 열 수 없어 안전한 설정(48 kHz · 256)으로 열었어요.".into() });
+                a
+            }
+        };
+        let _ = self.apply_master();
+        let st = self.state.lock();
+        if st.tuner {
+            self.rig.set_tuner(true);
+            self.rig.set_tuner_reference(st.a4);
+        }
+        drop(st);
+        Ok(active(a))
+    }
+
+    fn stop(&self) -> Result<(), String> {
+        self.rig.stop();
+        Ok(())
+    }
+
+    fn status(&self) -> EngineStatus {
+        let config = self.rig.config().map(active);
+        EngineStatus { running: self.rig.is_running(), config, latency: self.latency_report(), fake: false, mic_permission: "unknown".into() }
+    }
+
+    fn set_chain(&self, mut spec: ChainSpec) -> Result<ChainReport, String> {
+        let mut stubs = HashSet::new();
+        let fix = |b: &mut BlockSpec, stubs: &mut HashSet<String>| {
+            if let BlockKind::Dsp { family } = &b.kind {
+                if family != "gain" {
+                    stubs.insert(b.id.clone());
+                    b.params = vec![0.0];
+                }
+            }
+        };
+        for b in spec.pre.iter_mut().chain(spec.amp.iter_mut()).chain(spec.cab.iter_mut()).chain(spec.post.iter_mut()) {
+            fix(b, &mut stubs);
+        }
+        {
+            let mut st = self.state.lock();
+            st.stubs = stubs;
+            st.master_db = spec.master_db;
+            if st.muted || st.tuner {
+                spec.master_db = -120.0;
+            }
+        }
+        let rig_spec: rig_audio::ChainSpec = convert(&spec)?;
+        let report = self.rig.set_chain(rig_spec).map_err(err)?;
+        let blocks = report
+            .blocks
+            .iter()
+            .map(|b| BlockReport {
+                id: b.id.clone(),
+                ok: b.ok,
+                error: b.error.clone(),
+                reused: b.reused,
+                latency_samples: b.latency_samples,
+                tail_samples: b.tail_samples,
+                model: b.model.as_ref().map(|m| ModelInfo {
+                    format: format!("{:?}", m.format).to_lowercase(),
+                    architecture: Some(m.architecture.clone()),
+                    sample_rate: Some(m.sample_rate as f32),
+                    params: m.params.iter().map(|p| ModelParam { name: p.name.clone(), default: p.default }).collect(),
+                }),
+                ir: b.ir.as_ref().map(|i| IrReport { channels: i.channels, source_rate: i.source_rate, frames: i.frames, gain_db: i.gain_db }),
+            })
+            .collect();
+        Ok(ChainReport { blocks, latency_samples: report.latency_samples })
+    }
+
+    fn set_param(&self, id: &str, index: usize, value: f32) -> Result<(), String> {
+        if self.state.lock().stubs.contains(id) {
+            return Ok(());
+        }
+        self.rig.set_param(id, index, value).map_err(err)
+    }
+
+    fn set_bypass(&self, id: &str, enabled: bool) -> Result<(), String> {
+        self.rig.set_bypass(id, !enabled).map_err(err)
+    }
+
+    fn set_input_gain(&self, db: f32) -> Result<(), String> {
+        self.rig.set_input_gain_db(db).map_err(err)
+    }
+
+    fn set_master(&self, db: f32) -> Result<(), String> {
+        self.state.lock().master_db = db;
+        self.apply_master()
+    }
+
+    fn set_mute(&self, muted: bool) -> Result<(), String> {
+        self.state.lock().muted = muted;
+        self.apply_master()
+    }
+
+    fn clear_clips(&self) {
+        self.rig.clear_clips()
+    }
+
+    fn tuner(&self, on: bool, a4: f32) -> Result<(), String> {
+        {
+            let mut st = self.state.lock();
+            st.tuner = on;
+            st.a4 = a4;
+        }
+        self.rig.set_tuner_reference(a4);
+        self.rig.set_tuner(on);
+        self.apply_master()
+    }
+
+    fn test_tone(&self) -> Result<(), String> {
+        let path = self.tone_file()?;
+        self.rig.player_set_mode(RigPlayerMode::Backing).map_err(err)?;
+        self.rig.player_set_looping(false).map_err(err)?;
+        self.rig.player_load(&path).map_err(err)?;
+        self.rig.player_play(true).map_err(err)
+    }
+
+    fn measure_latency(&self) -> Result<(), String> {
+        let rig = self.rig.clone();
+        let sink = self.sink.clone();
+        thread::Builder::new()
+            .name("rig-latency".into())
+            .spawn(move || {
+                let ev = match rig.measure_latency(0.1) {
+                    Ok(r) => EngineEvent::LatencyMeasured { ms: r.measured_ms.map(|m| m as f32), error: None },
+                    Err(e) => EngineEvent::LatencyMeasured { ms: None, error: Some(e.to_string()) },
+                };
+                if let Some(s) = sink.lock().as_ref() {
+                    s(ev)
+                }
+            })
+            .map_err(err)?;
+        Ok(())
+    }
+
+    fn metronome(&self, settings: MetronomeSettings) -> Result<(), String> {
+        self.state.lock().metronome = if settings.on { Some((settings, Instant::now())) } else { None };
+        Ok(())
+    }
+
+    fn player(&self, cmd: PlayerCommand) -> Result<PlayerState, String> {
+        match cmd {
+            PlayerCommand::Load { path } => {
+                self.rig.player_load(std::path::Path::new(&path)).map_err(err)?;
+            }
+            PlayerCommand::Play => self.rig.player_play(true).map_err(err)?,
+            PlayerCommand::Stop => self.rig.player_play(false).map_err(err)?,
+            PlayerCommand::Loop { on } => self.rig.player_set_looping(on).map_err(err)?,
+            PlayerCommand::Mode { mode } => self
+                .rig
+                .player_set_mode(match mode {
+                    PlayerMode::ChainInput => RigPlayerMode::ChainInput,
+                    PlayerMode::Backing => RigPlayerMode::Backing,
+                })
+                .map_err(err)?,
+            PlayerCommand::Gain { db } => self.rig.player_set_gain_db(db).map_err(err)?,
+        }
+        Ok(self.player_state())
+    }
+
+    fn open_driver_panel(&self) -> Result<(), String> {
+        Err("이 드라이버는 제어판을 열 수 없어요".into())
+    }
+
+    fn poll_frame(&self) -> Frame {
+        let mut f = Frame::default();
+        if let Some(m) = self.rig.meters() {
+            let lv = |l: rig_audio::meters::LevelReading| LevelReading { peak: l.peak, rms: l.rms, clip: l.clip };
+            f.input = lv(m.meters.input);
+            f.output = lv(m.meters.output);
+            f.dsp_load = m.meters.dsp_load;
+            f.dsp_max_load = m.meters.dsp_max_load;
+            f.xruns = m.xruns;
+            f.blocks = m.meters.blocks.iter().map(|b| BlockLoad { id: b.id.clone(), load: b.load }).collect();
+        }
+        let st = self.state.lock();
+        if st.tuner {
+            f.tuner = self.rig.tuner().map(|t| TunerReading { hz: t.hz, midi: t.midi, note: t.note.to_string(), octave: t.octave, cents: t.cents, clarity: t.clarity });
+        }
+        if let Some((m, at)) = &st.metronome {
+            let beat = (at.elapsed().as_secs_f32() * m.bpm.max(1.0) / 60.0) as u32;
+            f.beat = Some(beat % m.beats.max(1));
+        }
+        drop(st);
+        let p = self.rig.player_status();
+        if p.loaded {
+            f.player = Some(PlayerState { loaded: p.path, playing: p.playing, position_sec: p.position_s as f32, length_sec: p.duration_s as f32, looping: p.looping });
+        }
+        f
+    }
+
+    fn set_event_sink(&self, sink: EventSink) {
+        *self.sink.lock() = Some(sink);
+    }
+}

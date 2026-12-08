@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_window_state::StateFlags;
 
-use engine::{Engine, FakeEngine};
+use engine::{Engine, EngineApi, FakeEngine, RealEngine};
 
 pub const EVENT_OPEN_FILES: &str = "app://open-files";
 pub const EVENT_DEEP_LINK: &str = "app://deep-link";
@@ -113,7 +113,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
-        .manage(Engine::new(Arc::new(FakeEngine::new())))
+        .manage(Engine::new(if std::env::var_os("RIG_FAKE_ENGINE").is_some() { Arc::new(FakeEngine::new()) as Arc<dyn EngineApi> } else { Arc::new(RealEngine::new()) }))
         .manage(library::Library::new())
         .manage(menu::MenuState::default())
         .manage(window::Ready::default())

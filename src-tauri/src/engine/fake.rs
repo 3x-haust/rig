@@ -114,8 +114,9 @@ fn db(v: f32) -> f32 {
 }
 
 fn latency(c: &ActiveConfig, measured: Option<f32>) -> LatencyReport {
-    let io = c.buffer_size as f32 / c.sample_rate as f32 * 1000.0 + 0.8;
-    LatencyReport { input_ms: io, output_ms: io, process_ms: 0.3, total_ms: io * 2.0 + 0.3, measured_ms: measured }
+    let buf = c.buffer_size as f32 / c.sample_rate as f32 * 1000.0;
+    let io = buf + 0.8;
+    LatencyReport { input_ms: io, output_ms: io, process_ms: 0.3, total_ms: io * 2.0 + 0.3, measured_ms: measured, device_ms: Some(1.6), rig_ms: Some(buf * 2.0 + 0.3) }
 }
 
 impl EngineApi for FakeEngine {

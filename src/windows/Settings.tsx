@@ -3,6 +3,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { call, onEngineEvent } from '../engine/bridge'
 import type { DeviceInfo, HostInfo, LibraryUsage } from '../engine/contract'
 import { frame, toDb } from '../engine/frames'
+import { defaultBuffer, DEVICE_HEAVY_MS } from '../engine/devices'
 import { getState, setState, useApp, type AudioSettings, type Settings as S } from '../app/store'
 import { isMac, isTauri, isWin } from '../platform'
 import { Icon, type IconName } from '../ui/Icon'
@@ -145,6 +146,8 @@ function AudioTab() {
   const rates = (inDev ?? outDev)?.sampleRates ?? [44100, 48000, 88200, 96000]
   const buffers = (outDev ?? inDev)?.bufferSizes.filter((b) => b >= 32 && b <= 1024) ?? [32, 64, 128, 256, 512, 1024]
   const total = measured ?? lat?.totalMs
+  const defBuf = defaultBuffer((outDev ?? inDev)?.bufferSizes)
+  const heavy = (lat?.deviceMs ?? 0) >= DEVICE_HEAVY_MS
 
   return (
     <div className="set-form">
@@ -215,18 +218,23 @@ function AudioTab() {
           ))}
         </select>
       </Row>
-      <Row label="버퍼" note={asio ? 'ASIO 제어판에서 정해요' : '끊기면 256으로 올려요'}>
-        <select className="select" disabled={asio} value={a.bufferSize ?? 128} onChange={(e) => change({ bufferSize: Number(e.target.value) })}>
+      <Row label="버퍼" note={asio ? 'ASIO 제어판에서 정해요' : '끊기면 한 단계 올려요'}>
+        <select className="select" disabled={asio} value={a.bufferSize ?? status?.config?.bufferSize ?? defBuf} onChange={(e) => change({ bufferSize: Number(e.target.value) })}>
           {buffers.map((b) => (
             <option key={b} value={b}>
-              {b} 샘플{b === 128 ? ' (권장)' : ''}
+              {b} 샘플{b === defBuf ? ' (기본)' : ''}
             </option>
           ))}
         </select>
       </Row>
-      <Row label="지연">
+      <Row
+        label="지연"
+        note={heavy ? <span className="warn-text">대부분 장치 몫이에요. 오디오 인터페이스에 기타를 꽂으면 10 ms 안쪽으로 줄어요.</span> : undefined}
+      >
         <span className={`num${total && total > 10 ? ' warn-text' : ''}`}>
-          {lat ? `왕복 약 ${total?.toFixed(1)} ms (입력 ${lat.inputMs.toFixed(1)} + 출력 ${lat.outputMs.toFixed(1)} + 처리 ${lat.processMs.toFixed(1)})${measured ? ' · 실제로 잼' : ''}` : '오디오가 꺼져 있어요'}
+          {lat
+            ? `왕복 약 ${total?.toFixed(1)} ms${lat.deviceMs != null && lat.rigMs != null ? ` (장치 ${lat.deviceMs.toFixed(1)} + RIG ${lat.rigMs.toFixed(1)})` : ` (입력 ${lat.inputMs.toFixed(1)} + 출력 ${lat.outputMs.toFixed(1)} + 처리 ${lat.processMs.toFixed(1)})`}${measured ? ' · 실제로 잼' : ''}`
+            : '오디오가 꺼져 있어요'}
         </span>
         <button
           className="btn"

@@ -13,6 +13,9 @@ crate-type = ["rlib"]
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[features]
+asio = ["rig-audio/asio"]
+
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
@@ -27,6 +30,7 @@ tokio = { version = "1", features = ["rt", "sync", "time", "net", "io-util", "ma
 futures-util = { version = "0.3", default-features = false }
 percent-encoding = "2"
 parking_lot = "0.12"
+rig-audio = { path = "../crates/rig-audio" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

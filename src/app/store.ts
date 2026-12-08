@@ -34,7 +34,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  audio: { host: null, inputDevice: null, inputChannel: 0, outputDevice: null, outputChannels: [0, 1], sampleRate: 48000, bufferSize: 128, noInput: false, inputTrimDb: 0 },
+  audio: { host: null, inputDevice: null, inputChannel: 0, outputDevice: null, outputChannels: [0, 1], sampleRate: 48000, bufferSize: null, noInput: false, inputTrimDb: 0 },
   firstRunDone: false,
   zoom: 'auto',
   knobPixels: 200,

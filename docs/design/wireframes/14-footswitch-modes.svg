@@ -1,0 +1,232 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="520" viewBox="0 0 1440 520" font-family="-apple-system, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"><title>발 스위치 모드·연결</title>
+<rect x="0.0" y="0.0" width="1440.0" height="520.0" fill="#FFFFFF"/>
+<text x="20.0" y="24.0" font-size="13" fill="#222" font-weight="600" text-anchor="start">스톰프: 연결한 블록 켜기/끄기 (기본)</text>
+<rect x="0.0" y="32.0" width="1440.0" height="140.0" fill="#222326"/>
+<line x1="0.0" y1="32.0" x2="1440.0" y2="32.0" stroke="#1B1C1E" stroke-width="1"/>
+<rect x="22.0" y="44.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="30.0" y="63.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">뱅크 ▼</text>
+<circle cx="84.0" cy="96.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="84.0" cy="138.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="84.0" cy="138.0" r="13.6" fill="#B3B8BE"/>
+<rect x="158.0" y="44.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="166.0" y="63.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">뱅크 ▲</text>
+<circle cx="220.0" cy="96.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="220.0" cy="138.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="220.0" cy="138.0" r="13.6" fill="#B3B8BE"/>
+<rect x="318.0" y="44.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<rect x="318.0" y="44.0" width="124.0" height="40.0" rx="3" fill="none" stroke="#C6D44A" stroke-width="1" opacity="0.55"/>
+<text x="326.0" y="63.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">SP 컴프</text>
+<text x="326.0" y="75.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">컴프</text>
+<text x="436.0" y="60.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">1</text>
+<circle cx="380.0" cy="96.0" r="7.0" fill="#C6D44A" opacity="0.25"/>
+<circle cx="380.0" cy="96.0" r="4.0" fill="#C6D44A"/>
+<circle cx="380.0" cy="138.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="380.0" cy="138.0" r="13.6" fill="#B3B8BE"/>
+<rect x="454.0" y="44.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<rect x="454.0" y="44.0" width="124.0" height="40.0" rx="3" fill="none" stroke="#F3B23A" stroke-width="1" opacity="0.55"/>
+<text x="462.0" y="63.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">TS9</text>
+<text x="462.0" y="75.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">오버드라이브</text>
+<text x="572.0" y="60.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">2</text>
+<circle cx="516.0" cy="96.0" r="7.0" fill="#F3B23A" opacity="0.25"/>
+<circle cx="516.0" cy="96.0" r="4.0" fill="#F3B23A"/>
+<circle cx="516.0" cy="138.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="516.0" cy="138.0" r="13.6" fill="#B3B8BE"/>
+<rect x="590.0" y="44.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="598.0" y="63.0" font-size="14" fill="#7C8084" font-weight="600" text-anchor="start">와우</text>
+<text x="598.0" y="75.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">와우</text>
+<text x="708.0" y="60.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">3</text>
+<circle cx="652.0" cy="96.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="652.0" cy="138.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="652.0" cy="138.0" r="13.6" fill="#B3B8BE"/>
+<rect x="726.0" y="44.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<rect x="726.0" y="44.0" width="124.0" height="40.0" rx="3" fill="none" stroke="#46C873" stroke-width="1" opacity="0.55"/>
+<text x="734.0" y="63.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">DD-3</text>
+<text x="734.0" y="75.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">딜레이</text>
+<text x="844.0" y="60.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">4</text>
+<circle cx="788.0" cy="96.0" r="7.0" fill="#46C873" opacity="0.25"/>
+<circle cx="788.0" cy="96.0" r="4.0" fill="#46C873"/>
+<circle cx="788.0" cy="138.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="788.0" cy="138.0" r="13.6" fill="#B3B8BE"/>
+<rect x="862.0" y="44.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<rect x="862.0" y="44.0" width="124.0" height="40.0" rx="3" fill="none" stroke="#3FCFC6" stroke-width="1" opacity="0.55"/>
+<text x="870.0" y="63.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">리버브</text>
+<text x="870.0" y="75.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">리버브</text>
+<text x="980.0" y="60.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">5</text>
+<circle cx="924.0" cy="96.0" r="7.0" fill="#3FCFC6" opacity="0.25"/>
+<circle cx="924.0" cy="96.0" r="4.0" fill="#3FCFC6"/>
+<circle cx="924.0" cy="138.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="924.0" cy="138.0" r="13.6" fill="#B3B8BE"/>
+<rect x="998.0" y="44.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="1006.0" y="63.0" font-size="14" fill="#7C8084" font-weight="600" text-anchor="start">+</text>
+<text x="1006.0" y="75.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">연결하기</text>
+<text x="1116.0" y="60.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">6</text>
+<circle cx="1060.0" cy="96.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="1060.0" cy="138.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="1060.0" cy="138.0" r="13.6" fill="#B3B8BE"/>
+<rect x="1158.0" y="44.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<rect x="1158.0" y="44.0" width="124.0" height="40.0" rx="3" fill="none" stroke="#FF3B30" stroke-width="1" opacity="0.55"/>
+<text x="1166.0" y="63.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">♩ 120</text>
+<text x="1166.0" y="75.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">길게 누르면 튜너</text>
+<text x="1276.0" y="60.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">T</text>
+<circle cx="1220.0" cy="96.0" r="7.0" fill="#FF3B30" opacity="0.25"/>
+<circle cx="1220.0" cy="96.0" r="4.0" fill="#FF3B30"/>
+<circle cx="1220.0" cy="138.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="1220.0" cy="138.0" r="13.6" fill="#B3B8BE"/>
+<rect x="1294.0" y="44.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="1302.0" y="63.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">스톰프</text>
+<text x="1302.0" y="75.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">모드 바꾸기</text>
+<circle cx="1356.0" cy="96.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="1356.0" cy="138.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="1356.0" cy="138.0" r="13.6" fill="#B3B8BE"/>
+<line x1="300.0" y1="44.0" x2="300.0" y2="160.0" stroke="#34363A" stroke-width="1"/>
+<line x1="1140.0" y1="44.0" x2="1140.0" y2="160.0" stroke="#34363A" stroke-width="1"/>
+<text x="20.0" y="194.0" font-size="13" fill="#222" font-weight="600" text-anchor="start">장면: 이 프리셋의 장면 1–6</text>
+<rect x="0.0" y="202.0" width="1440.0" height="140.0" fill="#222326"/>
+<line x1="0.0" y1="202.0" x2="1440.0" y2="202.0" stroke="#1B1C1E" stroke-width="1"/>
+<rect x="22.0" y="214.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="30.0" y="233.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">뱅크 ▼</text>
+<circle cx="84.0" cy="266.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="84.0" cy="308.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="84.0" cy="308.0" r="13.6" fill="#B3B8BE"/>
+<rect x="158.0" y="214.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="166.0" y="233.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">뱅크 ▲</text>
+<circle cx="220.0" cy="266.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="220.0" cy="308.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="220.0" cy="308.0" r="13.6" fill="#B3B8BE"/>
+<rect x="318.0" y="214.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="326.0" y="233.0" font-size="14" fill="#7C8084" font-weight="600" text-anchor="start">장면 1</text>
+<text x="326.0" y="245.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">클린</text>
+<text x="436.0" y="230.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">1</text>
+<circle cx="380.0" cy="266.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="380.0" cy="308.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="380.0" cy="308.0" r="13.6" fill="#B3B8BE"/>
+<rect x="454.0" y="214.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<rect x="454.0" y="214.0" width="124.0" height="40.0" rx="3" fill="none" stroke="#D9D2C2" stroke-width="1" opacity="0.55"/>
+<text x="462.0" y="233.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">장면 2</text>
+<text x="462.0" y="245.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">크런치</text>
+<text x="572.0" y="230.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">2</text>
+<circle cx="516.0" cy="266.0" r="7.0" fill="#D9D2C2" opacity="0.25"/>
+<circle cx="516.0" cy="266.0" r="4.0" fill="#D9D2C2"/>
+<circle cx="516.0" cy="308.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="516.0" cy="308.0" r="13.6" fill="#B3B8BE"/>
+<rect x="590.0" y="214.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="598.0" y="233.0" font-size="14" fill="#7C8084" font-weight="600" text-anchor="start">장면 3</text>
+<text x="598.0" y="245.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">리드</text>
+<text x="708.0" y="230.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">3</text>
+<circle cx="652.0" cy="266.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="652.0" cy="308.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="652.0" cy="308.0" r="13.6" fill="#B3B8BE"/>
+<rect x="726.0" y="214.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="734.0" y="233.0" font-size="14" fill="#7C8084" font-weight="600" text-anchor="start">장면 4</text>
+<text x="734.0" y="245.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">솔로</text>
+<text x="844.0" y="230.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">4</text>
+<circle cx="788.0" cy="266.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="788.0" cy="308.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="788.0" cy="308.0" r="13.6" fill="#B3B8BE"/>
+<rect x="862.0" y="214.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="870.0" y="233.0" font-size="14" fill="#7C8084" font-weight="600" text-anchor="start">장면 5</text>
+<text x="870.0" y="245.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">앰비언트</text>
+<text x="980.0" y="230.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">5</text>
+<circle cx="924.0" cy="266.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="924.0" cy="308.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="924.0" cy="308.0" r="13.6" fill="#B3B8BE"/>
+<rect x="998.0" y="214.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="1006.0" y="233.0" font-size="14" fill="#7C8084" font-weight="600" text-anchor="start">장면 6</text>
+<text x="1006.0" y="245.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">—</text>
+<text x="1116.0" y="230.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">6</text>
+<circle cx="1060.0" cy="266.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="1060.0" cy="308.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="1060.0" cy="308.0" r="13.6" fill="#B3B8BE"/>
+<rect x="1158.0" y="214.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<rect x="1158.0" y="214.0" width="124.0" height="40.0" rx="3" fill="none" stroke="#FF3B30" stroke-width="1" opacity="0.55"/>
+<text x="1166.0" y="233.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">♩ 120</text>
+<text x="1166.0" y="245.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">길게 누르면 튜너</text>
+<text x="1276.0" y="230.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">T</text>
+<circle cx="1220.0" cy="266.0" r="7.0" fill="#FF3B30" opacity="0.25"/>
+<circle cx="1220.0" cy="266.0" r="4.0" fill="#FF3B30"/>
+<circle cx="1220.0" cy="308.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="1220.0" cy="308.0" r="13.6" fill="#B3B8BE"/>
+<rect x="1294.0" y="214.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="1302.0" y="233.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">장면</text>
+<text x="1302.0" y="245.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">모드 바꾸기</text>
+<circle cx="1356.0" cy="266.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="1356.0" cy="308.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="1356.0" cy="308.0" r="13.6" fill="#B3B8BE"/>
+<line x1="300.0" y1="214.0" x2="300.0" y2="330.0" stroke="#34363A" stroke-width="1"/>
+<line x1="1140.0" y1="214.0" x2="1140.0" y2="330.0" stroke="#34363A" stroke-width="1"/>
+<text x="20.0" y="364.0" font-size="13" fill="#222" font-weight="600" text-anchor="start">프리셋: 이 뱅크의 프리셋 6개</text>
+<rect x="0.0" y="372.0" width="1440.0" height="140.0" fill="#222326"/>
+<line x1="0.0" y1="372.0" x2="1440.0" y2="372.0" stroke="#1B1C1E" stroke-width="1"/>
+<rect x="22.0" y="384.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="30.0" y="403.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">뱅크 ▼</text>
+<circle cx="84.0" cy="436.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="84.0" cy="478.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="84.0" cy="478.0" r="13.6" fill="#B3B8BE"/>
+<rect x="158.0" y="384.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="166.0" y="403.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">뱅크 ▲</text>
+<circle cx="220.0" cy="436.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="220.0" cy="478.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="220.0" cy="478.0" r="13.6" fill="#B3B8BE"/>
+<rect x="318.0" y="384.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<rect x="318.0" y="384.0" width="124.0" height="40.0" rx="3" fill="none" stroke="#D9D2C2" stroke-width="1" opacity="0.55"/>
+<text x="326.0" y="403.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">01-1</text>
+<text x="326.0" y="415.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">TEXAS BLUES</text>
+<text x="436.0" y="400.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">1</text>
+<circle cx="380.0" cy="436.0" r="7.0" fill="#D9D2C2" opacity="0.25"/>
+<circle cx="380.0" cy="436.0" r="4.0" fill="#D9D2C2"/>
+<circle cx="380.0" cy="478.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="380.0" cy="478.0" r="13.6" fill="#B3B8BE"/>
+<rect x="454.0" y="384.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="462.0" y="403.0" font-size="14" fill="#7C8084" font-weight="600" text-anchor="start">01-2</text>
+<text x="462.0" y="415.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">BRIT CRUNCH</text>
+<text x="572.0" y="400.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">2</text>
+<circle cx="516.0" cy="436.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="516.0" cy="478.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="516.0" cy="478.0" r="13.6" fill="#B3B8BE"/>
+<rect x="590.0" y="384.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="598.0" y="403.0" font-size="14" fill="#7C8084" font-weight="600" text-anchor="start">01-3</text>
+<text x="598.0" y="415.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">MODERN HIGH</text>
+<text x="708.0" y="400.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">3</text>
+<circle cx="652.0" cy="436.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="652.0" cy="478.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="652.0" cy="478.0" r="13.6" fill="#B3B8BE"/>
+<rect x="726.0" y="384.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="734.0" y="403.0" font-size="14" fill="#7C8084" font-weight="600" text-anchor="start">01-4</text>
+<text x="734.0" y="415.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">JAZZ CLEAN</text>
+<text x="844.0" y="400.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">4</text>
+<circle cx="788.0" cy="436.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="788.0" cy="478.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="788.0" cy="478.0" r="13.6" fill="#B3B8BE"/>
+<rect x="862.0" y="384.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="870.0" y="403.0" font-size="14" fill="#7C8084" font-weight="600" text-anchor="start">01-5</text>
+<text x="870.0" y="415.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">FUZZ &amp; SPRING</text>
+<text x="980.0" y="400.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">5</text>
+<circle cx="924.0" cy="436.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="924.0" cy="478.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="924.0" cy="478.0" r="13.6" fill="#B3B8BE"/>
+<rect x="998.0" y="384.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="1006.0" y="403.0" font-size="14" fill="#7C8084" font-weight="600" text-anchor="start">01-6</text>
+<text x="1006.0" y="415.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">DUMBLE LEAD</text>
+<text x="1116.0" y="400.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">6</text>
+<circle cx="1060.0" cy="436.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="1060.0" cy="478.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="1060.0" cy="478.0" r="13.6" fill="#B3B8BE"/>
+<rect x="1158.0" y="384.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<rect x="1158.0" y="384.0" width="124.0" height="40.0" rx="3" fill="none" stroke="#FF3B30" stroke-width="1" opacity="0.55"/>
+<text x="1166.0" y="403.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">♩ 120</text>
+<text x="1166.0" y="415.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">길게 누르면 튜너</text>
+<text x="1276.0" y="400.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">T</text>
+<circle cx="1220.0" cy="436.0" r="7.0" fill="#FF3B30" opacity="0.25"/>
+<circle cx="1220.0" cy="436.0" r="4.0" fill="#FF3B30"/>
+<circle cx="1220.0" cy="478.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="1220.0" cy="478.0" r="13.6" fill="#B3B8BE"/>
+<rect x="1294.0" y="384.0" width="124.0" height="40.0" rx="3" fill="#15181A"/>
+<text x="1302.0" y="403.0" font-size="14" fill="#ECEAE4" font-weight="600" text-anchor="start">프리셋</text>
+<text x="1302.0" y="415.0" font-size="11" fill="#A9ABAD" font-weight="400" text-anchor="start">모드 바꾸기</text>
+<circle cx="1356.0" cy="436.0" r="4.0" fill="#3A3D41" stroke="#2A2C2F" stroke-width="1"/>
+<circle cx="1356.0" cy="478.0" r="22.0" fill="#8E9399" stroke="#5A5F65" stroke-width="2"/>
+<circle cx="1356.0" cy="478.0" r="13.6" fill="#B3B8BE"/>
+<line x1="300.0" y1="384.0" x2="300.0" y2="500.0" stroke="#34363A" stroke-width="1"/>
+<line x1="1140.0" y1="384.0" x2="1140.0" y2="500.0" stroke="#34363A" stroke-width="1"/>
+<text x="20.0" y="512.0" font-size="12" fill="#FF4FA3" font-weight="400" text-anchor="start">스위치 칸 오른쪽 클릭 → 연결 바꾸기(블록 고르기, 여러 개면 MULTI) · 이름 쓰기 · LED 색 · 누르는 동안만(모멘터리) · 빈 칸 “+ 연결하기”는 체인에서 블록 고르는 모드로</text>
+</svg>

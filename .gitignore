@@ -24,3 +24,4 @@ dist-ssr
 *.sw?
 public/engine
 target/
+__pycache__/

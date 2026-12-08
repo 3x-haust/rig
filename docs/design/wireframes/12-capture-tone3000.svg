@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1020" viewBox="0 0 1480 1020" font-family="-apple-system, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"><title>내 장비 캡처 · TONE3000 고르기</title>
+<rect x="0.0" y="0.0" width="1480.0" height="1020.0" fill="#FFFFFF"/>
+<rect x="20.0" y="20.0" width="900.0" height="620.0" rx="10" fill="#2A2C2F" stroke="#45484D" stroke-width="1"/>
+<circle cx="40.0" cy="38.0" r="6.0" fill="#ED6A5E"/>
+<circle cx="60.0" cy="38.0" r="6.0" fill="#F5BF4F"/>
+<circle cx="80.0" cy="38.0" r="6.0" fill="#61C554"/>
+<text x="470.0" y="42.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="middle">내 장비 캡처</text>
+<circle cx="54.0" cy="80.0" r="10.0" fill="#5A5F65" stroke="#5A5F65" stroke-width="1"/>
+<text x="54.0" y="84.0" font-size="11" fill="#ECEAE4" font-weight="700" text-anchor="middle">✓</text>
+<text x="70.0" y="85.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="start">준비</text>
+<circle cx="194.0" cy="80.0" r="10.0" fill="#5A5F65" stroke="#5A5F65" stroke-width="1"/>
+<text x="194.0" y="84.0" font-size="11" fill="#ECEAE4" font-weight="700" text-anchor="middle">✓</text>
+<text x="210.0" y="85.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="start">레벨</text>
+<circle cx="334.0" cy="80.0" r="10.0" fill="#5A5F65" stroke="#5A5F65" stroke-width="1"/>
+<text x="334.0" y="84.0" font-size="11" fill="#ECEAE4" font-weight="700" text-anchor="middle">✓</text>
+<text x="350.0" y="85.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="start">지연</text>
+<circle cx="474.0" cy="80.0" r="10.0" fill="#F4F1E8" stroke="#5A5F65" stroke-width="1"/>
+<text x="474.0" y="84.0" font-size="11" fill="#1A1B1D" font-weight="700" text-anchor="middle">4</text>
+<text x="490.0" y="85.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start">녹음</text>
+<circle cx="614.0" cy="80.0" r="10.0" fill="none" stroke="#5A5F65" stroke-width="1"/>
+<text x="614.0" y="84.0" font-size="11" fill="#ECEAE4" font-weight="700" text-anchor="middle">5</text>
+<text x="630.0" y="85.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="start">학습</text>
+<circle cx="754.0" cy="80.0" r="10.0" fill="none" stroke="#5A5F65" stroke-width="1"/>
+<text x="754.0" y="84.0" font-size="11" fill="#ECEAE4" font-weight="700" text-anchor="middle">6</text>
+<text x="770.0" y="85.0" font-size="13" fill="#A9ABAD" font-weight="400" text-anchor="start">저장</text>
+<line x1="20.0" y1="104.0" x2="920.0" y2="104.0" stroke="#3E4145" stroke-width="1"/>
+<rect x="44.0" y="124.0" width="400.0" height="220.0" rx="6" fill="#15181A"/>
+<rect x="84.0" y="200.0" width="70.0" height="40.0" rx="4" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="119.0" y="256.0" font-size="10" fill="#A9ABAD" font-weight="400" text-anchor="middle">인터페이스 출력 1</text>
+<rect x="214.0" y="200.0" width="70.0" height="40.0" rx="4" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="249.0" y="256.0" font-size="10" fill="#A9ABAD" font-weight="400" text-anchor="middle">리앰프 박스</text>
+<rect x="314.0" y="200.0" width="70.0" height="40.0" rx="4" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="349.0" y="256.0" font-size="10" fill="#A9ABAD" font-weight="400" text-anchor="middle">내 앰프</text>
+<rect x="384.0" y="200.0" width="70.0" height="40.0" rx="4" fill="none" stroke="#A9ABAD" stroke-width="1"/>
+<text x="419.0" y="256.0" font-size="10" fill="#A9ABAD" font-weight="400" text-anchor="middle">로드박스</text>
+<path d="M154 220 L214 220 M284 220 L314 220 M384 220 L384 220" fill="none" stroke="#ECEAE4" stroke-width="2"/>
+<text x="64.0" y="150.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="start">연결</text>
+<text x="64.0" y="320.0" font-size="12" fill="#F3B23A" font-weight="400" text-anchor="start">앰프 출력은 꼭 로드박스로 받으세요.</text>
+<text x="470.0" y="144.0" font-size="16" fill="#ECEAE4" font-weight="600" text-anchor="start">장비를 원하는 소리로 맞추고 녹음해요</text>
+<text x="470.0" y="166.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">끝날 때까지 노브를 건드리지 마세요. 약 2분 40초.</text>
+<rect x="470.0" y="190.0" width="420.0" height="60.0" rx="4" fill="#15181A"/>
+<rect x="472.0" y="192.0" width="159.6" height="56.0" fill="#FF3B30" opacity="0.25"/>
+<text x="482.0" y="226.0" font-size="13" fill="#ECEAE4" font-weight="400" text-anchor="start" style="font-variant-numeric: tabular-nums">녹음 중 1:01 / 2:40</text>
+<text x="504.0" y="276.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">보냄</text>
+<rect x="510.0" y="270.0" width="160.0" height="6.0" rx="2" fill="#15181A"/>
+<rect x="511.0" y="271.0" width="94.8" height="4.0" rx="1" fill="#5BD16B"/>
+<circle cx="677.0" cy="273.0" r="3.0" fill="#3A3D41"/>
+<text x="724.0" y="276.0" font-size="10" fill="#7C8084" font-weight="400" text-anchor="end">받음</text>
+<rect x="730.0" y="270.0" width="140.0" height="6.0" rx="2" fill="#15181A"/>
+<rect x="731.0" y="271.0" width="89.7" height="4.0" rx="1" fill="#5BD16B"/>
+<circle cx="877.0" cy="273.0" r="3.0" fill="#3A3D41"/>
+<rect x="470.0" y="310.0" width="100.0" height="30.0" rx="4" fill="#4A4E53"/>
+<text x="520.0" y="329.7" font-size="13" fill="#ECEAE4" font-weight="500" text-anchor="middle">멈추기</text>
+<text x="44.0" y="380.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">학습 단계는 창을 닫아도 계속돼요(메인 창 위 막대에 진행 점). 끝나면 알림 → “앰프 자리에 놓기 / 보드에 놓기”.</text>
+<text x="44.0" y="404.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">녹음하는 동안 메인 체인 소리는 꺼져요(같은 장치를 쓰므로). 위 막대에 “캡처 중 · 소리 꺼짐”.</text>
+<rect x="690.0" y="590.0" width="100.0" height="30.0" rx="4" fill="#4A4E53"/>
+<text x="740.0" y="609.7" font-size="13" fill="#ECEAE4" font-weight="500" text-anchor="middle">이전</text>
+<rect x="800.0" y="590.0" width="100.0" height="30.0" rx="4" fill="#F4F1E8"/>
+<text x="850.0" y="609.7" font-size="13" fill="#1A1B1D" font-weight="600" text-anchor="middle">다음</text>
+<text x="20.0" y="660.0" font-size="12" fill="#FF4FA3" font-weight="400" text-anchor="start">캡처 창: 따로 뜨는 창 900×620 (최소 820×560). 단계는 진짜 순서라 번호를 씀.</text>
+<text x="960.0" y="34.0" font-size="14" fill="#222" font-weight="600" text-anchor="start">TONE3000에서 고르기 (블록 메뉴 → TONE3000에서 고르기…)</text>
+<rect x="960.0" y="60.0" width="500.0" height="56.0" rx="6" fill="#2A2C2F"/>
+<text x="976.0" y="84.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="start">1 앱</text>
+<text x="976.0" y="104.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">블록 ⋯ → “TONE3000에서 고르기…”</text>
+<rect x="960.0" y="126.0" width="500.0" height="56.0" rx="6" fill="#2A2C2F"/>
+<text x="976.0" y="150.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="start">2 브라우저</text>
+<text x="976.0" y="170.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">기본 브라우저가 TONE3000 고르기 화면을 엶 (로그인 포함)</text>
+<rect x="960.0" y="192.0" width="500.0" height="56.0" rx="6" fill="#2A2C2F"/>
+<text x="976.0" y="216.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="start">3 앱으로 돌아옴</text>
+<text x="976.0" y="236.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">rig:// 또는 127.0.0.1 콜백 → 앱이 앞으로 옴</text>
+<rect x="960.0" y="258.0" width="500.0" height="56.0" rx="6" fill="#2A2C2F"/>
+<text x="976.0" y="282.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="start">4 확인 시트</text>
+<text x="976.0" y="302.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">톤 이름·만든 사람·형식 → “이 블록에 쓰기”</text>
+<rect x="960.0" y="324.0" width="500.0" height="56.0" rx="6" fill="#2A2C2F"/>
+<text x="976.0" y="348.0" font-size="13" fill="#ECEAE4" font-weight="600" text-anchor="start">5 블록</text>
+<text x="976.0" y="368.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">소리 칩: “만든 사람 ○○ · Powered by TONE3000” (누르면 원래 페이지)</text>
+<rect x="960.0" y="400.0" width="500.0" height="160.0" rx="10" fill="#2A2C2F" stroke="#45484D" stroke-width="1"/>
+<text x="980.0" y="434.0" font-size="15" fill="#ECEAE4" font-weight="600" text-anchor="start">브라우저에서 고르는 중…</text>
+<text x="980.0" y="458.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">TONE3000에서 톤 하나를 고르면 여기로 돌아와요.</text>
+<rect x="980.0" y="480.0" width="140.0" height="28.0" rx="4" fill="#4A4E53"/>
+<text x="1050.0" y="498.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">브라우저 다시 열기</text>
+<rect x="1130.0" y="480.0" width="70.0" height="28.0" rx="4" fill="#4A4E53"/>
+<text x="1165.0" y="498.3" font-size="12" fill="#ECEAE4" font-weight="500" text-anchor="middle">취소</text>
+<text x="980.0" y="540.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">Powered by TONE3000</text>
+<rect x="960.0" y="580.0" width="500.0" height="200.0" rx="10" fill="#2A2C2F" stroke="#45484D" stroke-width="1"/>
+<rect x="980.0" y="711.0" width="70.0" height="3.0" fill="#000" opacity="0.35"/>
+<rect x="980.0" y="600.0" width="70.0" height="110.0" rx="3" fill="#6B6F74"/>
+<line x1="980.0" y1="600.0" x2="1050.0" y2="710.0" stroke="#5D6166" stroke-width="1"/>
+<line x1="1050.0" y1="600.0" x2="980.0" y2="710.0" stroke="#5D6166" stroke-width="1"/>
+<text x="1066.0" y="620.0" font-size="15" fill="#ECEAE4" font-weight="600" text-anchor="start">Klon Centaur · gain 11시</text>
+<text x="1066.0" y="642.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">만든 사람  ○○○  (TONE3000 프로필 열기)</text>
+<text x="1066.0" y="662.0" font-size="12" fill="#A9ABAD" font-weight="400" text-anchor="start">NAM · 48 kHz · 표준 크기</text>
+<text x="1066.0" y="682.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">파일은 이 컴퓨터에만 둬요 · 나누지 않아요</text>
+<rect x="1240.0" y="730.0" width="110.0" height="30.0" rx="4" fill="#4A4E53"/>
+<text x="1295.0" y="749.7" font-size="13" fill="#ECEAE4" font-weight="500" text-anchor="middle">취소</text>
+<rect x="1360.0" y="730.0" width="80.0" height="30.0" rx="4" fill="#F4F1E8"/>
+<text x="1400.0" y="749.7" font-size="13" fill="#1A1B1D" font-weight="600" text-anchor="middle">쓰기</text>
+<text x="980.0" y="766.0" font-size="11" fill="#7C8084" font-weight="400" text-anchor="start">Powered by TONE3000</text>
+</svg>

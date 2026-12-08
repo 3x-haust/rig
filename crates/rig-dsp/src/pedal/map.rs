@@ -106,6 +106,13 @@ fn label_hz(label: &str) -> Vec<f64> {
         .collect()
 }
 
+/// Positions that only change what the footswitch does (`inertReason` in src/engine/roles.ts): the
+/// app shows them without a handle, so they must not fall back to a generic per-position step.
+fn footswitch_only(opts: &[String]) -> bool {
+    let up: Vec<String> = opts.iter().filter(|o| !o.is_empty()).map(|o| o.to_uppercase()).collect();
+    up.len() > 1 && (up.iter().all(|o| re!(r"^(UN)?LATCH$|^MOMENTARY$|^BYPASS$|^ALT$").is_match(o)) || up.iter().all(|o| re!(r"^(MUTE|REDUCTION)$").is_match(o)))
+}
+
 fn is_switch(d: &ParamDef, role: &str) -> bool {
     d.is_step1() && (d.kind_is("switch") || d.kind_is("button") || (d.kind_is("knob") && (d.options.is_some() || re!(r"^(voice|mode|type)$").is_match(role))))
 }
@@ -128,6 +135,9 @@ impl AroundPlan {
                 }
                 let n = (d.max - d.min + 1.0).max(0.0) as usize;
                 let opts = d.options.clone().unwrap_or_default();
+                if footswitch_only(&opts) {
+                    continue;
+                }
                 let mut effects: Vec<Option<Effect>> = (0..n).map(|i| opts.get(i).filter(|o| !o.is_empty()).and_then(|o| option_effect(role, o))).collect();
                 let mut parsed = effects.iter().any(Option::is_some);
                 let audible = |e: &Effect| e.num.iter().any(|v| *v != 0.0) || e.mid_hz.is_some() || e.bass_hz.is_some() || e.hpf.is_some() || e.lpf.is_some() || e.ratio.is_some() || (e.clip.is_some() && k == 0 && drive_core);

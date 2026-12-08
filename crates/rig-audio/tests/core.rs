@@ -410,3 +410,14 @@ fn tuner_is_within_one_cent() {
     assert!(yin.detect(&vec![0.0; yin.frame_len()]).is_none());
     assert!(yin.detect(&noise(yin.frame_len(), 1).iter().map(|v| v * 0.1).collect::<Vec<_>>()).is_none());
 }
+
+#[test]
+fn a_fresh_chain_starts_at_its_levels() {
+    let (mut rack, mut graph) = Rack::new(48000.0, 64, test_factory());
+    let spec = ChainSpec { input_gain_db: -6.0, pre: vec![dsp("g", "gain", vec![0.0])], master_db: -60.0, ..Default::default() };
+    rack.set_chain(&spec).unwrap();
+    let (mut l, mut r) = (vec![0.0; 64], vec![0.0; 64]);
+    graph.process(&[0.5; 64], &mut l, &mut r);
+    let want = 0.5 * 10f32.powf(-66.0 / 20.0);
+    assert!(l.iter().all(|v| (v - want).abs() < want * 0.01), "first block {:?}", &l[..4]);
+}

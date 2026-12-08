@@ -83,6 +83,7 @@ pub struct Graph {
     input_gain: Ramp,
     master: Ramp,
     mute: Ramp,
+    started: bool,
     player: PlayerState,
     probe: Option<Box<Probe>>,
     cmd_rx: rtrb::Consumer<Command>,
@@ -122,6 +123,7 @@ impl Graph {
             input_gain: Ramp::new(1.0, ramp),
             master: Ramp::new(1.0, ramp),
             mute: Ramp::new(1.0, (sample_rate * 0.005) as u32),
+            started: false,
             player: PlayerState::new(sample_rate),
             probe: None,
             cmd_rx,
@@ -209,6 +211,8 @@ impl Graph {
                         self.duck.set(0.0);
                     }
                 }
+                Command::InputGain(g) if !self.started => self.input_gain.jump(g),
+                Command::Master(g) if !self.started => self.master.jump(g),
                 Command::InputGain(g) => self.input_gain.set(g),
                 Command::Master(g) => self.master.set(g),
                 Command::Mute(m) => self.mute.set(if m { 0.0 } else { 1.0 }),
@@ -240,6 +244,7 @@ impl Graph {
             PlayerCmd::Seek(pos) => self.player.pos = pos,
             PlayerCmd::Looping(on) => self.player.looping = on,
             PlayerCmd::Mode(m) => self.player.mode = m,
+            PlayerCmd::GainDb(db) if !self.started => self.player.gain.jump(crate::dsp::db_to_gain(db)),
             PlayerCmd::GainDb(db) => self.player.set_gain_db(db),
         }
     }
@@ -283,6 +288,7 @@ impl Graph {
 
     fn process_chunk(&mut self, input: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
         self.commands();
+        self.started = true;
         let n = input.len();
         let shared = self.shared.clone();
         let m = &shared.meters;

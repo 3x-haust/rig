@@ -164,7 +164,7 @@ impl Block for IrBlock {
             chans.push(chans[0].clone());
         }
         let head = max_frames.next_power_of_two().clamp(16, 1024);
-        let tail = compute_tail_block_size(head, used);
+        let tail = compute_tail_block_size(head, used).clamp(head * 2, head * 16);
         for (conv, ir) in self.conv.iter_mut().zip(&chans) {
             let _ = conv.init(head, tail, ir);
         }

@@ -50,14 +50,6 @@ impl Slot {
         }
     }
 
-    pub fn latency(&self) -> usize {
-        if self.enabled {
-            self.block.latency()
-        } else {
-            0
-        }
-    }
-
     /// Processes `l`/`r` in place and returns whether the result is stereo.
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32], stereo: bool) -> bool {
         let n = l.len();

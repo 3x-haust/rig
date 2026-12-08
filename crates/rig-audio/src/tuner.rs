@@ -188,12 +188,13 @@ pub(crate) struct TunerThread {
 }
 
 impl TunerThread {
-    pub fn spawn(sample_rate: f32, mut rx: rtrb::Consumer<f32>, shared: Arc<TunerShared>) -> TunerThread {
+    pub fn spawn(sample_rate: f32, mut rx: rtrb::Consumer<f32>, graph: Arc<crate::graph::GraphShared>) -> TunerThread {
         let stop = Arc::new(AtomicBool::new(false));
         let stop2 = stop.clone();
         let handle = std::thread::Builder::new()
             .name("rig-tuner".into())
             .spawn(move || {
+                let shared = &graph.tuner;
                 let mut yin = Yin::new(sample_rate);
                 let frame = yin.frame_len();
                 let mut hist = vec![0.0f32; frame];

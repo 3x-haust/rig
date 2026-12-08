@@ -14,9 +14,9 @@ pub struct Probe {
 }
 
 impl Probe {
-    /// `level` is the chirp peak (linear). About 2 s long.
+    /// `level` is the chirp peak (linear). About 2.3 s long.
     pub fn new(sample_rate: f32, level: f32) -> Probe {
-        let len = (sample_rate * 0.05) as usize;
+        let len = (sample_rate * 0.1) as usize;
         let (f0, f1) = (200.0f64, 8000.0f64.min(sample_rate as f64 * 0.4));
         let dur = len as f64 / sample_rate as f64;
         let k = (f1 / f0).ln();
@@ -28,7 +28,7 @@ impl Probe {
                 (phase.sin() * w) as f32
             })
             .collect();
-        let gap = (sample_rate * 0.3) as usize;
+        let gap = (sample_rate * 0.4) as usize;
         Probe { sample_rate, chirp, gap, level, record: vec![0.0; gap * REPEATS + (sample_rate * 0.3) as usize], pos: 0 }
     }
 
@@ -79,27 +79,28 @@ impl Probe {
         inv.process(&mut fa, &mut c).map_err(|e| e.to_string())?;
 
         let max_lag = self.gap - self.chirp.len();
+        let mut sum = vec![0.0f64; max_lag];
         let mut lags = Vec::new();
         for k in 0..REPEATS {
-            let base = k * self.gap;
-            let window = &c[base..base + max_lag];
-            let (at, peak) = window.iter().enumerate().fold((0, 0.0f64), |m, (i, v)| if v.abs() > m.1 { (i, v.abs()) } else { m });
-            let mut mags: Vec<f64> = window.iter().map(|v| v.abs()).collect();
-            mags.sort_by(|x, y| x.partial_cmp(y).unwrap());
-            let floor = mags[mags.len() / 2].max(1e-30);
-            if peak / floor > 8.0 {
-                lags.push(at);
+            let window = &c[k * self.gap..k * self.gap + max_lag];
+            for (s, v) in sum.iter_mut().zip(window) {
+                *s += v;
             }
+            lags.push(window.iter().enumerate().fold((0, 0.0f64), |m, (i, v)| if v.abs() > m.1 { (i, v.abs()) } else { m }).0);
         }
-        if lags.len() < 3 {
-            return Err(format!("chirp not detected in the input ({} of {REPEATS} heard): check the loopback cable and input channel", lags.len()));
+        let (at, peak) = sum.iter().enumerate().fold((0, 0.0f64), |m, (i, v)| if v.abs() > m.1 { (i, v.abs()) } else { m });
+        let mut mags: Vec<f64> = sum.iter().map(|v| v.abs()).collect();
+        mags.sort_by(|x, y| x.partial_cmp(y).unwrap());
+        let floor = mags[mags.len() / 2].max(1e-30);
+        if peak / floor < 12.0 {
+            return Err(format!("chirp not found in the input (peak/noise {:.1}): check the loopback cable, input channel and output volume", peak / floor));
         }
-        lags.sort();
-        let mid = lags[lags.len() / 2];
         let tol = (self.sample_rate * 0.001) as usize;
-        if lags.iter().filter(|l| l.abs_diff(mid) <= tol).count() < 3 {
-            return Err(format!("inconsistent loopback lags {lags:?}"));
+        let agree = lags.iter().filter(|l| l.abs_diff(at) <= tol).count();
+        if agree < 2 {
+            return Err(format!("inconsistent loopback lags {lags:?} (combined peak at {at})"));
         }
+        let mid = at;
         Ok(mid)
     }
 }

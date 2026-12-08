@@ -1,7 +1,13 @@
 //! RIG's native real-time audio engine.
 
 pub mod blocks;
+mod bridge;
+#[cfg(target_os = "macos")]
+pub mod coreaudio;
+mod cpal_backend;
+pub mod device;
 pub mod dsp;
+pub mod engine;
 mod graph;
 pub mod irgain;
 pub mod meters;
@@ -15,7 +21,10 @@ mod slot;
 pub mod spec;
 pub mod tuner;
 
+pub use device::{ActiveConfig, DeviceInfo, HostInfo, StreamConfig};
+pub use engine::{Engine, EngineError, EngineMeters, Event, LatencyReport, PlayerStatus};
 pub use graph::Graph;
+pub use player::PlayerMode;
 pub use rack::{BlockReport, ChainReport, Rack, RackError};
 pub use rig_dsp;
 pub use rig_dsp::{Block, Buffers};

@@ -624,6 +624,93 @@ impl AroundPlan {
     }
 }
 
+/// Around parameters `now` relative to `base` (the same controls at their defaults): level and EQ changes
+/// apply as differences, effect sends and the compressor only as far as a control is turned past its
+/// default, and sections left neutral are switched off so the defaults pass the core through untouched.
+fn relative_around(now: &[f32], base: &[f32]) -> Vec<f32> {
+    let mut out = now.to_vec();
+    let n = |a: A| now[a as usize] as f64;
+    let b = |a: A| base[a as usize] as f64;
+    let mut put = |a: A, v: f64| out[a as usize] = v as f32;
+    let ratio = |a: A, neutral: f64| if b(a) > 1e-9 { n(a) / b(a) } else if n(a) > 1e-9 { n(a) } else { neutral };
+    let more = |a: A| (n(a) - b(a)).max(0.0);
+    for a in [A::BASS_DB, A::LOMID_DB, A::MID_DB, A::HIMID_DB, A::LF_DB, A::HF_DB, A::TREBLE_DB, A::PRESENCE_DB, A::BRIGHT_DB, A::TILT_DB, A::PEAK_DB] {
+        put(a, n(a) - b(a));
+    }
+    put(A::IN_GAIN, ratio(A::IN_GAIN, 1.0));
+    put(A::BOOST, ratio(A::BOOST, 1.0));
+    put(A::OUT, ratio(A::OUT, 1.0));
+    put(A::P_DRY, ratio(A::P_DRY, 1.0));
+    put(A::HPF_HZ, (10.0 * n(A::HPF_HZ) / b(A::HPF_HZ).max(1.0)).max(10.0));
+    put(A::LPF_HZ, (20000.0 * n(A::LPF_HZ) / b(A::LPF_HZ).max(1.0)).min(20000.0));
+    put(A::DAMP_HZ, (20000.0 * n(A::DAMP_HZ) / b(A::DAMP_HZ).max(1.0)).min(20000.0));
+    let wet0 = b(A::WET);
+    put(A::WET, if wet0 > 1e-3 { (n(A::WET) / wet0).min(4.0) } else { 1.0 });
+    put(A::CLEAN, (more(A::CLEAN) / wet0.max(1.0)).min(4.0));
+    let (thr0, thr) = (b(A::GATE_THR), n(A::GATE_THR));
+    put(A::GATE_THR, if thr > thr0 && thr0 < 0.0 { -100.0 + (thr - thr0) * 100.0 / -thr0 } else { -100.0 });
+    let push = ((b(A::COMP_THR) - n(A::COMP_THR)) / 40.0 + (n(A::COMP_RATIO) - b(A::COMP_RATIO)) / 16.0).clamp(0.0, 1.0);
+    let (c_ratio, c_thr) = (1.0 + 3.0 * (push * 4.0).min(1.0), -6.0 - 40.0 * push);
+    put(A::COMP_RATIO, c_ratio);
+    put(A::COMP_THR, c_thr);
+    put(A::COMP_MAKE, db_to_gain(-c_thr * (1.0 - 1.0 / c_ratio) * 0.5));
+    for a in [A::OCT_UP, A::P_DOWN, A::P_DOWN2, A::P_PITCH, A::MOD_WET, A::DIFFUSE, A::ECHO_WET, A::AMB_WET, A::TREM_DEPTH] {
+        put(a, more(a));
+    }
+    if more(A::MOD_WET) == 0.0 {
+        put(A::MOD_DRY, 1.0);
+    }
+    let s2_same = [A::S2_PRE, A::S2_POST, A::S2_DRY].iter().all(|&a| n(a) == b(a));
+    if s2_same {
+        put(A::S2_PRE, 0.0);
+        put(A::S2_POST, 0.0);
+        put(A::S2_DRY, 1.0);
+    }
+    let v = |out: &[f32], a: A| out[a as usize] as f64;
+    let off = |out: &[f32]| -> Vec<A> {
+        let mut o = Vec::new();
+        let zero = |a: A| v(out, a).abs() < 1e-6;
+        let mut when = |c: bool, a: A| {
+            if c {
+                o.push(a)
+            }
+        };
+        when(v(out, A::HPF_HZ) <= 10.0, A::ON_HPF);
+        when(v(out, A::SAT_DRY) >= 1.0 && zero(A::BIAS), A::ON_SAT);
+        when(zero(A::BIAS), A::ON_BIAS);
+        when(v(out, A::COMP_RATIO) <= 1.0, A::ON_COMP);
+        when(v(out, A::GATE_THR) <= -100.0, A::ON_GATE);
+        when(zero(A::BASS_DB), A::ON_BASS);
+        when(zero(A::LOMID_DB), A::ON_LOMID);
+        when(zero(A::MID_DB), A::ON_MID);
+        when(zero(A::HIMID_DB), A::ON_HIMID);
+        when(zero(A::LF_DB), A::ON_LF);
+        when(zero(A::HF_DB), A::ON_HF);
+        when(zero(A::TREBLE_DB), A::ON_TREBLE);
+        when(zero(A::PRESENCE_DB), A::ON_PRESENCE);
+        when(zero(A::BRIGHT_DB), A::ON_BRIGHT);
+        when(zero(A::TILT_DB), A::ON_TILT);
+        when(zero(A::PEAK_DB), A::ON_PEAK);
+        when(v(out, A::LPF_HZ) >= 20000.0, A::ON_LPF);
+        when(v(out, A::DAMP_HZ) >= 20000.0, A::ON_DAMP);
+        when(v(out, A::S2_DRY) == 1.0 && zero(A::S2_PRE) && zero(A::S2_POST), A::ON_S2);
+        when(zero(A::OCT_UP), A::ON_OCT);
+        when(zero(A::P_DOWN), A::ON_DOWN);
+        when(zero(A::P_DOWN2), A::ON_DOWN2);
+        when(zero(A::P_PITCH) && v(out, A::P_DRY) == 1.0, A::ON_PITCH);
+        when(zero(A::MOD_WET), A::ON_MOD);
+        when(zero(A::DIFFUSE), A::ON_DIFF);
+        when(zero(A::ECHO_WET), A::ON_ECHO);
+        when(zero(A::AMB_WET), A::ON_AMB);
+        when(zero(A::TREM_DEPTH), A::ON_TREM);
+        o
+    };
+    for a in off(&out) {
+        out[a as usize] = 0.0;
+    }
+    out
+}
+
 /// Amp tremolo ("vibrato" on Fender) speed range.
 pub const TREM_HZ: (f64, f64) = (4.3, 8.0);
 
@@ -1194,7 +1281,8 @@ impl PedalMap {
         let keep = 0.6;
         p.set("space", space as usize as f64).set("decay_s", reverb_rt(space, keep));
         let m = r.t("reverb", 0.0);
-        p.set("dry", 1.0).set("wet", m * m * 1.6 * reverb_trim(space, keep));
+        let m0 = if self.is_capture() { r.def("reverb").map_or(0.0, |d| clamp((d.default - d.min) / (d.max - d.min).max(1e-9), 0.0, 1.0)) } else { 0.0 };
+        p.set("dry", 1.0).set("wet", (m * m - m0 * m0).max(0.0) * 1.6 * reverb_trim(space, keep));
         p.set("tone_hz", exp_map(1800.0, 9000.0, r.t("reverb_tone", 0.5))).set("hp_hz", 200.0).set("pre_s", 0.0);
         p.into_vec()
     }
@@ -1262,10 +1350,19 @@ impl PedalMap {
         out
     }
 
+    /// The sections around a capture, relative to the defaults: the capture already is the gear at its
+    /// default settings, so every control is neutral there and only adds its change from that position.
     pub fn capture_params(&self, values: &Values, centers: &HashMap<String, Center>) -> Vec<f32> {
         let around: Vec<ParamDef> = self.spec.params.iter().enumerate().filter(|(i, _)| !self.cond.iter().flatten().any(|c| c == i)).map(|(_, d)| d.clone()).collect();
-        let r = RoleView::new(&around, &self.spec.roles, values);
-        self.cap.params(&r, &|role| centers.get(role).copied(), self.spec.shelves.treble_hz)
+        let at = |values: &Values| {
+            let r = RoleView::new(&around, &self.spec.roles, values);
+            self.cap.params(&r, &|role| centers.get(role).copied(), self.spec.shelves.treble_hz)
+        };
+        relative_around(&at(values), &at(&self.defaults()))
+    }
+
+    fn defaults(&self) -> Values {
+        self.spec.params.iter().map(|d| (d.id.clone(), d.default)).collect()
     }
 
     pub fn core_params(&self, r: &RoleView, values: &Values) -> Vec<f32> {

@@ -87,6 +87,30 @@ pub struct PedalSpec {
     pub cal: f64,
     #[serde(default)]
     pub shelves: Shelves,
+    /// Set when a capture of this pedal or amp is the core: the controls the capture is conditioned on
+    /// drive its inputs, the rest act on the sound around it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture: Option<CaptureSpec>,
+    /// Channel switches: position k of control `id` makes `groups[k]` the live controls; the controls of
+    /// the other groups sit at their defaults (they belong to channels that are not selected).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub selectors: Vec<Selector>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct Selector {
+    pub id: String,
+    pub groups: Vec<Vec<String>>,
+    /// Radio buttons (one per channel) instead of one multi-position switch: the last one pressed wins.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub buttons: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct CaptureSpec {
+    pub path: String,
+    #[serde(default)]
+    pub conditioning: Vec<String>,
 }
 
 pub type Values = HashMap<String, f64>;

@@ -6,6 +6,7 @@ pub mod lfo;
 pub mod pitch;
 pub mod reverb;
 pub mod smooth;
+pub mod track;
 
 pub use biquad::{Biquad, Coefs, Kind, Section};
 pub use clip::{Clip, Rect, Shape};

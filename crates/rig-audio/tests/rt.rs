@@ -26,7 +26,7 @@ fn factory(specs: Specs) -> DspFactory {
     Arc::new(move |family: &str| -> Option<Box<dyn Block>> {
         if let Some(id) = family.strip_prefix("pedal:") {
             let s = specs.lock().unwrap().get(id).cloned()?;
-            return Some(Box::new(PedalMap::new(s).build()));
+            return Some(PedalMap::new(s).build());
         }
         rig_dsp::create(family).or_else(|| builtin(family))
     })

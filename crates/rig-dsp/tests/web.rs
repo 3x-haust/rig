@@ -31,12 +31,17 @@
 //! - clip shapes: the transfer tables are shifted to pass exactly 0 at 0. The web's even-length
 //!   WaveShaper curves put asymmetric shapes (asym, tube) a hair off zero, a constant DC that dominates
 //!   a lone impulse, so the impulse measurements are skipped for those shapes.
-//! - octave: 1 ms base delay instead of 100 ms, so envelopes and impulse responses differ in time.
+//! - octave: 1 ms base delay instead of 100 ms, so envelopes and impulse responses differ in time. The
+//!   grain length follows the played period (a whole number of periods, about 30 ms) instead of a fixed
+//!   60 ms, which removes most of the splice beating the web version has, so spectra are only bounded.
 //! - compressors and noise gates: the web app also ran its generic 4:1 compressor (+ makeup) in front
 //!   of the pedal's own compressor or gate whenever the pedal had a ratio/attack/release/amount control,
 //!   compressing twice and lifting the noise into the gate's open range. Both sides now run only the
 //!   pedal's own compressor or gate: the web references for those pedals were re-rendered with the same
 //!   fix in the web source (`ONLY=<pedal>~ node harness/render-web.mjs`, then `fixtures -- metrics`).
+//! - drive voicing switches (MODE, VOICE, VOLTAGE): the gain and clipping a position adds now reach
+//!   the drive core, relative to the default position; the web dropped them, so the non-default
+//!   positions are skipped.
 
 use rig_dsp::cases::{compare, load, run, Case, Diff};
 use rig_dsp::analysis::Metrics;
@@ -82,16 +87,29 @@ fn tol(c: &Case, specs: &HashMap<String, rig_dsp::PedalSpec>) -> Tol {
             Tol { level: 2.5, imp_level: Some(4.5), spec: 1.3, sweep: Some(0.9), thd: None, env: None, decay: Some((0.85, 1.12)), echo_ms: Some(1.0), rate: Some(0.06), imp_resp: true }
         }
         "reverb" | "legacy:reverb" => Tol { level: 3.0, imp_level: Some(3.5), spec: 2.5, sweep: Some(3.0), thd: None, env: None, decay: Some((0.75, 1.4)), ..EXACT },
-        "octave" => Tol { level: 1.2, imp_level: None, spec: 3.5, sweep: Some(3.0), thd: None, env: None, ..EXACT },
+        "octave" => Tol { level: 1.2, imp_level: None, spec: 8.0, sweep: Some(5.0), thd: None, env: None, ..EXACT },
         "worklet" if c.id.contains(".asym.") || c.id.contains(".tube.") => Tol { imp_level: None, imp_resp: false, ..EXACT },
         _ => EXACT,
     }
 }
 
-const SKIP: [(&str, &str); 3] = [
+const SKIP: [(&str, &str); 16] = [
+    ("ibanez-ts9dx~mode-3", "the mode switch's gain step reaches the drive core (the web dropped it)"),
+    ("fulltone-ocd~mode-0", "the mode switch's gain step reaches the drive core (the web dropped it)"),
+    ("boss-tb2w~voltage-2", "the voltage switch's gain step reaches the drive core (the web dropped it)"),
     ("boss-dd3~mode-3", "HOLD: the web version runs away (loop gain > 1 at the repeat filter's resonance)"),
     ("mxr-m169~feedback-max", "max regen self-oscillates into the BBD saturation in both; the first-echo detector picks a late peak"),
     ("strymon-dig~time-max", "the first-echo detector picks the second repeat in one of the two"),
+    ("strymon-ola~default", "the web version ignored selectors whose positions it could not read when the core shared the role; native applies the generic per-position step (CIRCUITS.md), so the switch is audible"),
+    ("strymon-ola~tone-max", "the web version ignored selectors whose positions it could not read when the core shared the role; native applies the generic per-position step (CIRCUITS.md), so the switch is audible"),
+    ("strymon-ola~voice-2", "the web version ignored selectors whose positions it could not read when the core shared the role; native applies the generic per-position step (CIRCUITS.md), so the switch is audible"),
+    ("boss-ph3~feedback-max", "the web version ignored selectors whose positions it could not read when the core shared the role; native applies the generic per-position step (CIRCUITS.md), so the switch is audible"),
+    ("strymon-elcap~default", "the web version ignored selectors whose positions it could not read when the core shared the role; native applies the generic per-position step (CIRCUITS.md), so the switch is audible"),
+    ("strymon-elcap~time-max", "the web version ignored selectors whose positions it could not read when the core shared the role; native applies the generic per-position step (CIRCUITS.md), so the switch is audible"),
+    ("strymon-bluesky~mix-max", "the web version ignored selectors whose positions it could not read when the core shared the role; native applies the generic per-position step (CIRCUITS.md), so the switch is audible"),
+    ("boss-re2~default", "numbered tape-head MODE positions now set the head (delay time) and the repeat level"),
+    ("boss-re2~tone-max", "numbered tape-head MODE positions now set the head (delay time) and the repeat level"),
+    ("boss-re2~mode-10", "numbered tape-head MODE positions now set the head (delay time) and the repeat level"),
 ];
 
 fn check(c: &Case, d: &Diff, specs: &HashMap<String, rig_dsp::PedalSpec>) -> Vec<String> {

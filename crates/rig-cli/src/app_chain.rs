@@ -21,7 +21,14 @@ impl Pedals {
         Arc::new(move |family: &str| {
             if let Some(id) = family.strip_prefix(PEDAL) {
                 let spec = specs.lock().unwrap().get(id).cloned()?;
-                return Some(Box::new(PedalMap::new(spec).build()) as Box<dyn rig_audio::Block>);
+                let map = PedalMap::new(spec);
+                return Some(match map.spec.capture.as_ref() {
+                    Some(c) => {
+                        let text: Arc<str> = Arc::from(std::fs::read_to_string(&c.path).ok()?);
+                        map.build_capture(Box::new(rig_audio::blocks::pedal::LazyModel::new(text)))
+                    }
+                    None => map.build(),
+                });
             }
             rig_dsp::create(family).or_else(|| builtin(family))
         })
@@ -95,7 +102,8 @@ pub fn read(path: &Path, pedals: &Pedals) -> Result<Vec<Named>, String> {
 
 pub fn legacy_params(ids: &[String]) -> Value {
     let mut out = serde_json::Map::new();
-    for id in ids {
+    let all: Vec<String> = rig_dsp::pedal::legacy::MODELS.iter().map(|m| m.id.to_string()).collect();
+    for id in if ids.is_empty() { &all[..] } else { ids } {
         let Some(m) = rig_dsp::pedal::legacy::model(id) else { continue };
         let params: Vec<Value> = m
             .params

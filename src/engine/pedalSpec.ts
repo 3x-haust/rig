@@ -1,6 +1,6 @@
 import type { CatalogPedal } from '../gear/catalog'
 import type { ParamDef } from '../gear/types'
-import { RoleView, familyOf, pedalParams, roleOf, shelvesOf, type Family } from './roles'
+import { DUAL, MODELS, MULTI, RoleView, familyOf, pedalParams, roleOf, selectorsOf, shelvesOf, type Family } from './roles'
 
 export type SpecParam = Omit<ParamDef, 'show'>
 
@@ -10,12 +10,14 @@ export interface PedalSpec {
   family: Family
   kind: string
   category: string
-  voicing: CatalogPedal['dsp']['voicing']
+  voicing: CatalogPedal['dsp']['voicing'] | Record<string, unknown>
   params: SpecParam[]
   roles: Record<string, string>
   legacy: { model: string; roles: Record<string, string> } | null
   cal: number
   shelves: { bassHz: number; trebleHz: number }
+  capture?: { path: string; conditioning: string[] }
+  selectors: { id: string; groups: string[][]; buttons?: string[] }[]
 }
 
 /** Catalog pedals the native engine can render with a hand-tuned legacy model instead of the generic family. */
@@ -72,11 +74,12 @@ export function pedalSpec(p: CatalogPedal, legacyParams?: (model: string) => Par
     family,
     kind: p.kind ?? 'pedal',
     category: p.category,
-    voicing: p.dsp.voicing,
+    voicing: MODELS[p.id] ? { ...p.dsp.voicing, model: MODELS[p.id].model } : MULTI[p.id] ? { ...p.dsp.voicing, selector: MULTI[p.id].selector } : DUAL[p.id] ? { ...p.dsp.voicing, dual: DUAL[p.id] } : p.dsp.voicing,
     params: params.map(({ show: _show, ...d }) => d),
     roles,
     legacy: lroles && model ? { model, roles: lroles } : null,
     cal: p.cal ?? 0,
     shelves: shelvesOf(p),
+    selectors: selectorsOf(p, params, roles),
   }
 }

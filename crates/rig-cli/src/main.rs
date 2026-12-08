@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+mod audit;
+
 use clap::{Parser, Subcommand};
 
 mod app_chain;
@@ -192,9 +194,19 @@ enum Cmd {
         #[arg(long)]
         json: Option<PathBuf>,
     },
-    /// Parameters of the legacy pedal models (JSON), as the app asks for them.
+    /// Parameters of the legacy pedal models (JSON), as the app asks for them; all of them without ids
+    /// (scripts/audit-specs.mjs).
     #[command(hide = true)]
     LegacyParams { ids: Vec<String> },
+    /// Render every control of every photo pedal and amp (chains from scripts/audit-specs.mjs) and report dead ones.
+    Audit {
+        #[arg(long)]
+        chains: PathBuf,
+        #[arg(long = "out")]
+        output: PathBuf,
+        #[arg(long, default_value_t = 0)]
+        threads: usize,
+    },
     /// CPU benchmark: realtime factor per model/IR at a given buffer size.
     Bench {
         /// Model/IR files (default: everything in the cache).
@@ -489,6 +501,10 @@ fn run() -> Result<(), String> {
             }
         }
         Cmd::Bench { files, block, rate, seconds } => bench(files, &cache, block, rate, seconds)?,
+        Cmd::Audit { chains, output, threads } => {
+            let n = if threads == 0 { std::thread::available_parallelism().map_or(4, |n| n.get()) } else { threads };
+            audit::run(&chains, &output, n)?;
+        }
         Cmd::Di { output, seconds, rate } => {
             let x = pluck((seconds * rate as f64) as usize, rate as f32);
             write_wav(&output, rate, &x, None)?;

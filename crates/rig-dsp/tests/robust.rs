@@ -194,8 +194,8 @@ fn continuous_parameter_sweeps_do_not_click() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Dynamics and envelope blocks detect on both channels together, as a stereo pedal or rack unit does.
-const LINKED: [&str; 8] = ["compressor", "comp", "limiter", "noise-gate", "gate", "wah", "around", "octave"];
+/// Dynamics, envelope and pitch-tracking blocks detect on both channels together, as a stereo pedal or rack unit does.
+const LINKED: [&str; 10] = ["compressor", "comp", "limiter", "noise-gate", "gate", "wah", "around", "octave", "synth", "freeze"];
 
 #[test]
 fn stereo_input_is_kept_stereo() {

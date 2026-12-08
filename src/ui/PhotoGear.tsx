@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Control } from '../gear/catalog'
 import type { ParamDef } from '../gear/types'
-import { controlIds, mainBypass, photoAngle, pointerAngle } from '../gear/params'
+import { controlIds, inertReason, mainBypass, photoAngle, pointerAngle } from '../gear/params'
 import { blockParams, gearInfo, gearTitle, type GearInfo } from '../gear/model'
 import { fmt, isStepped } from '../gear/format'
 import { usePhoto } from '../gear/photo'
@@ -264,7 +264,10 @@ export function PhotoGear({ block, ppi, onParam, onToggle, live = true }: PhotoG
       <img className="pg-photo" src={src} onError={onError} alt={name} width={W} height={H} draggable={false} decoding="async" />
       {controls.map((c, i) => {
         const id = ids[i]
-        const d = id ? defs.get(id) : undefined
+        const d0 = id ? defs.get(id) : undefined
+        const fixed = d0 ? inertReason(d0.id, bp.roles[d0.id] ?? d0.id, d0.options) : null
+        if (fixed) return null
+        const d = d0
         const value = id && d ? (block.values[id] ?? d.default) : 0
         switch (c.type) {
           case 'led': {

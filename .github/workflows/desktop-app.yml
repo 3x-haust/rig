@@ -2,7 +2,7 @@ name: desktop app
 
 on:
   push:
-    branches: [desktop, desktop-ui]
+    branches: [main, desktop, desktop-ui]
     paths:
       - "src/**"
       - "src-tauri/**"

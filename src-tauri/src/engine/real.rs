@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use parking_lot::Mutex;
 use rig_audio::blocks::builtin;
+use rig_audio::blocks::pedal::LazyModel;
 use rig_audio::rig_dsp::{self, PedalMap, PedalSpec};
 use rig_audio::PlayerMode as RigPlayerMode;
 
@@ -78,7 +79,14 @@ impl RealEngine {
         let factory: rig_audio::blocks::DspFactory = Arc::new(move |family: &str| {
             if let Some(id) = family.strip_prefix(PEDAL) {
                 let spec = lookup.lock().get(id).cloned()?;
-                return Some(Box::new(PedalMap::new(spec).build()) as Box<dyn rig_audio::Block>);
+                let map = PedalMap::new(spec);
+                return Some(match map.spec.capture.as_ref() {
+                    Some(c) => {
+                        let text: Arc<str> = Arc::from(std::fs::read_to_string(&c.path).ok()?);
+                        map.build_capture(Box::new(LazyModel::new(text)))
+                    }
+                    None => map.build(),
+                });
             }
             rig_dsp::create(family).or_else(|| builtin(family))
         });
@@ -249,8 +257,12 @@ impl EngineApi for RealEngine {
             let ps: PedalSpec = serde_json::from_value(raw).map_err(err)?;
             let ids: Vec<String> = ps.params.iter().map(|d| d.id.clone()).collect();
             let values: rig_dsp::Values = ps.params.iter().enumerate().map(|(i, d)| (d.id.clone(), b.params.get(i).map(|v| *v as f64).unwrap_or(d.default))).collect();
-            *family = format!("{PEDAL}{}", ps.id);
-            self.specs.lock().insert(ps.id.clone(), ps.clone());
+            let key = match ps.capture.as_ref() {
+                Some(c) => format!("{}|{}", ps.id, c.path),
+                None => ps.id.clone(),
+            };
+            *family = format!("{PEDAL}{key}");
+            self.specs.lock().insert(key, ps.clone());
             let map = PedalMap::new(ps);
             let sent = map.params(&values);
             b.params = sent.clone();

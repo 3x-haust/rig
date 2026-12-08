@@ -61,7 +61,7 @@ pub const fn choice(id: &'static str, label: &'static str, options: &'static [&'
     ParamInfo { id, label, unit: "", min: 0.0, max: (options.len() - 1) as f32, default, taper: Taper::Linear, kind: ParamKind::Choice, options }
 }
 
-static FAMILIES: [FamilyInfo; 20] = [
+static FAMILIES: [FamilyInfo; 24] = [
     fam::drive::INFO,
     fam::rat::INFO,
     fam::compressor::INFO,
@@ -78,6 +78,10 @@ static FAMILIES: [FamilyInfo; 20] = [
     fam::delay::INFO,
     fam::reverb::INFO,
     fam::octave::INFO,
+    fam::synth::INFO,
+    fam::freeze::INFO,
+    fam::ringmod::INFO,
+    fam::lofi::INFO,
     fam::volume::INFO,
     fam::volume::THRU_INFO,
     fam::around::INFO,
@@ -126,6 +130,10 @@ pub fn create(family_id: &str) -> Option<Box<dyn Block>> {
         "delay" => Box::new(fam::delay::DelayBlock::new()),
         "reverb" => Box::new(fam::reverb::Reverb::new()),
         "octave" => Box::new(fam::octave::Octave::new()),
+        "synth" => Box::new(fam::synth::Synth::new()),
+        "freeze" => Box::new(fam::freeze::Freeze::new()),
+        "ringmod" => Box::new(fam::ringmod::RingMod::new()),
+        "lofi" => Box::new(fam::lofi::Lofi::new()),
         "volume" => Box::new(fam::volume::Volume::new()),
         "thru" => Box::new(fam::volume::Thru),
         "around" => Box::new(fam::around::Around::new(None)),

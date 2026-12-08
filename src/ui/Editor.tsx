@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import * as A from '../app/actions'
 import { currentPreset, selection, setUi, useApp } from '../app/store'
 import { blockParams, gearInfo, gearTitle, irName, soundLabel, valueOf } from '../gear/model'
+import { inertReason } from '../gear/params'
 import { SOUNDS, capturesOf, type CatalogSound } from '../gear/catalog'
 import { fmt } from '../gear/format'
 import type { ParamDef } from '../gear/types'
@@ -86,8 +87,9 @@ function BigPhoto({ block, layout }: { block: Block; layout: Layout }) {
 
 function KnobArea({ block, layout }: { block: Block; layout: Layout }) {
   const bp = blockParams(block, modelInfo(block.id))
-  const knobs = bp.defs.filter((d) => !isSwitch(d))
-  const switches = bp.defs.filter(isSwitch)
+  const sound = bp.defs.filter((d) => !inertReason(d.id, bp.roles[d.id] ?? d.id, d.options))
+  const knobs = sound.filter((d) => !isSwitch(d))
+  const switches = sound.filter(isSwitch)
   const cell = layout.wide ? 112 : 88
   const photoW = layout.short ? 0 : layout.wide ? 760 : Math.min(Math.round(layout.mainW * 0.4), 460)
   const per = Math.max(3, Math.min(layout.wide ? 12 : 8, Math.floor((layout.mainW - photoW - 40) / cell)))

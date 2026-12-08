@@ -1,20 +1,22 @@
 //! cpal streams: the output callback owns the graph; a separate input stream (if any) feeds it through the bridge.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamInstant};
 
 use crate::bridge::{BridgeReader, BridgeWriter};
 use crate::graph::Graph;
-use crate::meters::AtomicF32;
+use crate::meters::{AtomicF32, DropoutCounters, DropoutWatch};
 use crate::rt::{flush_denormals, no_alloc, restore_fp_mode};
 
 #[derive(Default)]
 pub(crate) struct CpalStats {
-    pub xruns: AtomicU64,
+    pub dropouts: DropoutCounters,
+    /// CoreAudio reported a processor overload on either stream; the output callback counts it.
+    pub overload: AtomicBool,
     pub input_latency_ms: AtomicF32,
     pub output_latency_ms: AtomicF32,
 }
@@ -35,7 +37,7 @@ fn on_error(tx: FaultTx, stats: Arc<CpalStats>) -> impl FnMut(cpal::Error) + Sen
             cpal::ErrorKind::DeviceNotAvailable => StreamFault::Lost(msg),
             cpal::ErrorKind::StreamInvalidated | cpal::ErrorKind::DeviceChanged => StreamFault::Invalidated(msg),
             cpal::ErrorKind::Xrun => {
-                stats.xruns.fetch_add(1, Ordering::Relaxed);
+                stats.overload.store(true, Ordering::Relaxed);
                 StreamFault::Xrun
             }
             _ => StreamFault::Other(msg),
@@ -81,23 +83,18 @@ where
 {
     let cap = parts.graph.max_frames().max(4096);
     let (mut mono, mut l, mut r) = (vec![0.0f32; cap], vec![0.0f32; cap], vec![0.0f32; cap]);
-    let mut last: Option<StreamInstant> = None;
-    let mut calls = 0u32;
+    let mut last: Option<(StreamInstant, usize)> = None;
+    let mut watch = DropoutWatch::new(rate);
     move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
         let fp = flush_denormals();
         no_alloc(|| {
+            let start = Instant::now();
             let frames = data.len() / total;
             let ts = info.timestamp();
             let lat = ts.playback.duration_since(ts.callback).as_secs_f32() * 1000.0;
             stats.output_latency_ms.store(lat);
-            calls = calls.saturating_add(1);
-            if let Some(prev) = last.filter(|_| calls > 8) {
-                let gap = ts.callback.duration_since(prev).as_secs_f64();
-                if gap > 1.75 * frames as f64 / rate as f64 {
-                    stats.xruns.fetch_add(1, Ordering::Relaxed);
-                }
-            }
-            last = Some(ts.callback);
+            let missed = last.is_some_and(|(prev, n)| ts.callback.duration_since(prev).as_secs_f64() > 1.5 * n as f64 / rate as f64);
+            last = Some((ts.callback, frames));
             let mono_out = parts.channels.len() == 1;
             let mut off = 0;
             while off < frames {
@@ -116,6 +113,8 @@ where
                 }
                 off += n;
             }
+            let busy = start.elapsed().as_secs_f64() * rate as f64 / frames.max(1) as f64;
+            watch.after(&stats.dropouts, frames, busy, missed, stats.overload.swap(false, Ordering::Relaxed));
         });
         restore_fp_mode(fp);
     }

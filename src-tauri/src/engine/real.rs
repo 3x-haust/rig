@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
@@ -6,21 +6,35 @@ use std::time::Instant;
 
 use parking_lot::Mutex;
 use rig_audio::blocks::builtin;
+use rig_audio::rig_dsp::{self, PedalMap, PedalSpec};
 use rig_audio::PlayerMode as RigPlayerMode;
 
 use super::*;
 
-/// Wraps `rig_audio::Engine`. DSP circuits are not in rig-dsp yet, so every `dsp` block except
-/// `gain` runs as a unity gain stub; their knob values are kept out of the engine until they land.
+const PEDAL: &str = "pedal:";
+
+type Specs = Arc<Mutex<HashMap<String, PedalSpec>>>;
+
+/// A catalog pedal in the chain: knob values by control id and the block parameters last sent.
+struct PedalBlock {
+    map: PedalMap,
+    ids: Vec<String>,
+    values: rig_dsp::Values,
+    sent: Vec<f32>,
+}
+
+/// Wraps `rig_audio::Engine`. Catalog pedals run as `rig_dsp` pedal blocks built from the `PedalSpec`
+/// the UI sends; their knob values are turned into block parameters here, on the control side.
 pub struct RealEngine {
     rig: Arc<rig_audio::Engine>,
+    specs: Specs,
     sink: Arc<Mutex<Option<EventSink>>>,
     state: Mutex<State>,
 }
 
 #[derive(Default)]
 struct State {
-    stubs: HashSet<String>,
+    pedals: HashMap<String, PedalBlock>,
     master_db: f32,
     muted: bool,
     a4: f32,
@@ -59,9 +73,17 @@ fn built_in(id: &str, name: &str) -> bool {
 
 impl RealEngine {
     pub fn new() -> RealEngine {
-        let factory: rig_audio::blocks::DspFactory = Arc::new(|_family: &str| builtin("gain"));
+        let specs: Specs = Arc::new(Mutex::new(HashMap::new()));
+        let lookup = specs.clone();
+        let factory: rig_audio::blocks::DspFactory = Arc::new(move |family: &str| {
+            if let Some(id) = family.strip_prefix(PEDAL) {
+                let spec = lookup.lock().get(id).cloned()?;
+                return Some(Box::new(PedalMap::new(spec).build()) as Box<dyn rig_audio::Block>);
+            }
+            rig_dsp::create(family).or_else(|| builtin(family))
+        });
         let rig = Arc::new(rig_audio::Engine::with_factory(factory));
-        let engine = RealEngine { rig, sink: Arc::new(Mutex::new(None)), state: Mutex::new(State { a4: 440.0, ..Default::default() }) };
+        let engine = RealEngine { rig, specs, sink: Arc::new(Mutex::new(None)), state: Mutex::new(State { a4: 440.0, ..Default::default() }) };
         engine.spawn_events();
         engine
     }
@@ -215,21 +237,28 @@ impl EngineApi for RealEngine {
     }
 
     fn set_chain(&self, mut spec: ChainSpec) -> Result<ChainReport, String> {
-        let mut stubs = HashSet::new();
-        let fix = |b: &mut BlockSpec, stubs: &mut HashSet<String>| {
-            if let BlockKind::Dsp { family } = &b.kind {
-                if family != "gain" {
-                    stubs.insert(b.id.clone());
-                    b.params = vec![0.0];
-                }
-            }
-        };
+        let mut pedals = HashMap::new();
         for b in spec.pre.iter_mut().chain(spec.amp.iter_mut()).chain(spec.cab.iter_mut()).chain(spec.post.iter_mut()) {
-            fix(b, &mut stubs);
+            let BlockKind::Dsp { family, pedal } = &mut b.kind else { continue };
+            let Some(raw) = pedal.take() else {
+                if rig_dsp::create(family).is_none() && builtin(family).is_none() {
+                    *family = "thru".into();
+                }
+                continue;
+            };
+            let ps: PedalSpec = serde_json::from_value(raw).map_err(err)?;
+            let ids: Vec<String> = ps.params.iter().map(|d| d.id.clone()).collect();
+            let values: rig_dsp::Values = ps.params.iter().enumerate().map(|(i, d)| (d.id.clone(), b.params.get(i).map(|v| *v as f64).unwrap_or(d.default))).collect();
+            *family = format!("{PEDAL}{}", ps.id);
+            self.specs.lock().insert(ps.id.clone(), ps.clone());
+            let map = PedalMap::new(ps);
+            let sent = map.params(&values);
+            b.params = sent.clone();
+            pedals.insert(b.id.clone(), PedalBlock { map, ids, values, sent });
         }
         {
             let mut st = self.state.lock();
-            st.stubs = stubs;
+            st.pedals = pedals;
             st.master_db = spec.master_db;
             if st.muted || st.tuner {
                 spec.master_db = -120.0;
@@ -260,10 +289,21 @@ impl EngineApi for RealEngine {
     }
 
     fn set_param(&self, id: &str, index: usize, value: f32) -> Result<(), String> {
-        if self.state.lock().stubs.contains(id) {
-            return Ok(());
+        let mut st = self.state.lock();
+        let Some(p) = st.pedals.get_mut(id) else {
+            drop(st);
+            return self.rig.set_param(id, index, value).map_err(err);
+        };
+        let Some(key) = p.ids.get(index) else { return Ok(()) };
+        p.values.insert(key.clone(), value as f64);
+        let next = p.map.params(&p.values);
+        let changed: Vec<(usize, f32)> = next.iter().enumerate().filter(|(i, v)| p.sent.get(*i) != Some(*v)).map(|(i, v)| (i, *v)).collect();
+        p.sent = next;
+        drop(st);
+        for (i, v) in changed {
+            self.rig.set_param(id, i, v).map_err(err)?;
         }
-        self.rig.set_param(id, index, value).map_err(err)
+        Ok(())
     }
 
     fn set_bypass(&self, id: &str, enabled: bool) -> Result<(), String> {

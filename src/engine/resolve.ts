@@ -15,6 +15,9 @@
 
 import { PEDAL_BY_ID, SOUND_BY_ID, libraryUrls, type CatalogSound } from '../gear/catalog'
 import { familyOf, pedalParams } from '../gear/params'
+import { levelTaper } from '../gear/taper'
+import type { ParamDef } from '../gear/types'
+import { pedalSpec, type PedalSpec } from './pedalSpec'
 import { blockParams, gearInfo } from '../gear/model'
 import type { Block, Preset } from '../model/types'
 import type { BlockSpec, ChainSpec, ModelInfo } from './contract'
@@ -97,12 +100,34 @@ export interface Resolved {
 
 const neutral = (v: number | undefined, at: number) => v === undefined || Math.abs(v - at) < 1e-6
 
+let legacy: Record<string, ParamDef[]> = {}
+const specs = new Map<string, PedalSpec>()
+
+export function setLegacyParams(m: Record<string, ParamDef[]>) {
+  legacy = m
+  specs.clear()
+}
+
+function specOf(id: string) {
+  let s = specs.get(id)
+  if (!s) {
+    const p = PEDAL_BY_ID.get(id)
+    if (!p) return null
+    s = pedalSpec(p, (model) => legacy[model])
+    specs.set(id, s)
+  }
+  return s
+}
+
 function circuit(b: Block): BlockSpec | null {
   const p = PEDAL_BY_ID.get(b.gear)
-  if (!p) return null
+  const pedal = specOf(b.gear)
+  if (!p || !pedal) return null
   const defs = pedalParams(p).params
-  return { id: b.id, kind: 'dsp', family: familyOf(p), params: defs.map((d) => b.values[d.id] ?? d.default), enabled: b.on }
+  return { id: b.id, kind: 'dsp', family: familyOf(p), pedal, params: defs.map((d) => b.values[d.id] ?? d.default), enabled: b.on }
 }
+
+const knobDb = (v: number, per = 2.4) => (v - 5) * per
 
 export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, infos: Record<string, ModelInfo | undefined>): Resolved {
   const pending: string[] = []
@@ -146,7 +171,7 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
     if (!neutral(input, 0)) out.push({ id: `${b.id}:in`, kind: 'dsp', family: 'gain', params: [input], enabled: b.on })
     out.push(m)
     const eq = [b.values.x_bass ?? 0, b.values.x_mid ?? 0, b.values.x_treble ?? 0, b.values.x_output ?? 0]
-    if (eq.some((v) => !neutral(v, 0))) out.push({ id: `${b.id}:eq`, kind: 'dsp', family: 'tone3', params: eq, enabled: b.on })
+    if (eq.some((v) => !neutral(v, 0))) out.push({ id: `${b.id}:eq`, kind: 'dsp', family: 'amp-eq', params: [eq[0], eq[1], eq[2], 0, 10 ** (eq[3] / 20)], enabled: b.on })
     return out
   }
 
@@ -172,10 +197,11 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
       const conditioned = (infos[b.id]?.params.length ?? 0) > 0
       const gainDb = (conditioned ? 0 : (val('gain', 5) - 5) * 2.4) + (b.values.x_input ?? 0)
       const gate = b.values.x_gate ?? 0
-      if (gate > 0) pre.push({ id: `${b.id}:gate`, kind: 'dsp', family: 'noise-gate', params: [gate], enabled: b.on })
+      if (gate > 0) pre.push({ id: `${b.id}:gate`, kind: 'dsp', family: 'noise-gate', params: [-90 + gate * 6], enabled: b.on })
       if (!neutral(gainDb, 0)) pre.push({ id: `${b.id}:in`, kind: 'dsp', family: 'gain', params: [gainDb], enabled: b.on })
       const tone = [val('bass', 5), val('mid', 5), val('treble', 5), val('presence', 5), val('master', 6)]
-      if (tone.some((v, i) => !neutral(v, i === 4 ? 6 : 5))) post.unshift({ id: `${b.id}:tone`, kind: 'dsp', family: 'amp-tone', params: tone, enabled: b.on })
+      if (tone.some((v, i) => !neutral(v, i === 4 ? 6 : 5)))
+        post.unshift({ id: `${b.id}:tone`, kind: 'dsp', family: 'amp-eq', params: [knobDb(tone[0]), knobDb(tone[1]), knobDb(tone[2]), knobDb(tone[3], 2), levelTaper(tone[4] / 10) / levelTaper(0.6)], enabled: b.on })
     } else pending.push(b.id)
   }
 

@@ -10,8 +10,11 @@ export interface ChainSpec {
   masterDb: number
 }
 
+import type { PedalSpec } from './pedalSpec'
+import type { ParamDef } from '../gear/types'
+
 export type BlockKind =
-  | { kind: 'dsp'; family: string }
+  | { kind: 'dsp'; family: string; pedal?: PedalSpec }
   | { kind: 'model'; json?: string; path?: string; slim?: number; normalize?: boolean }
   | { kind: 'ir'; path?: string; samples?: { sampleRate: number; channels: number[][] }; normalize?: boolean }
 
@@ -192,6 +195,7 @@ export interface Commands {
   engine_stop: [Record<string, never>, null]
   engine_status: [Record<string, never>, EngineStatus]
   engine_set_chain: [{ spec: ChainSpec }, ChainReport]
+  engine_legacy_params: [{ ids: string[] }, Record<string, ParamDef[]>]
   engine_set_param: [{ id: string; index: number; value: number }, null]
   engine_set_bypass: [{ id: string; enabled: boolean }, null]
   engine_set_input_gain: [{ db: number }, null]

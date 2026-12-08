@@ -1,6 +1,8 @@
 import { call, onMenu, onOpenFiles, onSettingsChanged } from '../engine/bridge'
 import { startFrames } from '../engine/frames'
 import { startSync } from '../engine/sync'
+import { setLegacyParams } from '../engine/resolve'
+import { LEGACY_OF } from '../engine/pedalSpec'
 import { ensureGear } from '../gear/catalog'
 import { factoryPresets } from '../model/factory'
 import { chainOf } from '../model/types'
@@ -102,6 +104,9 @@ export async function boot() {
   autoLinkIfEmpty()
   applyZoom()
   startFrames()
+  await call('engine_legacy_params', { ids: [...new Set(Object.values(LEGACY_OF))] })
+    .then(setLegacyParams)
+    .catch(() => undefined)
   startSync()
   installAudioEvents()
   installKeys()

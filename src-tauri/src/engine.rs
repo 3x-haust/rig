@@ -60,6 +60,8 @@ fn yes() -> bool {
 pub enum BlockKind {
     Dsp {
         family: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pedal: Option<serde_json::Value>,
     },
     #[serde(rename_all = "camelCase")]
     Model {
@@ -532,6 +534,45 @@ pub async fn engine_player(engine: State<'_, Engine>, cmd: PlayerCommand) -> Res
     tauri::async_runtime::spawn_blocking(move || api.player(cmd)).await.map_err(|e| e.to_string())?
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyParamDef {
+    pub id: String,
+    pub label: String,
+    pub min: f64,
+    pub max: f64,
+    pub default: f64,
+    pub step: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+}
+
+#[tauri::command]
+pub fn engine_legacy_params(ids: Vec<String>) -> std::collections::HashMap<String, Vec<LegacyParamDef>> {
+    ids.into_iter()
+        .filter_map(|id| {
+            let m = rig_audio::rig_dsp::pedal::legacy::model(&id)?;
+            let params = m
+                .params
+                .iter()
+                .map(|p| LegacyParamDef {
+                    id: p.id.into(),
+                    label: p.label.into(),
+                    min: p.min,
+                    max: p.max,
+                    default: p.default,
+                    step: p.step,
+                    kind: (p.min == 0.0 && p.max == 1.0 && p.step == 1.0).then(|| "switch".into()),
+                    unit: p.db.then(|| "dB".into()),
+                })
+                .collect();
+            Some((id, params))
+        })
+        .collect()
+}
+
 #[tauri::command]
 pub fn engine_frames(engine: State<'_, Engine>, on: bool) {
     engine.frames.store(on, Ordering::Relaxed)
@@ -606,6 +647,21 @@ mod real_tests {
         e.set_bypass("b", false).unwrap();
         assert!(!e.status().running);
         assert!(!e.hosts().is_empty());
+    }
+    #[test]
+    fn real_pedal_from_spec() {
+        let fixtures: serde_json::Value = serde_json::from_str(include_str!("../../crates/rig-dsp/tests/fixtures/cases.json")).unwrap();
+        let ts9 = fixtures["specs"].as_object().unwrap().values().find(|s| s["legacy"].is_object()).cloned().unwrap();
+        let n = ts9["params"].as_array().unwrap().len();
+        let e = RealEngine::new();
+        let spec = ChainSpec {
+            pre: vec![BlockSpec { id: "p1".into(), kind: BlockKind::Dsp { family: ts9["family"].as_str().unwrap().into(), pedal: Some(ts9) }, params: vec![5.0; n], enabled: true, trails: None }],
+            ..Default::default()
+        };
+        let r = e.set_chain(spec).unwrap();
+        assert!(r.blocks[0].ok, "{:?}", r.blocks[0].error);
+        e.set_param("p1", 0, 9.0).unwrap();
+        e.set_bypass("p1", false).unwrap();
     }
 }
 

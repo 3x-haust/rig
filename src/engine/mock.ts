@@ -95,6 +95,8 @@ export function installMock() {
           return win ? [{ id: 'asio', name: 'ASIO', default: true }, { id: 'wasapi', name: 'WASAPI', default: false }] : [{ id: 'coreaudio', name: 'CoreAudio', default: true }]
         case 'engine_devices':
           return DEVICES.filter((d) => !a.host || d.host === a.host)
+        case 'engine_legacy_params':
+          return {}
         case 'engine_start':
           return start(a.config as StreamConfig)
         case 'engine_stop':

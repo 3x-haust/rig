@@ -73,6 +73,7 @@ macro_rules! commands {
             engine::engine_metronome,
             engine::engine_player,
             engine::engine_frames,
+            engine::engine_legacy_params,
             engine::engine_open_driver_panel,
             store::store_load,
             store::store_save,

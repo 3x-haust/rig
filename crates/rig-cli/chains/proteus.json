@@ -1,0 +1,4 @@
+{
+  "amp": { "id": "drive", "kind": "model", "path": "cache:models/TS9_DriveKnob.json", "params": [0.7] },
+  "cab": { "id": "cab", "kind": "ir", "path": "cache:irs/mesa.wav" }
+}

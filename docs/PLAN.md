@@ -142,3 +142,6 @@
 - 작업 폴더: ~/Personal/rig-wt/desktop (branch desktop). 엔진 rig-wt/engine(desktop-engine), 페달 회로 rig-wt/dsp(desktop-dsp), 설계 문서 desktop/docs/design
 - 순서: 엔진·회로·설계 동시 → 설계 확인 → Tauri 화면 → 윈도우 빌드(CI)·배포
 - 12-08 설계서 확정(desktop 브랜치 docs/design/desktop-ux.md): 창 자체가 기기 한 대, 저장은 ⌘S 직접(번호 빨강), 루퍼·녹음은 v1.1. 화면 작업 시작 rig-wt/ui(desktop-ui)
+- 12-08 데스크톱 1차 완성(desktop 브랜치 938fa29): 엔진(rig-audio·rig-models-sys·rig-cli)·페달 회로(rig-dsp, 웹 비교 328건)·Tauri 화면 합침, CI 맥·윈도우(ASIO) 통과. 맥 앱: rig-wt/desktop/target/release/bundle/macos/RIG.app
+  - 남은 일: 실제 인터페이스로 지연 측정(사용자 장비 대기), 윈도우 실기기 시험, 메트로놈 소리(엔진에 없음), MIDI, 캡처 만들기, 서명·배포·자동 업데이트, 앰프 두 채널 노브 묶어 보이기, TONE3000 데스크톱 리디렉트 등록(http://127.0.0.1:47615/callback)
+  - 디스크 거의 꽉 참(12-08 34GB 남음) → 워크트리 target 하나만 유지

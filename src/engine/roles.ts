@@ -79,6 +79,80 @@ export const MULTI: Record<string, { selector: string; options?: string[] }> = {
   'eventide-modfactor': { selector: 'type', options: ['Chorus', 'Phaser', 'Q-Wah', 'Flanger', 'ModFilter', 'Rotary', 'TremoloPan', 'Vibrato', 'Undulator', 'RingMod'] },
 }
 
+interface DualPart {
+  family?: string
+  ids?: string[]
+  shared?: string[] | 'all'
+  roles?: Record<string, string>
+  voicing?: Record<string, unknown>
+}
+
+/**
+ * Pedals with two engines (crates/rig-dsp/src/pedal/map.rs `DualMap`): B is built from `b.ids` (plus
+ * `shared`) as a pedal of `b.family`, switched by `on` (A by `a_on`; `!x` = when x is off) and routed by
+ * `order`, whose positions map through `orders` (0 A→B, 1 B→A, 2 parallel). Without own controls B is a
+ * copy of A; `timeScale` 0.75 puts a copied delay at a dotted eighth against A's quarter (the classic
+ * dual-delay setting; the units store any time for B, so this is a stand-in).
+ */
+export const DUAL: Record<string, { a_on?: string; on?: string; order?: string; orders?: number[]; select?: { id: string; a: number[]; b: number[]; order: number[] }; a?: DualPart; b: DualPart }> = {
+  'boss-dd500': { on: 'bypass_2', b: { shared: 'all', voicing: { timeScale: 0.75 } } },
+  'keeley-halo': { on: 'bypass_2', b: { shared: 'all', voicing: { timeScale: 0.75 } } },
+  'strymon-bigsky-mx': { on: 'bypass_2', b: { shared: 'all', roles: { predelay: 'util' } } },
+  'chasebliss-dark-world': { on: 'bypass_2', order: 'routing', orders: [2, 0, 1], a: { roles: { mode_2: 'util' } }, b: { shared: 'all', roles: { mode: 'util', mode_2: 'mode' } } },
+  'chasebliss-mood': { on: 'bypass_2', order: 'routing', orders: [2, 0, 0], a: { roles: { mode_2: 'util', modify_2: 'util' } }, b: { family: 'freeze', ids: ['mode_2', 'modify_2', 'length', 'mix', 'clock'], roles: { mode_2: 'mode', modify_2: 'character', length: 'decay', clock: 'rate' } } },
+  'chasebliss-mood-mk2': { on: 'bypass_2', order: 'routing', orders: [2, 0, 0], a: { roles: { mode_2: 'util', modify_2: 'util' } }, b: { family: 'freeze', ids: ['mode_2', 'modify_2', 'length', 'mix', 'clock'], roles: { mode_2: 'mode', modify_2: 'character', length: 'decay', clock: 'rate' } } },
+  'wampler-dualfusion': { a_on: 'bypass', on: 'bypass_2', order: 'routing', orders: [1, 2, 0], b: { ids: ['gain_2', 'volume_2', 'tone_2', 'voice_2'], roles: { gain_2: 'gain', volume_2: 'level', tone_2: 'tone', voice_2: 'voice' } } },
+  'source-audio-ventris': { select: { id: 'routing', a: [1, 1, 0], b: [0, 1, 1], order: [0, 0, 0] }, b: { shared: 'all' } },
+  'strymon-flint-v2': { on: 'bypass_2', b: { family: 'reverb', ids: ['decay', 'reverb', 'mix', 'color'], roles: { reverb: 'type', color: 'tone' } } },
+  'keeley-super-mod-workstation': { on: 'bypass_2', b: { ids: ['mode_2', 'level_2', 'rate_2', 'depth_2', 'morph_2'], roles: { mode_2: 'mode', level_2: 'mix', rate_2: 'rate', depth_2: 'depth', morph_2: 'character' } } },
+  'ua-max': { on: 'bypass_2', a: { roles: { type_2: 'util' } }, b: { shared: 'all', roles: { type: 'util', type_2: 'voice' } } },
+  'ua-del-verb': { a_on: 'bypass', on: 'bypass_2', a: { family: 'delay-digital', roles: { color: 'tone', type: 'type' } }, b: { family: 'reverb', ids: ['level', 'type_2'], roles: { level: 'mix', type_2: 'type' } } },
+  'source-audio-collider': { a_on: 'bypass', on: 'bypass_2', b: { family: 'reverb', shared: 'all', roles: { time: 'decay', feedback: 'util', subdivision: 'util' } } },
+  'keeley-monterey': { on: 'bypass_2', order: 'order', b: { family: 'multi', ids: ['mode', 'depth', 'rate', 'level_2'], roles: { level_2: 'level' }, voicing: { selector: 'mode' } } },
+  'keeley-dark-side': { on: 'bypass_2', order: 'order', b: { family: 'multi', ids: ['mode', 'depth', 'rate', 'level_2', 'blend'], roles: { level_2: 'level', blend: 'mix' }, voicing: { selector: 'mode' } } },
+  'keeley-aria': { on: 'bypass_2', order: 'order', b: { family: 'overdrive-soft', ids: ['drive', 'level_2', 'tone_2', 'drive_range'], roles: { drive: 'gain', level_2: 'level', tone_2: 'tone', drive_range: 'gain' } } },
+  'xotic-acplus': { on: 'bypass_2', order: 'order', b: { ids: ['gain_2', 'volume_2', 'boost'], roles: { gain_2: 'gain', volume_2: 'level', boost: 'boost_on' } } },
+  'xotic-bbplus': { on: 'bypass_2', order: 'order', b: { family: 'overdrive-amp', ids: ['gain_2', 'volume_2', 'bass', 'mid', 'treble', 'comp_2'], roles: { gain_2: 'gain', volume_2: 'level', comp_2: 'clip' } } },
+  'jhs-double-barrel-v4': { on: 'bypass_2', order: 'order', b: { ids: ['drive_2', 'volume_2', 'tone_2', 'gain_2'], roles: { drive_2: 'gain', volume_2: 'level', tone_2: 'tone', gain_2: 'gain' } } },
+  'tech21-flyrig-5': { on: 'bypass_3', orders: [1], a: { roles: { bypass_2: 'sat_on' } }, b: { family: 'overdrive-amp', ids: ['drive_2', 'tone', 'level_3', 'boost', 'boost_2'], roles: { drive_2: 'gain', level_3: 'level', boost_2: 'boost_on' } } },
+  'analogman-ardx20': { a_on: '!ab', on: 'ab', b: { ids: ['time_2', 'feedback_2', 'level_2'], roles: { time_2: 'time', feedback_2: 'feedback', level_2: 'mix' } } },
+  'earthquaker-disaster-transport-sr': { a_on: 'delay_a', on: 'delay_b', b: { ids: ['time_2', 'feedback_2', 'mix_2'], roles: { time_2: 'time', feedback_2: 'feedback', mix_2: 'mix' } } },
+  'mooer-ocean-machine': {
+    a_on: 'delay_a',
+    a: { roles: { delay_a_type: 'mode', time_2: 'time', feedback_2: 'feedback', tone_3: 'tone', mix_3: 'mix' } },
+    b: {
+      ids: ['time', 'feedback', 'tone_2', 'mix_2', 'delay_b_type', 'delay_b', 'reverb', 'shimmer', 'decay', 'tone', 'mix', 'reverb_type'],
+      roles: { delay_b_type: 'mode', tone_2: 'tone', mix_2: 'mix' },
+      voicing: { dual: { a_on: 'delay_b', on: 'reverb', a: { roles: { shimmer: 'util', decay: 'util', tone: 'util', mix: 'util', reverb_type: 'util' } }, b: { family: 'reverb', ids: ['shimmer', 'decay', 'tone', 'mix', 'reverb_type'], roles: { shimmer: 'character', reverb_type: 'type' } } } },
+    },
+  },
+}
+
+/** Per-pedal role corrections the generic naming rules get wrong. */
+const ROLE_FIX: Record<string, Record<string, string>> = {
+  'line6-helix': { bypass_2: 'util' },
+  'line6-helix-lt': { bypass_2: 'util' },
+  'analogman-ardx20': { ab: 'switch' },
+  'earthquaker-disaster-transport-sr': { delay_a: 'switch', delay_b: 'switch' },
+  'mooer-ocean-machine': { delay_a: 'switch', delay_b: 'switch', reverb: 'switch', delay_a_type: 'mode', delay_b_type: 'mode' },
+  'ua-del-verb': { bypass: 'switch', bypass_2: 'switch' },
+  'source-audio-collider': { bypass: 'switch', bypass_2: 'switch' },
+  'wampler-dualfusion': { bypass: 'switch', bypass_2: 'switch', routing: 'order' },
+  'source-audio-ventris': { routing: 'order' },
+  'chasebliss-dark-world': { routing: 'order' },
+  'chasebliss-mood': { routing: 'order' },
+  'chasebliss-mood-mk2': { routing: 'order' },
+  'strymon-volante': { ...Object.fromEntries([1, 2, 3, 4].flatMap((k) => [[`playback_${k}`, `head_${k}`], [`feedback_${k}`, `regen_${k}`]])), speed: 'tape_speed' },
+  'chasebliss-generation-loss-mk2': { volume: 'level' },
+  'line6-fm4': { mode_2: 'character' },
+  'danelectro-back-talk': { speed: 'time' },
+  'chasebliss-warped-vinyl-mk2': { shape_2: 'character' },
+  'vox-bigbadwah': { drive: 'gain' },
+  'keeley-compressor-4-knob': { clipping: 'input' },
+  'xotic-acplus': { comp: 'clip' },
+  'xotic-bbplus': { comp: 'clip' },
+}
+
 const FAMILY_FIX: Record<string, Family> = { 'source-audio-mercury': 'flanger' }
 
 export function familyOf(p: CatalogPedal): Family {
@@ -163,6 +237,10 @@ const ALIAS: Record<string, string> = {
   himids: 'himid',
   hi_mid: 'himid',
   low_mid_freq: 'lomid_freq',
+  lo_mids: 'lomid',
+  lo_mid_freq: 'lomid_freq',
+  hi_mids: 'himid',
+  hi_mid_freq: 'himid_freq',
   high_mid_freq: 'himid_freq',
   mid_boost: 'mid_boost',
   bump: 'mid_boost',
@@ -407,6 +485,7 @@ function sectionRole(n: string, type: string | undefined, names: string[], fam?:
   }
   const m = n.match(/^(?:bypass|on)_?(.*)$/)
   const what = m ? m[1] : n
+  if (/^boost_\d$/.test(n)) return 'boost_on'
   if (!m && n !== 'boost' && n !== 'distortion') return null
   if (/^(drive|tremolo|doubletracker|distortion|a)$/.test(what)) return 'core_on'
   if (/^(boost)$/.test(what)) return names.some((x) => /drive2|volume2|tone2/.test(x)) ? 'stage2_on' : 'boost_on'
@@ -637,6 +716,14 @@ export function photoAngle(c: Control, n?: number) {
 
 const AMP_DECOR = /^(power|standby|output|impedance|ohms|speaker_out|bias|line_out|di_.*)(_\d)?$/
 
+/** The type names a TYPE/MODE encoder steps through, read off the LEDs around it. */
+function ledNames(p: CatalogPedal) {
+  return (p.controls ?? [])
+    .filter((c) => c.type === 'led' && c.label && /_led(_\d+)?$/.test(c.param ?? '') && !/^(on|tap|preset|status|option|a|b|infinite|peak|tempo|repeat|fav|speed|delay|reverb|boost|plexi|sansamp|drift|inductor|type)_/.test(c.param ?? ''))
+    .map((c) => c.label!)
+    .filter((l) => !/^(on|on \/ off|tap|beat|status|preset|option|peak|tempo|a|b|infinite|\d+|bypass|check)$/i.test(l.trim()))
+}
+
 export function pedalParams(p: CatalogPedal): PedalParams {
   const fam = familyOf(p)
   const params: ParamDef[] = []
@@ -650,14 +737,14 @@ export function pedalParams(p: CatalogPedal): PedalParams {
   const model = MODELS[p.id]
   for (const { c, id } of cs) {
     const base = roleOf(fam, c.param || id, names, c.label, c.type)
-    const role = model ? (base === 'util' && !model.live?.includes(id) ? 'util' : id) : amp ? ampRole(amp, c.param || id, base) : base
+    const role = ROLE_FIX[p.id]?.[id] ?? (model ? (base === 'util' && !model.live?.includes(id) ? 'util' : id) : amp ? ampRole(amp, c.param || id, base) : base)
     const label = (c.label || SHORT[c.param ?? ''] || (c.param ?? id).replace(/_/g, ' ')).toUpperCase()
     let def: ParamDef
     if (c.type === 'switch' || c.type === 'button' || c.type === 'footswitch') {
       const n = c.type === 'switch' ? Math.max(2, c.positions ?? c.options?.length ?? 2) : 2
       const at = c.type === 'switch' ? photoIndex(c, n) : 0
       def = { id, label, min: 0, max: n - 1, default: SECTION.has(role) ? 1 : at, step: 1, kind: c.type === 'switch' ? (n > 3 ? 'knob' : 'switch') : 'button', options: c.options }
-    } else if (c.type === 'knob' && (c.positions ?? 0) > 2) {
+    } else if (c.type === 'knob' && (c.positions ?? 0) >= 2) {
       const n = c.positions!
       def = { id, label, min: 0, max: n - 1, default: photoIndex(c, n), step: 1, kind: 'knob', options: c.options?.length === n && c.options.some(Boolean) ? c.options : undefined }
     } else if (c.type === 'slider' && (role.startsWith('band:') || (fam === 'eq-graphic' && (role === 'level' || role === 'gain')))) {
@@ -667,6 +754,8 @@ export function pedalParams(p: CatalogPedal): PedalParams {
       const t = Math.min(Math.max(c.type === 'knob' && p.kind !== 'amp' ? photoT(c) : typeof c.value === 'number' ? clamp(c.value, 0, 1) : (ROLE_DEFAULT[role] ?? 5) / 10, FLOOR[role] ?? 0), CEIL[role] ?? 1)
       def = k(id, label, Math.round(t * 100) / 10, kind ? { kind } : {})
     }
+    const leds = ledNames(p)
+    if (c.type === 'knob' && !c.positions && (role === 'type' || role === 'mode') && leds.length >= 3) def = { id, label, min: 0, max: leds.length - 1, default: 0, step: 1, kind: 'knob', options: leds }
     const opts = model?.options?.[id]
     if (opts && def.max - def.min + 1 === opts.length) def.options = opts
     const multi = MULTI[p.id]
@@ -724,9 +813,13 @@ function ampRole(a: AmpContext, name: string, role: string) {
   if (/^(channel|channel_\d|ch\d|channel_select)$/.test(n)) return 'channel'
   if (/^mute$/.test(n)) return 'mute'
   if (/^(pad|input_mode)$/.test(n)) return 'pad'
-  if (/^(shift|mid_lean_bold|scoop)$/.test(n)) return 'scoop'
+  if (/^(shift|scoop|contour(_\d)?)$/.test(n)) return 'scoop'
+  if (n === 'mid_lean_bold') return 'switch'
+  if (n === 'mod') return 'mod'
   if (/^(limiter|compressor|compression|comp_on)$/.test(n)) return 'amount'
   if (/^(noise_gate)$/.test(n)) return 'gate'
+  if (/^eq_(250hz|500hz|1_5khz|3khz)$/.test(n)) return { eq_250hz: 'lomid', eq_500hz: 'mid', eq_1_5khz: 'himid', eq_3khz: 'presence' }[n]!
+  if (/^solo(_\d)?$/.test(n) && role !== 'channel') return 'solo'
   if (/^(fx_loop|loop|loop_volume|channel_insert|midi_program|shift_copy|cabinet_bypass|vu_meter|balance|crossover|biamp|bridge|preamp_defeat)$/.test(n)) return 'util'
   return role
 }
@@ -738,13 +831,30 @@ function ampRole(a: AmpContext, name: string, role: string) {
 export function selectorsOf(p: CatalogPedal, params: ParamDef[], roles: Record<string, string>) {
   if (p.kind !== 'amp') return []
   const ids = params.map((d) => d.id)
-  const out: { id: string; groups: string[][] }[] = []
-  const sel = params.find((d) => roles[d.id] === 'channel' && d.step === 1 && d.max >= 1)
+  const out: { id: string; groups: string[][]; buttons?: string[] }[] = []
+  const num = (id: string) => Number(id.match(/(\d)$/)?.[1] ?? 1)
+  const buttons = params.filter((d) => roles[d.id] === 'channel' && d.step === 1 && d.max - d.min === 1 && /^(channel|ch)_?\d?$/.test(d.id))
+  const sel = buttons.length >= 2 ? undefined : params.find((d) => roles[d.id] === 'channel' && d.step === 1 && d.max >= 1)
+  if (buttons.length >= 2) {
+    const others = ids.filter((id) => roles[id] !== 'channel')
+    const groups = buttons.map((b) => (num(b.id) === 1 ? others.filter((id) => !/_\d$/.test(id) && ids.includes(`${id}_2`)) : others.filter((id) => id.endsWith(`_${num(b.id)}`))))
+    if (groups.filter((g) => g.length).length > 1) out.push({ id: buttons[0].id, buttons: buttons.map((b) => b.id), groups })
+  }
   if (sel) {
     const n = Math.round(sel.max - sel.min) + 1
     const suffixed = (k: number) => ids.filter((id) => id !== sel.id && roles[id] !== 'channel' && (k === 0 ? !/_\d$/.test(id) && ids.includes(`${id}_2`) : id.endsWith(`_${k + 1}`)))
     const groups = Array.from({ length: n }, (_, k) => suffixed(k))
+    // An unsuffixed control set among channel k's knobs on the panel (Bassman 800 MID FREQ) is channel k's.
+    for (const [i, id] of ids.entries()) {
+      if (/_\d$/.test(id) || roles[id] === 'channel' || groups.some((g) => g.includes(id))) continue
+      const k = groups.findIndex((g, gi) => gi > 0 && ids.slice(0, i).some((x) => g.includes(x)) && ids.slice(i + 1).some((x) => g.includes(x)))
+      if (k > 0) groups[k].push(id)
+    }
     if (groups.filter((g) => g.length).length > 1) out.push({ id: sel.id, groups })
+  }
+  for (const d of params) {
+    const ab = d.id.match(/^(.+)_([a-z]+)_([a-z]+)$/)
+    if (ab && d.step === 1 && ids.includes(`${ab[1]}_${ab[2]}`) && ids.includes(`${ab[1]}_${ab[3]}`)) out.push({ id: d.id, groups: [[`${ab[1]}_${ab[2]}`], [`${ab[1]}_${ab[3]}`]] })
   }
   for (const d of params) {
     const m = d.id.match(/^(.+)_(select|ab)$/)
@@ -754,6 +864,12 @@ export function selectorsOf(p: CatalogPedal, params: ParamDef[], roles: Record<s
   }
   return out
 }
+
+/** A switch sharing a knob's role (DRIVE ON, CONTOUR, a second BRIGHT) moves that role a third of the way. */
+const SWITCH_STEP = 0.3
+
+/** Roles whose first control picks a voicing by position or label: a knob sharing the role stays second. */
+const PICKS = new Set(['mode', 'type', 'voice', 'clip', 'channel', 'subdiv', 'character', 'gain_range'])
 
 export class RoleView {
   private byRole = new Map<string, ParamDef[]>()
@@ -768,6 +884,7 @@ export class RoleView {
       list.push(d)
       this.byRole.set(r, list)
     }
+    for (const [r, l] of this.byRole) if (!PICKS.has(r)) l.sort((a, b) => Number(a.step === 1) - Number(b.step === 1))
   }
   has(role: string) {
     return this.byRole.has(role)
@@ -788,8 +905,9 @@ export class RoleView {
     const d = list?.[i]
     if (!d) return fallback
     let t = this.tOf(role, d, this.values[d.id] ?? d.default)
+    if (i === 0 && role.endsWith('_on')) return Math.max(t, ...list!.map((o) => this.tOf(role, o, this.values[o.id] ?? o.default)))
     if (i === 0 && list!.length > 1)
-      for (const o of list!.slice(1)) if (o.step !== 1) t += this.tOf(role, o, this.values[o.id] ?? o.default) - this.tOf(role, o, o.default)
+      for (const o of list!.slice(1)) t += (o.step === 1 ? SWITCH_STEP : 1) * (this.tOf(role, o, this.values[o.id] ?? o.default) - this.tOf(role, o, o.default))
     return clamp(t, 0, 1)
   }
   rawAt(role: string, i: number) {
@@ -835,13 +953,17 @@ const INERT: [RegExp, string][] = [
 export function inertReason(id: string, role: string, options?: (string | null | undefined)[]): string | null {
   const opts = (options ?? []).filter(Boolean).map((o) => String(o).toUpperCase())
   if (opts.length > 1 && opts.every((o) => /^(UN)?LATCH$|^MOMENTARY$|^BYPASS$|^ALT$/.test(o))) return 'footswitch latch or momentary behaviour'
+  if (opts.length > 1 && opts.every((o) => /^(VIBRATO|TONEPRINT|LATCH)$/.test(o))) return 'footswitch latch behaviour; TONEPRINT loads a user-made preset over USB'
   if (opts.length > 1 && opts.every((o) => /^(MUTE|REDUCTION)$/.test(o))) return 'what the footswitch does (MUTE turns it into a tuner mute)'
   if (/^(encoder_\d|joystick|expression|page_(left|right)|home|view|action)$/.test(id)) return 'screen navigation on the unit'
   if (/^phones(_\d)?$/.test(id)) return 'headphone output level'
+  if (/^(ch\d|bank)$/.test(id) && role !== 'util') return 'preset or bank selection on the unit'
   if (/^(drums|rhythm_level|bass)$/.test(id) && role === 'character') return 'backing band level (RIG does not generate the accompaniment)'
   if (/^(bypass_button|fs_\d|fs_[a-d])$/.test(id) && role !== 'util') return 'preset or bank selection on the unit'
+  if (role === 'solo') return 'solo level: acts only while the solo footswitch (not on the panel) is pressed'
   if (role === 'ramp') return 'acts only while the effect is switched on or between speeds (rise/ramp time)'
   if (role !== 'util' && !/^(momentary|latch|tap|tempo|flex)$/.test(id)) return null
+  if (/^bypass_\d$/.test(id)) return 'footswitch assigned per preset on the unit'
   const n = id.toLowerCase()
   return INERT.find(([re]) => re.test(n))?.[1] ?? 'no effect on the sound'
 }

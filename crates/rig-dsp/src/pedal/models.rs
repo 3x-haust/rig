@@ -163,7 +163,7 @@ fn micro_synth(r: &RoleView) -> Vec<f32> {
     p.set("res", exp_map(0.7, 14.0, r.t("q", 0.2)));
     p.set("sweep", 1.0).set("sweep_from_hz", exp_map(120.0, 5000.0, r.t("start_freq", 0.4))).set("sweep_to_hz", exp_map(120.0, 5000.0, r.t("stop_freq", 0.6)));
     p.set("sweep_s", exp_map(3.0, 0.02, r.t("rate", 0.8)));
-    p.set("trigger_db", -6.0 - 54.0 * r.t("trigger", 0.3));
+    p.set("trigger_db", -66.0 * r.t("trigger", 0.3));
     p.set("out", 1.4);
     p.into_vec()
 }

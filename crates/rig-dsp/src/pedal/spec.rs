@@ -101,6 +101,9 @@ pub struct PedalSpec {
 pub struct Selector {
     pub id: String,
     pub groups: Vec<Vec<String>>,
+    /// Radio buttons (one per channel) instead of one multi-position switch: the last one pressed wins.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub buttons: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

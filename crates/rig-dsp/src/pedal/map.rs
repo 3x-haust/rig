@@ -106,8 +106,8 @@ fn label_hz(label: &str) -> Vec<f64> {
         .collect()
 }
 
-fn is_switch(d: &ParamDef) -> bool {
-    d.is_step1() && (d.kind_is("switch") || d.kind_is("button") || (d.kind_is("knob") && d.options.is_some()))
+fn is_switch(d: &ParamDef, role: &str) -> bool {
+    d.is_step1() && (d.kind_is("switch") || d.kind_is("button") || (d.kind_is("knob") && (d.options.is_some() || re!(r"^(voice|mode|type)$").is_match(role))))
 }
 
 impl AroundPlan {
@@ -123,13 +123,18 @@ impl AroundPlan {
         let mut switches = HashMap::new();
         for role in &roles {
             for (k, d) in r.all(role).iter().enumerate() {
-                if !is_switch(d) {
+                if !is_switch(d, role) {
                     continue;
                 }
                 let n = (d.max - d.min + 1.0).max(0.0) as usize;
                 let opts = d.options.clone().unwrap_or_default();
                 let mut effects: Vec<Option<Effect>> = (0..n).map(|i| opts.get(i).filter(|o| !o.is_empty()).and_then(|o| option_effect(role, o))).collect();
                 let mut parsed = effects.iter().any(Option::is_some);
+                let audible = |e: &Effect| e.num.iter().any(|v| *v != 0.0) || e.mid_hz.is_some() || e.bass_hz.is_some() || e.hpf.is_some() || e.lpf.is_some() || e.ratio.is_some() || (e.clip.is_some() && k == 0 && drive_core);
+                if parsed && n > 1 && option_roles.is_match(role) && !effects.iter().flatten().any(audible) {
+                    let clips: Vec<Option<ClipKind>> = effects.iter().map(|e| e.as_ref().and_then(|e| e.clip)).collect();
+                    effects = (0..n).map(|i| Some(Effect { clip: clips[i], ..index_effect(role, i, n) })).collect();
+                }
                 let mut index = false;
                 if !parsed && option_roles.is_match(role) && n > 1 {
                     effects = (0..n).map(|i| Some(index_effect(role, i, n))).collect();
@@ -189,6 +194,43 @@ impl AroundPlan {
     }
 
     /// Port of `Around.update`: the Around parameters for these control values.
+    /// How far the voicing switches the core does not read itself sit from their default positions
+    /// (what a drive core's MODE/VOICE switches add to its gain and clipping, relative to the calibrated
+    /// default voicing).
+    fn switch_effect(&self, r: &RoleView, center: &dyn Fn(&str) -> Option<Center>) -> Effect {
+        let mut e = Effect::default();
+        let mut base = Effect::default();
+        for role in &self.roles {
+            if center(role) == Some(Center::Native) {
+                continue;
+            }
+            for k in 0..r.all(role).len() {
+                let key = if k > 0 { format!("{role}#{k}") } else { role.clone() };
+                let Some(sw) = self.switches.get(&key) else { continue };
+                if sw.core_reads {
+                    continue;
+                }
+                let d = r.all(role)[k];
+                let i = (r.value(d) - d.min).round().max(0.0) as usize;
+                let i0 = (d.default - d.min).round().max(0.0) as usize;
+                if i == i0 {
+                    continue;
+                }
+                if let Some(Some(fx)) = sw.effects.get(i) {
+                    e.add(fx);
+                }
+                if let Some(Some(fx)) = sw.effects.get(i0) {
+                    base.add(fx);
+                }
+            }
+        }
+        e.num[GAIN] -= base.num[GAIN];
+        if base.clip.is_some() && e.clip == base.clip {
+            e.clip = None;
+        }
+        e
+    }
+
     fn params(&self, r: &RoleView, center: &dyn Fn(&str) -> Option<Center>, treble_hz: f64) -> Vec<f32> {
         let mut out: Vec<f32> = AROUND_INFO.params.iter().map(|p| p.default).collect();
         let mut put = |a: A, v: f64| out[a as usize] = v as f32;
@@ -302,7 +344,10 @@ impl AroundPlan {
         if !on("boost_on") {
             boost_db = 0.0;
         }
-        let post = r.option("order").to_lowercase().contains("drive first");
+        let order = r.option("order").to_lowercase();
+        let post = order.contains("drive first")
+            || re!(r"^(od|drive|dist|fuzz)\s*[→>▸]").is_match(&order)
+            || (order.is_empty() && r.def("order").is_some_and(ParamDef::is_step1) && r.raw_at("order", 0) >= 0.5);
         put(A::BOOST, if post { 1.0 } else { db_to_gain(boost_db) });
 
         let core_on = on("core_on");
@@ -377,11 +422,11 @@ impl AroundPlan {
         put(A::HIMID_HZ, f);
 
         let mut db = e.num[MID] + if has("mid") { (tv("mid") - 0.5) * 20.0 } else { 0.0 };
-        if has("mid_boost") && tv("mid_boost") >= 0.5 {
-            db += 6.0;
+        if has("mid_boost") {
+            db += 6.0 * r.all("mid_boost").iter().filter(|d| r.value(d) - d.min >= 0.5 * (d.max - d.min)).count() as f64;
         }
-        if has("scoop") && tv("scoop") >= 0.5 {
-            db -= 8.0;
+        if has("scoop") {
+            db -= if r.def("scoop").is_some_and(ParamDef::is_step1) { 8.0 * r.all("scoop").iter().filter(|d| r.value(d) - d.min >= 0.5).count() as f64 } else { tv("scoop") * 12.0 };
         }
         if has("shape") {
             db += (tv("shape") - 0.5) * 16.0;
@@ -397,7 +442,7 @@ impl AroundPlan {
         let hzs = md.map(|d| label_hz(&d.label)).unwrap_or_default();
         let i = r.raw("mid_freq", 0.0).round();
         let own = r.def("mid").and_then(|d| label_hz(&d.label).first().copied());
-        let mid_hz = e.mid_hz.unwrap_or_else(|| {
+        let mid_hz = e.mid_hz.filter(|_| !has("mid_freq")).unwrap_or_else(|| {
             if has("mid_freq") {
                 if md.is_some_and(ParamDef::is_step1) && hzs.len() >= 2 {
                     hzs[clamp(i, 0.0, hzs.len() as f64 - 1.0) as usize]
@@ -413,17 +458,13 @@ impl AroundPlan {
         put(A::HF_DB, if has("hf") { (tv("hf") - 0.5) * 30.0 } else { 0.0 });
         put(A::TREBLE_DB, e.num[TREBLE] + if has("treble") { (tv("treble") - 0.5) * 24.0 } else { 0.0 });
         put(A::TREBLE_HZ, treble_hz);
-        put(A::PRESENCE_DB, e.num[PRESENCE] + if has("presence") { (tv("presence") - 0.5) * 20.0 } else { 0.0 } + if has("bite") && tv("bite") >= 0.5 { 6.0 } else { 0.0 } - if has("cut") { (tv("cut") - 0.5) * 14.0 } else { 0.0 });
+        put(A::PRESENCE_DB, e.num[PRESENCE] + if has("presence") { (tv("presence") - 0.5) * 20.0 } else { 0.0 } + if has("bite") && tv("bite") >= 0.5 { 9.0 } else { 0.0 } - if has("cut") { (tv("cut") - 0.5) * 14.0 } else { 0.0 });
         let br = r.def("bright");
         put(
             A::BRIGHT_DB,
             if has("bright") {
                 if br.is_some_and(ParamDef::is_step1) {
-                    if tv("bright") >= 0.5 {
-                        6.0
-                    } else {
-                        0.0
-                    }
+                    r.all("bright").iter().filter(|d| d.is_step1()).map(|d| 6.0 * (r.value(d) - d.min) / (d.max - d.min).max(1.0)).sum::<f64>()
                 } else {
                     tv("bright") * 10.0
                 }
@@ -436,6 +477,9 @@ impl AroundPlan {
             if has(x) {
                 tilt += (tv(x) - 0.5) * if x.starts_with("character") { 10.0 } else { 16.0 };
             }
+        }
+        if has("voice") && r.def("voice").is_some_and(|d| !d.is_step1()) {
+            tilt += (tv("voice") - 0.5) * 10.0;
         }
         if has("tone2") && on("stage2_on") {
             tilt += (tv("tone2") - 0.5) * 10.0;
@@ -543,12 +587,18 @@ impl AroundPlan {
         if has("out_boost") && tv("out_boost") >= 0.5 {
             o *= db_to_gain(10.0);
         }
-        if has("mute") && tv("mute") >= 0.5 {
+        let muted = if r.def("mute").and_then(|d| d.options.as_ref()).is_some_and(|o| o.iter().any(|x| x.to_lowercase().contains("mute"))) { r.option("mute").to_lowercase().contains("mute") } else { has("mute") && tv("mute") >= 0.5 };
+        if r.has("mute") && muted {
             o = 0.0;
         }
         put(A::OUT, o);
-        let gate_thr = if has("threshold") {
+        let gate_off = r.all("gate").iter().any(|d| d.is_step1()) && !r.all("gate").iter().any(|d| d.is_step1() && r.value(d) - d.min >= 0.5);
+        let gate_thr = if gate_off && has("gate") {
+            -100.0
+        } else if has("threshold") {
             -85.0 + tv("threshold") * 60.0
+        } else if has("gate") && !r.def("gate").is_some_and(ParamDef::is_step1) && tv("gate") > 0.02 {
+            -85.0 + tv("gate") * 55.0
         } else if has("gate") && tv("gate") >= 0.5 {
             -55.0
         } else {
@@ -737,6 +787,94 @@ pub struct PedalMap {
     reverb: bool,
     freeze: bool,
     multi: Option<Box<Multi>>,
+    dual: Option<Box<DualMap>>,
+}
+
+/// A pedal with two engines (`voicing.dual`, from DUAL in src/engine/roles.ts): A is the pedal without
+/// B's controls, B a pedal of its own family built from its controls (or a copy of A's), switched on by
+/// its footswitch and routed by the order control.
+struct DualMap {
+    a: PedalMap,
+    b: PedalMap,
+    a_on: Option<String>,
+    on: Option<String>,
+    order: Option<String>,
+    orders: Vec<usize>,
+    /// A routing switch that sets both engines and their order per position: (id, [(A on, B on, order)]).
+    select: Option<(String, Vec<(bool, bool, usize)>)>,
+}
+
+impl DualMap {
+    fn new(spec: &PedalSpec) -> Option<Self> {
+        let cfg = spec.voicing.get("dual")?.as_object()?;
+        let ids = |v: Option<&serde_json::Value>| -> Vec<String> { v.and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default() };
+        let id = |k: &str| cfg.get(k).and_then(|x| x.as_str()).map(String::from);
+        let (a_on, on, order) = (id("a_on"), id("on"), id("order"));
+        let b = cfg.get("b").and_then(|x| x.as_object())?;
+        let a = cfg.get("a").and_then(|x| x.as_object());
+        let b_ids = ids(b.get("ids"));
+        let shared = ids(b.get("shared"));
+        let all = b.get("shared").and_then(|x| x.as_str()) == Some("all");
+        let sel_id = cfg.get("select").and_then(|x| x.get("id")).and_then(|x| x.as_str()).map(String::from);
+        let ctl: Vec<String> = [&a_on, &on, &order, &sel_id].into_iter().flatten().map(|x| x.trim_start_matches('!').to_string()).collect();
+        let child = |keep: &dyn Fn(&str) -> bool, part: Option<&serde_json::Map<String, serde_json::Value>>| {
+            let mut sub = spec.clone();
+            sub.voicing.remove("dual");
+            sub.selectors.clear();
+            sub.capture = None;
+            if let Some(part) = part {
+                if let Some(f) = part.get("family").and_then(|x| x.as_str()) {
+                    sub.family = f.to_string();
+                    sub.voicing.clear();
+                }
+                if let Some(v) = part.get("voicing").and_then(|x| x.as_object()) {
+                    sub.voicing.extend(v.clone());
+                }
+                if let Some(r) = part.get("roles").and_then(|x| x.as_object()) {
+                    for (k, v) in r {
+                        if let Some(v) = v.as_str() {
+                            sub.roles.insert(k.clone(), v.to_string());
+                        }
+                    }
+                }
+            }
+            for d in &spec.params {
+                if !keep(&d.id) || ctl.contains(&d.id) {
+                    sub.roles.insert(d.id.clone(), "util".into());
+                }
+            }
+            let mut m = PedalMap::new(sub);
+            m.reverb = false;
+            m.freeze = false;
+            m
+        };
+        let a_map = child(&|x| all || !b_ids.iter().any(|b| b == x) || shared.iter().any(|s| s == x), a);
+        let b_map = child(&|x| all || b_ids.iter().any(|b| b == x) || shared.iter().any(|s| s == x), Some(b));
+        let orders = cfg.get("orders").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|v| v as usize)).collect()).unwrap_or_else(|| vec![0, 1]);
+        let select = cfg.get("select").and_then(|x| x.as_object()).and_then(|sel| {
+            let list = |k: &str| sel.get(k).and_then(|x| x.as_array()).map(|a| a.iter().map(|x| x.as_u64().unwrap_or(0) as usize).collect::<Vec<_>>()).unwrap_or_default();
+            let (a, b, o) = (list("a"), list("b"), list("order"));
+            let id = sel.get("id")?.as_str()?.to_string();
+            Some((id, (0..a.len()).map(|i| (a[i] != 0, b.get(i).copied().unwrap_or(0) != 0, o.get(i).copied().unwrap_or(0))).collect()))
+        });
+        Some(Self { a: a_map, b: b_map, a_on, on, order, orders, select })
+    }
+
+    fn head(&self, spec: &PedalSpec, values: &Values) -> [f32; 3] {
+        let at = |id: &Option<String>, fallback: f64| {
+            let Some(id) = id else { return fallback };
+            let (not, id) = match id.strip_prefix('!') { Some(x) => (true, x), None => (false, id.as_str()) };
+            let v = spec.params.iter().find(|d| d.id == id).map_or(fallback, |d| values.get(&d.id).copied().filter(|v| v.is_finite()).unwrap_or(d.default) - d.min);
+            if not { 1.0 - v.min(1.0) } else { v }
+        };
+        if let Some((id, pos)) = &self.select {
+            let k = at(&Some(id.clone()), 0.0).round().max(0.0) as usize;
+            let (a, b, o) = pos.get(k).or(pos.last()).copied().unwrap_or((true, false, 0));
+            return [if a { 1.0 } else { 0.0 }, if b { 1.0 } else { 0.0 }, o as f32];
+        }
+        let k = at(&self.order, 0.0).round().max(0.0) as usize;
+        [if at(&self.a_on, 1.0) >= 0.5 { 1.0 } else { 0.0 }, if at(&self.on, 1.0) >= 0.5 { 1.0 } else { 0.0 }, self.orders.get(k).copied().unwrap_or(0) as f32]
+    }
 }
 
 /// A multi-effect: the type selector picks one of several family pedals built from the same controls.
@@ -907,6 +1045,7 @@ impl PedalMap {
                 "volume" => (Core::Volume, natives(&["position"], &[])),
                 "ringmod" => (Core::RingMod, natives(&["rate", "depth", "mix", "shape", "character"], &[])),
                 "lofi" => (Core::Lofi, natives(&["rate", "depth", "mix", "character", "filter"], &[])),
+                "freeze" => (Core::Freeze, natives(&["mix", "decay", "character", "mode", "rate"], &[])),
                 _ => (Core::Thru, HashMap::new()),
             }
         };
@@ -915,11 +1054,20 @@ impl PedalMap {
         let dsp = AroundPlan::new(&spec, false, is_drive(fam) || use_legacy, &own);
         let cap = AroundPlan::new(&spec, true, false, &HashMap::new());
         let cond = conditioning_defs(&spec);
-        let cond_native = cond.iter().flatten().filter_map(|&i| spec.roles.get(&spec.params[i].id)).map(|r| (r.clone(), Center::Native)).collect();
+        let role_of = |d: &ParamDef| spec.roles.get(&d.id).cloned().unwrap_or_else(|| d.id.clone());
+        let is_cond = |i: usize| cond.iter().flatten().any(|&c| c == i);
+        let cond_native = cond
+            .iter()
+            .flatten()
+            .map(|&i| role_of(&spec.params[i]))
+            .filter(|role| spec.params.iter().enumerate().all(|(j, d)| role_of(d) != *role || is_cond(j)))
+            .map(|r| (r, Center::Native))
+            .collect();
         let reverb = r.has("reverb");
         let freeze = r.has("freeze") && !native.contains_key("freeze") && spec.kind.as_deref() != Some("amp");
         let multi = if fam == "multi" { Multi::new(&spec).map(Box::new) } else { None };
-        Self { spec, core, native, dsp, cap, legacy_roles, cond, cond_native, reverb, freeze, multi }
+        let dual = if spec.capture.is_none() { DualMap::new(&spec).map(Box::new) } else { None };
+        Self { spec, core, native, dsp, cap, legacy_roles, cond, cond_native, reverb, freeze, multi, dual }
     }
 
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
@@ -958,6 +1106,9 @@ impl PedalMap {
     /// sections, then the core's own, then those of the blocks after it (an amp's spring reverb);
     /// [`PedalMap::params`] fills all of them.
     pub fn build(&self) -> Box<dyn crate::Block> {
+        if let Some(d) = &self.dual {
+            return self.wrap(Box::new(super::chain::Dual::new((d.a.build(), d.a.param_count()), (d.b.build(), d.b.param_count()))));
+        }
         if let Some(m) = &self.multi {
             let subs = m.maps.iter().map(|x| (x.build(), x.param_count())).collect();
             return self.wrap(Box::new(super::chain::Switch::new(subs)));
@@ -1001,15 +1152,20 @@ impl PedalMap {
         }
         let mut out = values.clone();
         for s in &self.spec.selectors {
-            let Some(d) = self.spec.params.iter().find(|d| d.id == s.id) else { continue };
-            let k = (values.get(&d.id).copied().unwrap_or(d.default) - d.min).round().max(0.0) as usize;
+            let value = |id: &str| self.spec.params.iter().find(|d| d.id == id).map(|d| values.get(&d.id).copied().unwrap_or(d.default) - d.min);
+            let k = if s.buttons.is_empty() {
+                let Some(v) = value(&s.id) else { continue };
+                v.round().max(0.0) as usize
+            } else {
+                s.buttons.iter().rposition(|b| value(b).is_some_and(|v| v >= 0.5)).unwrap_or(0)
+            };
             for (g, ids) in s.groups.iter().enumerate() {
                 if g == k.min(s.groups.len() - 1) {
                     continue;
                 }
                 for id in ids {
                     if let Some(m) = self.spec.params.iter().find(|x| &x.id == id) {
-                        out.insert(id.clone(), m.default);
+                        out.insert(id.clone(), if m.is_step1() && m.max - m.min <= 1.0 { m.min } else { m.default });
                     }
                 }
             }
@@ -1042,15 +1198,21 @@ impl PedalMap {
     pub fn params(&self, values: &Values) -> Vec<f32> {
         let live = self.live_values(values);
         let values = live.as_ref().unwrap_or(values);
-        let mut out = match &self.multi {
-            Some(m) => {
+        let mut out = match (&self.dual, &self.multi) {
+            (Some(d), _) => {
+                let mut o = d.head(&self.spec, values).to_vec();
+                o.extend(d.a.params(values));
+                o.extend(d.b.params(values));
+                o
+            }
+            (None, Some(m)) => {
                 let mut o = vec![m.index(&self.spec, values) as f32];
                 for x in &m.maps {
                     o.extend(x.params(values));
                 }
                 o
             }
-            None => self.head_params(values),
+            (None, None) => self.head_params(values),
         };
         let r = RoleView::new(&self.spec.params, &self.spec.roles, values);
         if self.reverb {
@@ -1086,7 +1248,8 @@ impl PedalMap {
     }
 
     pub fn capture_params(&self, values: &Values, centers: &HashMap<String, Center>) -> Vec<f32> {
-        let r = RoleView::new(&self.spec.params, &self.spec.roles, values);
+        let around: Vec<ParamDef> = self.spec.params.iter().enumerate().filter(|(i, _)| !self.cond.iter().flatten().any(|c| c == i)).map(|(_, d)| d.clone()).collect();
+        let r = RoleView::new(&around, &self.spec.roles, values);
         self.cap.params(&r, &|role| centers.get(role).copied(), self.spec.shelves.treble_hz)
     }
 
@@ -1098,8 +1261,10 @@ impl PedalMap {
             return super::models::core(model, r);
         }
         match self.core {
-            Core::Drive => drive_params(fam, v, r, false),
-            Core::BassPreamp => drive_params(fam, v, r, true),
+            Core::Drive | Core::BassPreamp => {
+                let fx = self.dsp.switch_effect(r, &|role| self.native.get(role).copied());
+                drive_params(fam, v, r, self.core == Core::BassPreamp, &fx)
+            }
             Core::Compressor => compressor_params(&self.spec.id, v, r),
             Core::Gate => {
                 let mut g = Params::new(&gate::INFO);
@@ -1135,7 +1300,16 @@ impl PedalMap {
             Core::Delay => delay_params(fam, v, r, values),
             Core::Reverb => reverb_params(&self.spec, r),
             Core::Octave => octave_params(v, r),
-            Core::Synth | Core::Freeze => Vec::new(),
+            Core::Synth => Vec::new(),
+            Core::Freeze => {
+                let mut p = Params::new(&crate::fam::freeze::INFO);
+                let o = format!("{} {}", r.option("mode"), r.option("character")).to_lowercase();
+                let (gliss, grain) = if o.contains("tape") { (1.0, 0.25) } else if o.contains("stretch") { (0.3, 0.5) } else { (0.0, 0.12) };
+                p.set("mode", 2.0).set("dry", 1.0).set("wet", if r.has("mix") { r.t("mix", 0.6) * 1.5 } else { 1.0 });
+                p.set("gliss_s", gliss).set("grain_s", exp_map(0.04, 0.5, if r.has("character") { r.t("character", 0.5) } else { grain / 0.5 }));
+                p.set("hold_s", exp_map(0.2, 8.0, r.t("decay", 0.5))).set("speed_s", exp_map(0.01, 1.0, r.t("rate", 0.3)));
+                p.into_vec()
+            }
             Core::RingMod => {
                 let mut p = Params::new(&crate::fam::ringmod::INFO);
                 p.set("freq_hz", exp_map(30.0, 3000.0, r.t("rate", 0.5))).set("mix", if r.has("mix") { r.t("mix", 1.0) } else { 0.4 + 0.6 * r.t("depth", 1.0) });
@@ -1208,7 +1382,7 @@ fn eq_bands(r: &RoleView, v: &serde_json::Map<String, serde_json::Value>) -> Vec
     num_list(v, "bandsHz").unwrap_or_else(|| vec![100.0, 200.0, 400.0, 800.0, 1600.0, 3200.0, 6400.0])
 }
 
-fn drive_params(fam: &str, v: &serde_json::Map<String, serde_json::Value>, r: &RoleView, bass: bool) -> Vec<f32> {
+fn drive_params(fam: &str, v: &serde_json::Map<String, serde_json::Value>, r: &RoleView, bass: bool, fx: &Effect) -> Vec<f32> {
     let fam = if bass { "overdrive-amp" } else { fam };
     let boost = fam == "boost";
     let mut d = Params::new(&drive::INFO);
@@ -1240,9 +1414,16 @@ fn drive_params(fam: &str, v: &serde_json::Map<String, serde_json::Value>, r: &R
 
     let g = if r.on("gain_select", false) && r.has("gain_b") { r.t("gain_b", 0.5) } else { r.t("gain", 0.5) };
     let ga = taper(g, Taper::A, 0.15);
-    let lin = g_min + (g_max - g_min) * ga;
+    let clip = clip_from_options(r).or(match fx.clip {
+        Some(ClipKind::Hard) => Some("hard"),
+        Some(ClipKind::Asym) => Some("asym"),
+        None => None,
+    });
+    // A clipping switch trades headroom: silicon to ground clips sooner and harder than LEDs or no diodes.
+    let hard_switch = clip == Some("hard") && r.def("clip").is_some_and(|d| d.is_step1());
+    let lin = (g_min + (g_max - g_min) * ga) * db_to_gain(fx.num[GAIN]) * if hard_switch { 1.6 } else { 1.0 };
     d.set("drive", if boost { lin * 0.5 } else { lin / SPAN });
-    d.set("shape", if boost { shape_index("boost") } else { shape_index(clip_from_options(r).unwrap_or_else(|| clip_shape(fam, v))) });
+    d.set("shape", if boost { shape_index("boost") } else { shape_index(clip.unwrap_or_else(|| clip_shape(fam, v))) });
     d.set("bias", if r.has("bias") { (r.t("bias", 0.5) - 0.5) * 0.05 } else { 0.0 });
     if second {
         d.set("s2_gain", (6.0 + ga * 14.0) / SPAN);
@@ -1273,7 +1454,7 @@ fn drive_params(fam: &str, v: &serde_json::Map<String, serde_json::Value>, r: &R
     }
     d.set("filter_hz", if r.has("filter") { rc_sweep(f_min, f_max, 1.0 - r.t("filter", 0.4)) } else { 20000.0 });
     let lv = if r.has("level") { level_taper(r.t("level", 0.5)) } else { 1.0 };
-    d.set("level", lv * if boost { 1.0 } else { db_to_gain(-6.0) });
+    d.set("level", lv * if boost { 1.0 } else { db_to_gain(-6.0) } * if hard_switch { 0.7 } else { 1.0 });
     if bass && !r.has("blend") {
         let b = num(v, "cleanBlend", 0.5);
         d.set("outer_dry", (b * PI / 2.0).cos()).set("outer_wet", (b * PI / 2.0).sin() * 1.4);
@@ -1444,7 +1625,7 @@ fn fmt_num(f: f64) -> String {
 fn chorus_params(v: &serde_json::Map<String, serde_json::Value>, r: &RoleView, flanger: bool) -> Vec<f32> {
     let mut c = Params::new(&chorus::INFO);
     c.set("lp_hz", if truthy(v, "bbd") { 5000.0 } else { 9000.0 });
-    let mut rate = exp_map(num(v, "rateHzMin", 0.1), num(v, "rateHzMax", 8.0), r.t("rate", 0.35));
+    let mut rate = exp_map(num(v, "rateHzMin", 0.1), num(v, "rateHzMax", 8.0), r.t("rate", 0.35)) / subdiv_mul(r);
     if r.on("half", false) {
         rate /= 2.0;
     }
@@ -1452,19 +1633,24 @@ fn chorus_params(v: &serde_json::Map<String, serde_json::Value>, r: &RoleView, f
         rate = 0.0001;
     }
     c.set("rate_hz", rate);
-    c.set("wave", if r.has("wave") && r.t("wave", 0.0) >= 0.5 { 1.0 } else { 0.0 });
-    let vibrato = text(v, "type").starts_with("pitch-vibrato") || ["mode", "type", "voice"].iter().any(|x| r.option(x).to_lowercase().contains("vib"));
+    let shape = r.def("shape").filter(|d| d.is_step1()).map(|d| r.raw("shape", 0.0) - d.min >= 1.0);
+    c.set("wave", if (r.has("wave") && r.t("wave", 0.0) >= 0.5) || shape == Some(true) { 1.0 } else { 0.0 });
+    let mode_knob = r.def("mode").filter(|d| !d.is_step1()).map(|_| r.t("mode", 0.0));
+    let vibrato = text(v, "type").starts_with("pitch-vibrato") || ["mode", "type", "voice"].iter().any(|x| r.option(x).to_lowercase().contains("vib")) || mode_knob.is_some_and(|t| t >= 0.5 && !flanger);
     if flanger {
         let b = exp_map(num(v, "delayMsMin", 0.8), num(v, "delayMsMax", 8.0), r.t("manual", 0.4));
         c.set("delay_ms", b);
         c.set("depth_ms", b * 0.9 * r.t("depth", 0.6) * if r.on("freeze", false) { 0.0 } else { 1.0 });
-        c.set("fb", r.t("feedback", 0.5) * 0.85).set("dry", 0.65).set("wet", 0.65);
+        let neg = mode_knob.is_some_and(|t| t >= 0.5) || r.all("feedback").iter().any(|d| d.is_step1() && d.options.as_ref().and_then(|o| o.get((r.value(d) - d.min).round().max(0.0) as usize)).is_some_and(|o| o.contains("neg") || o.trim() == "-"));
+        let fb = r.t_at("feedback", 0.5, 0) * 0.85 * if neg { -1.0 } else { 1.0 };
+        let m = r.t("mix", 0.5);
+        c.set("fb", fb).set("dry", (1.3 * (1.0 - m)).min(1.0)).set("wet", (1.3 * m).min(1.0));
     } else {
         let b = if r.has("manual") { exp_map(3.0, 25.0, r.t("manual", 0.3)) } else { num(v, "delayMs", 8.0) };
         c.set("delay_ms", b);
         c.set("depth_ms", num(v, "depthMs", 3.5) * r.t("depth", 0.6));
         c.set("fb", if r.has("feedback") { r.t("feedback", 0.0) * 0.6 } else { 0.0 });
-        let m = if vibrato {
+        let m = if vibrato && !r.has("mix") {
             1.0
         } else if r.has("mix") {
             r.t("mix", 0.5)
@@ -1474,12 +1660,12 @@ fn chorus_params(v: &serde_json::Map<String, serde_json::Value>, r: &RoleView, f
         let d = if r.has("dry") {
             level_taper(r.t("dry", 0.8)) * 0.8
         } else if vibrato {
-            0.0
+            1.0 - m
         } else {
             1.0 - m * 0.5
         };
         c.set("dry", d);
-        c.set("wet", (if vibrato { 1.0 } else { m * 1.5 }) * if r.has("wet") { level_taper(r.t("wet", 0.5)) } else { 1.0 });
+        c.set("wet", (if vibrato { m } else { m * 1.5 }) * if r.has("wet") { level_taper(r.t("wet", 0.5)) } else { 1.0 });
     }
     c.into_vec()
 }
@@ -1492,7 +1678,7 @@ fn phaser_params(v: &serde_json::Map<String, serde_json::Value>, r: &RoleView, v
     let want = if re!(r"^\d+$").is_match(opt.trim()) { opt.trim().parse().unwrap_or(def_n) } else { def_n };
     p.set("stages", clamp(want, 1.0, 12.0)).set("center_hz", center).set("spread", if vibe { 1.0 } else { 0.0 });
     p.set("wave", if vibe && truthy(v, "lampLfo") { 1.0 } else { 0.0 });
-    let mut rate = exp_map(num(v, "rateHzMin", 0.08), num(v, "rateHzMax", 7.0), r.t("rate", 0.35));
+    let mut rate = exp_map(num(v, "rateHzMin", 0.08), num(v, "rateHzMax", 7.0), r.t("rate", 0.35)) / subdiv_mul(r);
     if r.on("half", false) {
         rate /= 2.0;
     }
@@ -1508,16 +1694,62 @@ fn phaser_params(v: &serde_json::Map<String, serde_json::Value>, r: &RoleView, v
     p.into_vec()
 }
 
+/// Note value of a tap-division control, relative to the tapped quarter note: option text such as
+/// "1/8", "dotted 1/8", "1/4T", "♪", "1 (3)" (one repeat per tap of three), or by position when the
+/// switch has no labels (2 positions: quarter / dotted eighth; 3: quarter / eighth / sixteenth).
+fn subdiv_mul(r: &RoleView) -> f64 {
+    let Some(d) = r.def("subdiv") else { return 1.0 };
+    let i = (r.raw("subdiv", d.min) - d.min).round().max(0.0) as usize;
+    let o = r.option("subdiv").trim().to_lowercase();
+    if o.is_empty() {
+        let n = (d.max - d.min).round() as usize + 1;
+        return match n {
+            2 => [1.0, 0.75][i.min(1)],
+            3 => [1.0, 0.5, 0.25][i.min(2)],
+            _ => 1.0,
+        };
+    }
+    if o.contains('+') {
+        return 1.75;
+    }
+    let dotted = o.contains("dot") || o.ends_with('.');
+    let trip = o.contains("trip") || re!(r"\d\s*t$").is_match(&o);
+    let mut m = if let Some(c) = re!(r"(\d+)\s*/\s*(\d+)").captures(&o) {
+        4.0 * c[1].parse::<f64>().unwrap_or(1.0) / c[2].parse::<f64>().unwrap_or(4.0).max(1.0)
+    } else if let Some(c) = re!(r"^(\d+)\s*\(").captures(&o) {
+        1.0 / c[1].parse::<f64>().unwrap_or(1.0).max(1.0)
+    } else if o.contains('♬') {
+        0.25
+    } else if o.contains('♪') {
+        0.5
+    } else if dotted {
+        return 0.75;
+    } else if trip {
+        return 2.0 / 3.0;
+    } else {
+        1.0
+    };
+    if dotted {
+        m *= 1.5;
+    }
+    if trip {
+        m *= 2.0 / 3.0;
+    }
+    m
+}
+
 fn delay_params(fam: &str, v: &serde_json::Map<String, serde_json::Value>, r: &RoleView, values: &Values) -> Vec<f32> {
     let mut d = Params::new(&delay::INFO);
     let wobble = num(v, "timeMsMax", 1000.0) <= 0.0;
     let t_min = num(v, "timeMsMin", 20.0).max(1.0);
     let t_max = if wobble { 12.0 } else { (t_min + 10.0).max(num(v, "timeMsMax", 1000.0).min(2500.0)) };
-    let analog = fam != "delay-digital";
-    let tape = fam == "delay-tape";
+    let words = format!("{} {}", r.option("type"), r.option("voice")).to_lowercase();
+    let analog = (fam != "delay-digital" || re!(r"analog|oil|bbd|dmm|vintage").is_match(&words)) && !re!(r"digital|precision|standard").is_match(&words);
+    let tape = fam == "delay-tape" || re!(r"tape|echo ?plex|ep-?i|space|real echo").is_match(&words);
     d.set("analog", if analog { 1.0 } else { 0.0 });
     d.set("lp_hz", if analog { num(v, "repeatsLowpassHz", 2600.0) } else { 11000.0 }).set("hp_hz", if analog { 140.0 } else { 60.0 });
-    let wow = if tape { num(v, "wowFlutter", 0.4) } else { 0.0 };
+    let model = r.def("voice").filter(|d| !d.is_step1()).map(|_| r.t("voice", 0.5));
+    let wow = if tape { num(v, "wowFlutter", 0.4) } else { 0.0 } * model.map_or(1.0, |t| 0.5 + t);
     let ms_opts = r.def("mode").and_then(|x| x.options.as_ref()).is_some_and(|o| o.iter().any(|x| re!(r"(?i)ms|hold|short|med|long").is_match(x)));
     let opt = if ms_opts { r.option("mode") } else { "" };
     let range = re!(r"(?i)(\d+)\s*ms").captures(opt).and_then(|c| c[1].parse::<f64>().ok());
@@ -1542,17 +1774,7 @@ fn delay_params(fam: &str, v: &serde_json::Map<String, serde_json::Value>, r: &R
     if let Some(tap) = values.get("tap_ms").filter(|t| !wobble && **t > 0.0) {
         ms = *tap;
     }
-    let sub = r.option("subdiv");
-    let mul = if re!(r"dot|♪\.").is_match(sub) {
-        0.75
-    } else if re!(r"trip|3").is_match(sub) {
-        2.0 / 3.0
-    } else if sub.contains('+') {
-        1.75
-    } else {
-        1.0
-    };
-    ms *= mul;
+    ms *= subdiv_mul(r) * num(v, "timeScale", 1.0);
     let mut fb_mul = 1.0;
     if let Some(md) = r.def("mode").filter(|md| md.is_step1() && md.max - md.min >= 3.0 && !ms_opts) {
         const HEADS: [(f64, f64); 7] = [(1.0, 1.0), (2.0, 1.0), (3.0, 1.0), (3.0, 1.15), (2.0, 1.15), (3.0, 1.1), (3.0, 1.25)];
@@ -1560,12 +1782,35 @@ fn delay_params(fam: &str, v: &serde_json::Map<String, serde_json::Value>, r: &R
         ms *= h / 3.0;
         fb_mul = f;
     }
+    let heads = |p: &str| (1..=4).filter(|k| r.has(&format!("{p}_{k}")) && r.on(&format!("{p}_{k}"), false)).max();
+    if r.has("head_1") {
+        let play = heads("head");
+        let regen = heads("regen");
+        ms *= regen.or(play).unwrap_or(4) as f64 / 4.0;
+
+    }
+    if r.has("tape_speed") {
+        ms *= match r.option("tape_speed").to_lowercase().as_str() {
+            "half" => 2.0,
+            "double" => 0.5,
+            _ => 1.0,
+        };
+    }
     d.set("time_ms", clamp(ms, 1.0, t_max.max(hi)).min(delay::MAX_MS as f64));
-    let hold = word.contains("hold");
+    let hold = word.contains("hold") || r.all("feedback").iter().any(|d| d.is_step1() && re!(r"^(repeat|hold|infinite)").is_match(&d.id) && r.value(d) - d.min >= 0.5);
     d.set("fb", if wobble { 0.0 } else if hold { 0.995 } else { (r.t("feedback", 0.4) * fb_mul).min(1.0) * if analog { 0.98 } else { 0.92 } });
     let m = r.t("mix", 0.4) * if r.has("wet") { level_taper(r.t("wet", 0.5)) } else { 1.0 };
     d.set("wet", if wobble { 1.0 / 0.62 } else { m * if analog { 1.1 } else { 0.9 } });
-    d.set("dry", if wobble { 0.0 } else if r.has("dry") { level_taper(r.t("dry", 0.5)) } else { 1.0 });
+    let dry_switch = r.def("dry").filter(|d| d.is_step1() && d.has_options()).map(|d| match r.option("dry").to_lowercase().as_str() {
+        "none" => 0.0,
+        "small" => 0.35,
+        "unity" => 1.0,
+        _ => (r.raw("dry", 0.0) - d.min) / (d.max - d.min).max(1.0),
+    });
+    d.set("dry", if let Some(x) = dry_switch { x } else if wobble { 0.0 } else if r.has("dry") { level_taper(r.t("dry", 0.5)) } else { 1.0 });
+    if let (Some(t), true) = (model, wobble) {
+        d.set("lp_hz", num(v, "repeatsLowpassHz", 2600.0) * exp_map(0.5, 2.0, 1.0 - t));
+    }
     if r.has("tone") {
         d.set("lp_hz", exp_map(1500.0, if analog { 6000.0 } else { 14000.0 }, r.t("tone", 0.5)));
     }

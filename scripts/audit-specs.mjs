@@ -30,7 +30,26 @@ for (const f of readdirSync(join(root, 'src/data/gear'))) for (const p of Object
 const { blockParams, defaultSound, defaultValues } = await import('../src/gear/model.ts')
 const { ampSound } = await import('../src/model/ops.ts')
 const { resolveChain, setLegacyParams } = await import('../src/engine/resolve.ts')
-const { inertReason } = await import('../src/engine/roles.ts')
+const { inertReason, selectorsOf, DUAL } = await import('../src/engine/roles.ts')
+
+// A dual pedal's engine is switched on (and the other off) before its knobs are measured, as with channels.
+function dualPre(cfg, id) {
+  const pre = {}
+  const set = (k, on) => k && (k.startsWith('!') ? (pre[k.slice(1)] = on ? 0 : 1) : (pre[k] = on ? 1 : 0))
+  if ([cfg.on, cfg.a_on, cfg.order, cfg.select?.id].some((k) => k && k.replace('!', '') === id)) return pre
+  if (cfg.select) return pre
+  const onlyB = cfg.b.roles?.[id] && cfg.b.roles[id] !== 'util' && cfg.a?.roles?.[id] === 'util'
+  const inB = onlyB || (cfg.b.shared !== 'all' && (cfg.b.ids ?? []).includes(id) && !(cfg.b.shared ?? []).includes(id))
+  if (inB) {
+    set(cfg.a_on, false)
+    set(cfg.on, true)
+    if (cfg.b.voicing?.dual) Object.assign(pre, dualPre(cfg.b.voicing.dual, id))
+  } else {
+    set(cfg.on, false)
+    set(cfg.a_on, true)
+  }
+  return pre
+}
 setLegacyParams(JSON.parse(execFileSync(rig, ['legacy-params'], { encoding: 'utf8' })))
 
 const gear = [...catalog.PEDAL_BY_ID.values()].filter((p) => p.controls?.length && (p.kind ?? 'pedal') !== 'cab' && (!only || only.test(p.id)))
@@ -68,9 +87,10 @@ function partners(bp, d, list) {
     .filter((o) => o.id !== d.id && !bp.extras.has(o.id) && !inertReason(o.id, bp.roles[o.id] ?? o.id, o.options))
     .filter((o) => {
       const r = bp.roles[o.id] ?? o.id
-      return o.step === 1 || SWITCHY.has(bp.controls.get(o.id)?.type) || r === base || r.startsWith(base) || base.startsWith(r) || (suffix && o.id.endsWith(suffix)) || /^(mix|blend|wet|level|dry|depth|feedback|mid|gain|channel|voice|mode|type|input|threshold|amount|sens|rate|time)$/.test(r)
+      return o.step === 1 || SWITCHY.has(bp.controls.get(o.id)?.type) || r === base || r.startsWith(base) || base.startsWith(r) || (suffix && o.id.endsWith(suffix)) || /^(mix|blend|wet|level|dry|depth|feedback|mid|gain|channel|voice|mode|type|input|threshold|amount|sens|rate|time|boost)$/.test(r)
     })
-    .slice(0, 16)
+    .sort((a, b) => Number(SWITCHY.has(bp.controls.get(b.id)?.type)) - Number(SWITCHY.has(bp.controls.get(a.id)?.type)))
+    .slice(0, 20)
 }
 
 const ends = (d) => (d.step === 1 && d.max - d.min <= 11 ? sweep(d) : [d.min, d.max])
@@ -87,6 +107,20 @@ for (const p of gear) {
     base = chainOf(b, amp)
   }
   const bp = blockParams(b)
+  const sels = amp ? selectorsOf(p, bp.defs, bp.roles) : []
+  const defOf = (id) => bp.defs.find((x) => x.id === id)
+  // The channel a control belongs to is selected first, as a player would.
+  const selectFor = (id) => {
+    const pre = DUAL[p.id] ? dualPre(DUAL[p.id], id) : {}
+    for (const sl of sels) {
+      const k = sl.groups.findIndex((g) => g.includes(id))
+      if (k < 0) continue
+      if (sl.buttons) sl.buttons.forEach((bid, i) => (pre[bid] = i === k ? defOf(bid).max : defOf(bid).min))
+      else pre[sl.id] = defOf(sl.id).min + k
+    }
+    return pre
+  }
+  const selMembers = (id) => sels.filter((sl) => sl.id === id || sl.buttons?.includes(id)).flatMap((sl) => sl.groups.flat()).map(defOf).filter(Boolean)
   const controls = []
   for (const d of bp.defs) {
     if (bp.extras.has(d.id)) continue
@@ -100,17 +134,19 @@ for (const p of gear) {
     if (retry) {
       if (!retry.get(p.id).has(d.id)) continue
       const groups = []
-      for (const o of partners(bp, d, bp.defs))
+      const pre = selectFor(d.id)
+      for (const o of [...selMembers(d.id), ...partners(bp, d, bp.defs)].slice(0, 24))
         for (const ov of ends(o)) {
           if (ov === b.values[o.id]) continue
-          const vals = { ...b.values, [o.id]: ov }
+          const vals = { ...b.values, ...pre, [o.id]: ov }
           groups.push({ with: [o.id, ov], cases: ends(d).map((v) => ({ value: v, blocks: chainOf({ ...b, values: { ...vals, [d.id]: v } }, amp).blocks })) })
         }
-      controls.push({ id: d.id, label: d.label, role, type: c?.type ?? d.kind ?? 'knob', options: d.options ?? null, default: b.values[d.id], cases: [], groups })
+      controls.push({ id: d.id, label: d.label, role, type: c?.type ?? d.kind ?? 'knob', options: d.options ?? null, default: b.values[d.id], cases: [], groups, pre })
       continue
     }
-    const cases = sweep(d).map((v) => ({ value: v, blocks: chainOf({ ...b, values: { ...b.values, [d.id]: v } }, amp).blocks }))
-    controls.push({ id: d.id, label: d.label, role, type: c?.type ?? d.kind ?? 'knob', options: d.options ?? null, default: b.values[d.id], cases })
+    const pre = selectFor(d.id)
+    const cases = sweep(d).map((v) => ({ value: v, blocks: chainOf({ ...b, values: { ...b.values, ...pre, [d.id]: v } }, amp).blocks }))
+    controls.push({ id: d.id, label: d.label, role, type: c?.type ?? d.kind ?? 'knob', options: d.options ?? null, default: b.values[d.id], cases, pre })
   }
   const sound = b.sound?.type === 'capture' ? b.sound.id : 'circuit'
   items.push({ id: p.id, name: `${p.brand} ${p.name}`, kind: amp ? 'amp' : 'pedal', category: p.category, family: bp.family, sound, base: base.blocks, error: base.pending.length ? 'capture not loaded' : Object.values(base.failed)[0] ?? null, controls })

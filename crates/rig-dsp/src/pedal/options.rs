@@ -126,6 +126,19 @@ pub fn option_effect(role: &str, text: &str) -> Option<Effect> {
         e.num[LEVEL] = (v - 9.0) * 0.8;
         return Some(e);
     }
+    let band = match role {
+        "bass_boost" | "bass" => Some(BASS),
+        "bright" | "treble" => Some(TREBLE),
+        "mid_boost" | "mid" => Some(MID),
+        _ => None,
+    };
+    if let (Some(k), true) = (band, re!(r"^([-+]|off|on)$").is_match(o)) {
+        return Some(Effect::with(k, match o {
+            "+" | "on" => 6.0,
+            "-" => -6.0,
+            _ => 0.0,
+        }));
+    }
     let gain_role = GAIN_ROLES.contains(&role);
     if gain_role && re!(r"^(lo|low|-|i|1|off|std|norm|normal)$").is_match(o) {
         return Some(Effect::with(GAIN, if role == "boost" { 0.0 } else { -5.0 }));
@@ -166,7 +179,10 @@ pub fn option_effect(role: &str, text: &str) -> Option<Effect> {
     if o.contains("boost") {
         e.num[GAIN] = 6.0;
     }
-    if re!(r"bright|treble|\bhf\b|\bhi\b|\bhigh\b|presence|center").is_match(o) {
+    if re!(r"brutal|extreme|insane|savage").is_match(o) {
+        e.num[GAIN] = 8.0;
+    }
+    if re!(r"bright|\bbril|treble|\bhf\b|\bhi\b|\bhigh\b|presence|center").is_match(o) {
         e.num[TREBLE] = 5.0;
     }
     if re!(r"dark|warm|off ?axis").is_match(o) {

@@ -2,6 +2,12 @@ use super::spec::{ParamDef, Values};
 use crate::util::clamp;
 use std::collections::HashMap;
 
+/// A switch sharing a knob's role (DRIVE ON, CONTOUR, a second BRIGHT) moves that role a third of the way.
+const SWITCH_STEP: f64 = 0.3;
+
+/// Roles whose first control picks a voicing by position or label: a knob sharing the role stays second.
+const PICKS: [&str; 8] = ["mode", "type", "voice", "clip", "channel", "subdiv", "character", "gain_range"];
+
 const CONT: [&str; 14] = ["depth", "pre", "rate", "time", "decay", "feedback", "tone", "mix", "q", "range", "manual", "hpf", "lpf", "damp"];
 
 /// Port of `RoleView` (src/audio/families.ts): reads control values by role.
@@ -21,6 +27,11 @@ impl<'a> RoleView<'a> {
                 order.push(r);
             }
             by_role.entry(r).or_default().push(d);
+        }
+        for (r, l) in by_role.iter_mut() {
+            if !PICKS.contains(r) {
+                l.sort_by_key(|d| d.is_step1());
+            }
         }
         Self { order, by_role, values }
     }
@@ -74,11 +85,13 @@ impl<'a> RoleView<'a> {
         let Some(list) = self.by_role.get(role) else { return fallback };
         let Some(d) = list.get(i) else { return fallback };
         let mut t = Self::t_of(role, d, self.value(d));
+        if i == 0 && role.ends_with("_on") {
+            return list.iter().map(|o| Self::t_of(role, o, self.value(o))).fold(t, f64::max);
+        }
         if i == 0 && list.len() > 1 {
             for o in &list[1..] {
-                if !o.is_step1() {
-                    t += Self::t_of(role, o, self.value(o)) - Self::t_of(role, o, o.default);
-                }
+                let k = if o.is_step1() { SWITCH_STEP } else { 1.0 };
+                t += k * (Self::t_of(role, o, self.value(o)) - Self::t_of(role, o, o.default));
             }
         }
         clamp(t, 0.0, 1.0)
@@ -100,6 +113,7 @@ impl<'a> RoleView<'a> {
 
     pub fn on(&self, role: &str, fallback: bool) -> bool {
         match self.def(role) {
+            Some(_) if role.ends_with("_on") => self.all(role).iter().any(|d| self.value(d) >= 0.5),
             Some(d) => self.value(d) >= 0.5,
             None => fallback,
         }

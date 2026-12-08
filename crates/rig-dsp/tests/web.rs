@@ -36,6 +36,9 @@
 //! - noise gates with a release/decay control (NS-2 and a few others): the web ran its generic 4:1
 //!   compressor with +9 dB makeup in front of the gate, which lifted the noise floor into the gate's
 //!   open range. Native runs the gate alone at unity, so these cases are skipped.
+//! - drive voicing switches (MODE, VOICE, VOLTAGE): the gain and clipping a position adds now reach
+//!   the drive core, relative to the default position; the web dropped them, so the non-default
+//!   positions are skipped.
 
 use rig_dsp::cases::{compare, load, run, Case, Diff};
 use rig_dsp::analysis::Metrics;
@@ -85,7 +88,10 @@ fn tol(c: &Case) -> Tol {
     }
 }
 
-const SKIP: [(&str, &str); 16] = [
+const SKIP: [(&str, &str); 19] = [
+    ("ibanez-ts9dx~mode-3", "the mode switch's gain step reaches the drive core (the web dropped it)"),
+    ("fulltone-ocd~mode-0", "the mode switch's gain step reaches the drive core (the web dropped it)"),
+    ("boss-tb2w~voltage-2", "the voltage switch's gain step reaches the drive core (the web dropped it)"),
     ("boss-ns2~default", "no compressor in front of the gate"),
     ("boss-ns2~threshold-max", "no compressor in front of the gate"),
     ("boss-ns2~mode-0", "no compressor in front of the gate"),

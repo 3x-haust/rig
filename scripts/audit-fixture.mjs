@@ -20,7 +20,7 @@ for (const it of chains.items) {
   for (const c of it.controls) {
     const r = res?.controls.find((x) => x.id === c.id)
     if (!r || r.verdict !== 'live' || !c.cases.length) continue
-    controls.push({ id: c.id, values: c.cases.map((x) => x.value), with: r.with ?? null })
+    controls.push({ id: c.id, values: c.cases.map((x) => x.value), with: r.with ?? null, pre: c.pre ?? {} })
   }
   if (controls.length) pedals.push({ id: it.id, spec, base: blocks[0].params, controls })
 }

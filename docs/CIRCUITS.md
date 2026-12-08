@@ -157,6 +157,41 @@ These pedals map every control by hand (`MODELS` / `MULTI` in `src/engine/roles.
 - Preamp VOLUME is the gain stage on amps without a GAIN knob for that channel, and the level otherwise.
 - A channel switch makes only the selected channel's knobs (`_2`, `_3` suffixes) count. The others stay at their defaults, as on the amp.
 
+- Amps with one button per channel (Diezel, ENGL Savage/Powerball): the last pressed button picks the channel, and each channel's knobs (`_2`, `_3`, `_4`) count only while it is picked. An unsuffixed knob set among channel 2's knobs (Bassman 800 MID FREQ) belongs to channel 2. `<x>_<a>_<b>` switches (Savage MID LEAN/BOLD) pick between the `<x>_<a>` and `<x>_<b>` knobs.
+- CONTOUR switches are a mid scoop (−8 dB per switch, GK 800RB and ENGL manuals: "mid scoop"); a CONTOUR knob scoops up to −12 dB.
+- A second BRIGHT switch (Fender normal/vibrato channels, JC-120) adds its own +6 dB; on three-position bright switches each step adds half of that.
+- Darkglass 900 EQ bands at 250 Hz, 500 Hz, 1.5 kHz and 3 kHz are the low-mid, mid, high-mid and presence peaks at those frequencies (front-panel legends).
+- MUTE/PLAY switches mute on the position labelled MUTE (Mesa Subway D-800).
+- SOLO level knobs (King Kong, Lone Star) act only while the solo footswitch is down. That footswitch is not on the panel, so the knob is shown as non-interactive.
+- On captures, the control the capture is conditioned on drives the capture alone; another control sharing its role (Bassman MASTER beside VOLUME) still acts on the sound around it.
+
+## Dual engines, order and divisions (`DUAL` in roles.ts, `DualMap` and `Dual` in map.rs / chain.rs)
+
+- Pedals with two engines run B as a second pedal of its own family, built from B's knobs. A and B each have a footswitch. The ORDER/ROUTING switch runs A→B, B→A or both in parallel (averaged, so the dry signal stays at unity).
+  - Chase Bliss Dark World: Dark and World reverbs share the knobs; ROUTING is PARA / D▸W / W▸D (manual).
+  - Chase Bliss MOOD: the loop channel is the freeze family (ENV, TAPE or STRETCH capture). ROUTING IN feeds it the dry input; LOOP and LOOP+IN feed it the wet channel (manual).
+  - Strymon Flint: tremolo, then reverb (DECAY, COLOR, MIX). The reverb switch '60s / '70s / '80s is spring / plate / hall (Flint manual).
+  - Keeley Super Mod Workstation (channel 2 knobs), UA Max (second compressor type), UA Del-Verb (delay → reverb, REVERB knob is its level), Source Audio Collider (delay → reverb).
+  - Keeley Monterey and Dark Side: fuzz and a modulation engine (rotary/vibe/wah; flange-rotary/delay/phase-vibe) in either order. Keeley Aria: compressor and overdrive in either order.
+  - Xotic AC+ / BB+, JHS Double Barrel: the `_2` channel is a second drive in either order. Tech 21 FlyRig 5: the Plexi section (DRIVE, TONE, LEVEL, BOOST) runs before the Blonde.
+  - Analogman ARDX20: the A/B footswitch picks between the two delay settings. EarthQuaker Disaster Transport SR: Delay A and Delay B footswitches, A into B. Mooer Ocean Machine: delay A, delay B and reverb, each with its footswitch.
+  - Wampler Dual Fusion: ROUTING 2→1 / Separate / 1→2 (manual); Separate runs both channels side by side. Source Audio Ventris: ROUTING A / A+B / B picks engine A, both in series, or B; B is a copy of A (the unit stores B's settings).
+  - Unsourced: on BOSS DD-500, Strymon BigSky and Keeley Halo, B has no knobs of its own on the panel (the unit stores them). B is a copy of A; a copied delay sits at a dotted eighth against A's quarter, the classic dual-delay setting.
+- A drive's ORDER switch between the boost and the drive moves the boost after the drive ("OD→BOOST", Fulltone FD-3; Kilt's ORDER toggle).
+- Tap divisions read the switch legend: "1/8", "dotted 1/8", "1/4T", ♩ ♪ ♬ (quarter, eighth, sixteenth; Source Audio), "1 (3)" (Warped Vinyl: one LFO cycle per 1, 2 or 4 taps). Unlabelled switches: two positions are quarter / dotted eighth (Wampler Tape '89), three are quarter / eighth / sixteenth (unsourced for Thermae). Modulation rates divide by the same note value.
+- TYPE/MODE encoders without a labelled scale step through the types their LEDs name (BigSky, Collider, Nemesis, Ventris, Cathedral). Delay types named analog, tape, oil can or DMM switch the analog or tape repeat path.
+
+## Pedal-specific controls
+
+- Strymon Volante: playback buttons 1–4 pick the heads, at 1/4…4/4 of the echo time. The latest head with feedback on sets the repeat period (with none, the latest playing head). SPEED half/normal/double doubles, keeps or halves the time (Volante manual).
+- Chase Bliss Generation Loss MKII: DRY is none / small / unity (manual). VOLUME is the output level. MODEL moves from brighter, steadier decks to darker, wobblier ones (unsourced stand-in for the manual's list of machines).
+- Chase Bliss Warped Vinyl MKII: MIX blends dry and vibrato (manual: "full clockwise is pure vibrato"). DIVISION divides the tapped tempo. SHAPE picks the LFO wave.
+- Eventide TimeFactor REPEAT and similar footswitches hold the repeats (infinite feedback).
+- Strymon Orbit: MIX is the flanger mix. The FEEDBACK switch's negative positions invert the regeneration (manual).
+- Drive voicing switches add their gain and clipping to the drive core itself, relative to the default position. Clipping switches with unlabelled positions trade headroom: the hard position clips 4 dB sooner, at a 3 dB lower output. Switches with legends RIG cannot read (BRIL/NORM/VIB, BOOST/DRIVE/FUZZ without a level change) fall back to one voicing per position.
+- Noise gates: DECAY/RELEASE is the gate's release, and runs without the generic compressor (main's noise fix). A GATE switch beside a THRESHOLD knob turns the gate on and off. A GATE knob without a threshold (Z.Vex Fuzz Factory) sets the threshold.
+- EHX Micro Synth TRIGGER sets the re-trigger threshold of the filter sweep, from 0 dB (never) to −66 dB.
+
 ## Wet and dry stay sample-aligned
 
 - Browsers delay the signal inside some nodes:

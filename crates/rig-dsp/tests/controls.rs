@@ -28,6 +28,8 @@ struct Ctl {
     id: String,
     values: Vec<f64>,
     with: Option<(String, f64)>,
+    #[serde(default)]
+    pre: std::collections::HashMap<String, f64>,
 }
 
 fn pluck(n: usize) -> Vec<f32> {
@@ -122,6 +124,7 @@ fn check(item: &Item, x: &[f32]) -> Vec<String> {
     let mut bad = Vec::new();
     for c in &item.controls {
         let mut vals = base.clone();
+        vals.extend(c.pre.iter().map(|(k, v)| (k.clone(), *v)));
         if let Some((o, v)) = &c.with {
             vals.insert(o.clone(), *v);
         }

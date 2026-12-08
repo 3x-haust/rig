@@ -1,16 +1,17 @@
 // Renders the web (Web Audio) implementation of every reference case offline in headless Chrome.
 // node crates/rig-dsp/harness/render-web.mjs   (env: RIG, CACHE, PLAYWRIGHT, CHROMIUM, PORT, ONLY=substring,…)
 // Needs the test signals first: cargo run --release -p rig-dsp --example fixtures -- signals
-// IRS=1 dumps the reverb IRs instead (cache/web/irs) for the reverb calibration.
+// IRS=1 dumps the reverb IRs instead (cache/web/irs) for the reverb calibration; SPECS=file writes only the pedal specs.
+// RIG is the app checkout to serve (default: this repo, which needs its node_modules installed).
 // Then: cargo run --release -p rig-dsp --example fixtures -- metrics
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HOME = homedir()
 const HARNESS = dirname(fileURLToPath(import.meta.url))
-const RIG = process.env.RIG ?? join(HOME, 'Personal/rig')
+const RIG = process.env.RIG ?? join(HARNESS, '../../..')
 const CACHE = process.env.CACHE ?? join(HOME, 'Personal/.cache/rig-dsp')
 const PW = process.env.PLAYWRIGHT ?? join(HOME, 'Work/cache/pw-core/node_modules/playwright-core/index.mjs')
 const CHROMIUM = process.env.CHROMIUM ?? join(HOME, 'Library/Caches/ms-playwright/chromium_headless_shell-1254/chrome-headless-shell-mac-arm64/chrome-headless-shell')
@@ -26,7 +27,7 @@ const server = await vite.createServer({
   plugins: [react()],
   optimizeDeps: { exclude: ['rig-engine'] },
   logLevel: 'warn',
-  server: { port: PORT, strictPort: true, fs: { allow: [RIG, HARNESS] } },
+  server: { port: PORT, strictPort: true, fs: { allow: [RIG, HARNESS, realpathSync(join(RIG, 'node_modules'))] } },
 })
 await server.listen()
 const BASE = `http://localhost:${PORT}`
@@ -69,6 +70,12 @@ if (process.env.IRS) {
   process.exit(0)
 }
 const plan = await page.evaluate(async (PAGE) => (await import(PAGE)).planCases(), PAGE)
+if (process.env.SPECS) {
+  writeFileSync(process.env.SPECS, JSON.stringify(plan.specs))
+  await browser.close()
+  await server.close()
+  process.exit(0)
+}
 if (plan.missing.length) console.log('missing pedals:', plan.missing.join(' '))
 const cases = ONLY ? plan.cases.filter((c) => ONLY.some((o) => c.id.includes(o))) : plan.cases
 const outDir = join(CACHE, 'web/out')

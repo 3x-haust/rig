@@ -1,68 +1,14 @@
 // Runs inside headless Chrome, served by Vite from the app source. Builds pedal specs, picks cases, renders them offline.
 import { PEDAL_BY_ID, ensureGear } from '/src/audio/catalog.ts'
-import { familyOf, pedalParams, roleOf, RoleView, shelvesOf } from '/src/audio/families.ts'
+import { LEGACY_OF, pedalSpec as buildSpec } from '/src/engine/pedalSpec.ts'
 import { MODEL_BY_ID, getModel, defaultParams } from '/src/audio/models.ts'
 import * as lib from '/src/audio/library.ts'
 import { loadWorklets, clipNode, compressor, makeLimiter, gainNode } from '/src/audio/util.ts'
 import { RigEngine, irGainDb } from '/node_modules/rig-engine/dist/index.js'
 
-export const LEGACY_OF = {
-  'ibanez-ts808': 'ibanez-ts808',
-  'klon-centaur': 'klon-centaur',
-  'boss-bd2': 'boss-bd2',
-  'proco-rat-2': 'proco-rat2',
-  'boss-ds1': 'boss-ds1',
-  'ehx-big-muff-box': 'ehx-big-muff',
-  'dunlop-ffm1': 'dunlop-fuzz-face',
-  'xotic-ep': 'xotic-ep-booster',
-  'darkglass-microtubes-b7k': 'darkglass-b7k',
-  'mxr-m102': 'mxr-dyna-comp',
-  'boss-ge7': 'boss-ge7',
-  'boss-geb7': 'boss-geb7',
-  'dunlop-gcb95': 'dunlop-crybaby',
-  'boss-ce2w': 'boss-ce2',
-  'mxr-m101': 'mxr-phase90',
-  'boss-tr2': 'boss-tr2',
-  'mxr-m117r': 'mxr-m117r',
-  'boss-dd3': 'boss-dd3',
-  'mxr-m169': 'mxr-carbon-copy',
-}
+export { LEGACY_OF }
 
-const PASSIVE = /^(util|ramp|core_on|boost_on|stage2_on|amb_on|sat_on)$/
-
-const bandHz = (label) => {
-  const m = label.toLowerCase().match(/^([\d.]+)(k?)$/)
-  return m ? Math.round(Number(m[1]) * (m[2] ? 1000 : 1)) : 0
-}
-
-function legacyRoles(fam, legacy, params, roles) {
-  const view = new RoleView(params, roles)
-  const lnames = legacy.params.map((p) => p.id)
-  const map = legacy.params.map((lp) => [lp.id, /^b\d$/.test(lp.id) ? `band:${bandHz(lp.label)}` : roleOf(fam, lp.id, lnames, lp.label, lp.kind === 'switch' ? 'switch' : 'knob')])
-  const mapped = new Set(map.map(([, r]) => r).filter((r) => view.has(r)))
-  return view.roles().every((r) => PASSIVE.test(r) || mapped.has(r)) ? Object.fromEntries(map) : null
-}
-
-export function pedalSpec(p) {
-  const family = familyOf(p)
-  const { params, roles } = pedalParams(p)
-  const legacyId = LEGACY_OF[p.id]
-  const legacy = legacyId && MODEL_BY_ID.get(legacyId)
-  const lroles = legacy ? legacyRoles(family, legacy, params, roles) : null
-  return {
-    id: p.id,
-    name: p.name,
-    family,
-    kind: p.kind ?? 'pedal',
-    category: p.category,
-    voicing: p.dsp.voicing,
-    params: params.map(({ show, ...d }) => d),
-    roles,
-    legacy: lroles ? { model: legacyId, roles: lroles } : null,
-    cal: p.cal ?? 0,
-    shelves: shelvesOf(p),
-  }
-}
+export const pedalSpec = (p) => buildSpec(p, (id) => MODEL_BY_ID.get(id)?.params)
 
 const PEDALS = [
   'ibanez-ts808', 'ibanez-ts9dx', 'boss-sd1',

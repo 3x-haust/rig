@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -16,12 +20,13 @@ jobs:
         include:
           - os: macos-latest
             target: aarch64-apple-darwin
-            args: --target aarch64-apple-darwin
+            platform: darwin-aarch64
           - os: macos-latest
             target: x86_64-apple-darwin
-            args: --target x86_64-apple-darwin
+            platform: darwin-x86_64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
+            platform: windows-x86_64
             args: --features asio
     runs-on: ${{ matrix.os }}
     env:
@@ -31,6 +36,14 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
+      - name: Validate release configuration
+        shell: bash
+        env:
+          RIG_UPDATER_PUBLIC_KEY: ${{ vars.RIG_UPDATER_PUBLIC_KEY }}
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          test -n "$RIG_UPDATER_PUBLIC_KEY"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -51,18 +64,47 @@ jobs:
           $inner = Get-ChildItem asio-tmp -Directory | Select-Object -First 1
           Move-Item $inner.FullName asio
           if (-not (Test-Path asio\common)) { throw "unexpected ASIO SDK layout" }
+          "CXXFLAGS=-I$(((Resolve-Path asio).Path) -replace '\\','/')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "BINDGEN_EXTRA_CLANG_ARGS=-I$(((Resolve-Path asio).Path) -replace '\\','/') -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - run: npm ci
-      - uses: tauri-apps/tauri-action@v0
+      - name: Build signed installer and updater
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RIG_UPDATER_PUBLIC_KEY: ${{ vars.RIG_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          test -n "$TAURI_SIGNING_PRIVATE_KEY"
+          node -e "require('fs').writeFileSync('updater-config.json', JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.RIG_UPDATER_PUBLIC_KEY,requireSignedVersion:true}}}))"
+          npm run tauri -- build --target ${{ matrix.target }} ${{ matrix.args }} --config updater-config.json
+      - run: node scripts/update-release.mjs stage ${{ matrix.platform }} target/${{ matrix.target }}/release/bundle
+      - uses: actions/upload-artifact@v4
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: RIG ${{ github.ref_name }}
-          releaseBody: |
-            맥(Apple 실리콘·인텔)과 윈도우용 RIG예요.
+          name: signed-${{ matrix.platform }}
+          path: release-assets/*
+          compression-level: 0
+          if-no-files-found: error
 
-            - 맥: `.dmg`를 열고 RIG를 응용 프로그램으로 옮겨요. 처음 열 때 막히면 시스템 설정 → 개인정보 보호 및 보안 → 「그래도 열기」.
-            - 윈도우: `-setup.exe`를 실행해요. 「Windows의 PC 보호」가 뜨면 「추가 정보」 → 「실행」. 오디오 인터페이스의 ASIO 드라이버를 쓰면 지연이 가장 짧아요.
-          releaseDraft: false
-          prerelease: true
-          args: ${{ matrix.args }}
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: signed-*
+          path: release-assets
+          merge-multiple: true
+      - run: node scripts/update-release.mjs manifest
+      - name: Publish the complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "RIG $GITHUB_REF_NAME" --generate-notes
+          fi
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
+          gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

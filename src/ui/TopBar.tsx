@@ -21,6 +21,7 @@ export function TopBar({ narrow }: { narrow: boolean }) {
   const master = useApp((s) => s.settings.masterDb)
   const noInput = useApp((s) => s.settings.audio.noInput || s.engine.status?.config?.input === null)
   const popover = useApp((s) => s.ui.popover)
+  const tool = useApp((s) => s.ui.sheet?.kind)
   const [renaming, setRenaming] = useState(false)
 
   return (
@@ -70,6 +71,14 @@ export function TopBar({ narrow }: { narrow: boolean }) {
         <Icon name="star" fill={fav} />
       </button>
       <div className="drag-space" data-tauri-drag-region />
+      <div className="tools">
+        <button className="btn ghost" aria-pressed={tool === 'practice'} data-tip="악기 분리 · 연습실" onClick={() => setUi({ sheet: tool === 'practice' ? null : { kind: 'practice' }, popover: null })}>
+          연습실
+        </button>
+        <button className="btn ghost" aria-pressed={tool === 'referenceTone'} data-tip="레퍼런스 톤 맞추기" onClick={() => setUi({ sheet: tool === 'referenceTone' ? null : { kind: 'referenceTone' }, popover: null })}>
+          톤 맞추기
+        </button>
+      </div>
       <div className="seg inst" role="radiogroup" aria-label="악기">
         <button role="radio" aria-checked={instrument === 'guitar'} onClick={() => A.setInstrument('guitar')}>
           기타

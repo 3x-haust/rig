@@ -7,7 +7,7 @@ use std::sync::Arc;
 use fft_convolver::{compute_tail_block_size, TwoStageFFTConvolver};
 use rig_dsp::{Block, Buffers};
 
-use super::ParamDesc;
+use super::{mic::MicPlacement, ParamDesc};
 use crate::dsp::{db_to_gain, Biquad, Ramp};
 use crate::irgain::ir_gain_db;
 use crate::resample::resample;
@@ -17,12 +17,17 @@ pub const IR_PARAMS: &[ParamDesc] = &[
     ParamDesc { name: "High cut", unit: "Hz", min: 1000.0, max: 20000.0, default: 20000.0 },
     ParamDesc { name: "Level", unit: "dB", min: -40.0, max: 12.0, default: 0.0 },
     ParamDesc { name: "Mix", unit: "", min: 0.0, max: 1.0, default: 1.0 },
+    ParamDesc { name: "Mic edge", unit: "%", min: 0.0, max: 100.0, default: 0.0 },
+    ParamDesc { name: "Mic distance", unit: "cm", min: 2.0, max: 30.0, default: 2.0 },
+    ParamDesc { name: "Mic angle", unit: "°", min: 0.0, max: 60.0, default: 0.0 },
 ];
 
 pub const LOW_CUT: usize = 0;
 pub const HIGH_CUT: usize = 1;
 pub const LEVEL: usize = 2;
 pub const MIX: usize = 3;
+const MIC_EDGE: usize = 4;
+const MIC_ANGLE: usize = 6;
 
 const MAX_IR_SECONDS: f32 = 20.0;
 
@@ -89,6 +94,7 @@ pub struct IrBlock {
     high_now: f32,
     level: Ramp,
     mix: Ramp,
+    mic: MicPlacement,
 }
 
 impl IrBlock {
@@ -112,6 +118,7 @@ impl IrBlock {
             high_now: IR_PARAMS[HIGH_CUT].default,
             level: Ramp::new(1.0, 480),
             mix: Ramp::new(1.0, 480),
+            mic: MicPlacement::new(sample_rate),
         };
         b.prepare(sample_rate, max_frames);
         b
@@ -170,6 +177,7 @@ impl Block for IrBlock {
         }
         self.frames = used;
         self.sample_rate = sample_rate;
+        self.mic.prepare(sample_rate);
         self.wet_l = vec![0.0; max_frames];
         self.wet_r = vec![0.0; max_frames];
         let ramp = (sample_rate * 0.01) as u32;
@@ -194,6 +202,7 @@ impl Block for IrBlock {
             HIGH_CUT => self.high_target = v,
             LEVEL => self.level.set(db_to_gain(v)),
             MIX => self.mix.set(v),
+            MIC_EDGE..=MIC_ANGLE => self.mic.set(index - MIC_EDGE, v),
             _ => {}
         }
     }
@@ -233,6 +242,7 @@ impl Block for IrBlock {
             }
         }
 
+        self.mic.process(&mut self.wet_l[..n], &mut self.wet_r[..n], stereo_out);
         let g = self.ir_gain;
         for i in 0..n {
             let m = self.mix.next();
@@ -253,6 +263,7 @@ impl Block for IrBlock {
     }
 
     fn reset(&mut self) {
+        self.mic.reset();
         for c in &mut self.conv {
             c.reset();
         }

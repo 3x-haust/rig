@@ -122,9 +122,12 @@ impl Block for Eq {
             }
         }
         let (mut bufs, n, nch) = channels(io);
+        let filters_moving = self.bands[..count].iter().any(Biquad::busy);
         for i in 0..n {
-            for b in &mut self.bands[..count] {
-                b.update();
+            if filters_moving {
+                for b in &mut self.bands[..count] {
+                    b.update();
+                }
             }
             let pre = self.pre.next() as f64;
             let lvl = self.level.next() as f64;

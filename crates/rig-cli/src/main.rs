@@ -159,6 +159,21 @@ enum Cmd {
         #[arg(long)]
         channel: Option<usize>,
     },
+    /// Match a solo excerpt against a native rig and print the preset correction.
+    MatchTone {
+        #[arg(long)]
+        chain: PathBuf,
+        #[arg(long)]
+        reference: PathBuf,
+        #[arg(long, default_value_t = 0)]
+        start: u32,
+        #[arg(long)]
+        di: Option<PathBuf>,
+        #[arg(long)]
+        preset: Option<String>,
+        #[arg(long)]
+        bass: bool,
+    },
     /// Write a synthetic guitar DI clip (plucked notes and chords) for re-amp tests.
     Di {
         #[arg(long = "out")]
@@ -263,7 +278,7 @@ fn pick_chain(path: &Path, cache: &Path, pedals: &app_chain::Pedals, preset: Opt
         None => 0,
     };
     let c = list.swap_remove(i);
-    println!("chain {}", c.name);
+    eprintln!("chain {}", c.name);
     Ok(c.spec)
 }
 
@@ -321,33 +336,7 @@ fn signal(n: usize, sr: f32) -> Vec<f32> {
 }
 
 fn pluck(n: usize, sr: f32) -> Vec<f32> {
-    let notes: [&[f32]; 6] = [&[82.41], &[110.0], &[82.41, 123.47, 164.81], &[146.83], &[110.0, 164.81, 220.0, 277.18], &[196.0]];
-    let mut y = vec![0.0f32; n];
-    let mut s: u32 = 0x2545_f491;
-    let step = (sr * 0.6) as usize;
-    for (k, t0) in (0..n).step_by(step).enumerate() {
-        for &f in notes[k % notes.len()] {
-            let period = (sr / f).round() as usize;
-            let mut buf: Vec<f32> = (0..period)
-                .map(|_| {
-                    s ^= s << 13;
-                    s ^= s >> 17;
-                    s ^= s << 5;
-                    s as f32 / u32::MAX as f32 * 2.0 - 1.0
-                })
-                .collect();
-            let mut idx = 0;
-            for v in y.iter_mut().take(n.min(t0 + 3 * sr as usize)).skip(t0) {
-                let next = (idx + 1) % period;
-                let out = buf[idx];
-                buf[idx] = 0.996 * 0.5 * (buf[idx] + buf[next]);
-                *v += 0.3 * out;
-                idx = next;
-            }
-        }
-    }
-    let peak = y.iter().fold(0.0f32, |m, v| m.max(v.abs())).max(1e-9);
-    y.iter().map(|v| v * 0.5 / peak).collect()
+    rig_audio::offline::plucked_di(n, sr, false)
 }
 
 fn bench(files: Vec<PathBuf>, cache: &Path, block: usize, rate: u32, seconds: f64) -> Result<(), String> {
@@ -504,6 +493,12 @@ fn run() -> Result<(), String> {
         Cmd::Audit { chains, output, threads } => {
             let n = if threads == 0 { std::thread::available_parallelism().map_or(4, |n| n.get()) } else { threads };
             audit::run(&chains, &output, n)?;
+        }
+        Cmd::MatchTone { chain, reference, start, di, preset, bass } => {
+            let pedals = app_chain::Pedals::default();
+            let spec = pick_chain(&chain, &cache, &pedals, preset.as_deref())?;
+            let tone = rig_audio::tone::match_reference(spec, pedals.factory(), &reference, start, di.as_deref(), bass)?;
+            println!("{}", serde_json::to_string_pretty(&tone).map_err(|e| e.to_string())?);
         }
         Cmd::Di { output, seconds, rate } => {
             let x = pluck((seconds * rate as f64) as usize, rate as f32);

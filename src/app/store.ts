@@ -60,6 +60,8 @@ export type Sheet =
   | { kind: 'saveAs'; factory?: boolean }
   | { kind: 'rename'; key: string }
   | { kind: 'shortcuts' }
+  | { kind: 'referenceTone'; file?: string; start?: number }
+  | { kind: 'practice' }
   | { kind: 't3kWait'; blockId: string }
   | { kind: 't3kConfirm'; blockId: string; tone: T3kPick }
   | { kind: 'dropWhere'; paths: string[] }
@@ -86,6 +88,7 @@ export interface Toast {
 }
 
 export interface UiState {
+  updateReady?: string | null
   sidebar: boolean
   sideTab: SideTab
   sideWidth: number

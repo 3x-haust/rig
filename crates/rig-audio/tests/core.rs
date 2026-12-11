@@ -421,3 +421,27 @@ fn a_fresh_chain_starts_at_its_levels() {
     let want = 0.5 * 10f32.powf(-66.0 / 20.0);
     assert!(l.iter().all(|v| (v - want).abs() < want * 0.01), "first block {:?}", &l[..4]);
 }
+
+#[test]
+fn virtual_mic_colors_the_wet_cabinet_and_preserves_old_presets() {
+    let response = |frequency: f32, params: Vec<f32>| {
+        let spec = ChainSpec { cab: Some(ir_block("cab", vec![vec![1.0]], params)), ..Default::default() };
+        let wave: Vec<_> = (0..8192).map(|i| 0.1 * (std::f32::consts::TAU * frequency * i as f32 / 48000.).sin()).collect();
+        let out = render(&spec, &wave, RenderOptions { block: 64, ..Default::default() }, default_factory()).unwrap();
+        out.left[4096..].iter().map(|s| s * s).sum::<f32>().sqrt()
+    };
+    let neutral = vec![20., 20000., 0., 1., 0., 2., 0.];
+    let mut edge = neutral.clone(); edge[4] = 100.;
+    let mut far = neutral.clone(); far[5] = 30.;
+    let mut angle = neutral.clone(); angle[6] = 60.;
+    for hz in [70., 6000.] {
+        assert_eq!(response(hz, vec![]), response(hz, neutral.clone()));
+    }
+    let ratio = |hz, p: Vec<f32>| response(hz, p) / response(hz, neutral.clone());
+    assert!(ratio(6000., edge.clone()) < 0.65);
+    assert!(ratio(70., edge) > 0.95);
+    assert!(ratio(70., far.clone()) < ratio(1500., far) * 0.85);
+    assert!(ratio(6000., angle.clone()) < 0.75);
+    angle[3] = 0.;
+    assert!((response(6000., angle) - response(6000., neutral)).abs() < 2e-6);
+}

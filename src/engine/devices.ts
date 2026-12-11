@@ -1,5 +1,6 @@
-/** The engine's default when no buffer is chosen: 128, or the closest size above it. */
-export function defaultBuffer(sizes?: number[]) {
+/** A shared duplex device prefers 64 frames. Other configurations prefer 128. */
+export function defaultBuffer(sizes?: number[], duplex = false) {
+  if (duplex && sizes?.includes(64)) return 64
   const all = sizes ?? []
   const ok = all.filter((b) => b >= 128)
   return ok.length ? Math.min(...ok) : all.length ? Math.max(...all) : 128

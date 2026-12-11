@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { call } from '../engine/bridge'
 import type { PlayerCommand } from '../engine/contract'
-import { getState, setState, useApp } from '../app/store'
+import { getState, setState, setUi, useApp } from '../app/store'
 import { fetchSound } from '../engine/resolve'
 import { toast } from '../app/actions'
 import { usePopoverClose } from './Metronome'
@@ -94,6 +94,7 @@ export function InputPopover() {
           내 DI 파일…
         </button>
       </div>
+      {isTauri && <button className="btn" onClick={() => setUi({ sheet: { kind: 'practice' }, popover: null })}>악기 분리 · 채보 연습실…</button>}
       <p className="pop-note faint">{getState().settings.audio.noInput ? '입력 장치가 없어서 샘플로 들어요.' : '샘플을 틀면 기타 입력 대신 이 소리가 체인을 지나요.'}</p>
     </div>
   )

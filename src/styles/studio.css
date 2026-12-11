@@ -1,0 +1,93 @@
+.studio-shell { display: flex; flex: 1; min-height: 0; }
+.studio-content { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.reference-workspace:not([hidden]) { display: flex; flex: 1; min-height: 0; }
+.reference-workspace > .tool-page { min-width: 0; }
+
+.tool-page { display: flex; flex: 1; flex-direction: column; min-height: 0; color: var(--t1); background: var(--chassis); }
+.tool-head { display: flex; align-items: center; gap: 10px; height: 44px; flex: none; padding: 0 8px 0 16px; background: var(--panel); border-bottom: 1px solid var(--seam); }
+.tool-head h1 { margin: 0; font-size: var(--title); font-weight: 650; }
+.tool-head h1:focus { outline: none; }
+.tool-sub { color: var(--t2); font-size: var(--small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tool-scroll { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.tool-foot { display: flex; align-items: center; gap: 8px; flex: none; height: 48px; padding: 0 16px; background: var(--panel); border-top: 1px solid var(--seam); }
+.tool-status { color: var(--t2); font-size: var(--small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tool-status.err { color: var(--warn); }
+
+.tool-sec { background: var(--panel); border-radius: var(--r-pop); padding: 6px 0; max-width: 980px; width: 100%; }
+.tool-sec > h2 { margin: 0; padding: 8px 16px 4px; color: var(--t3); font-size: var(--cap); font-weight: 600; letter-spacing: 0.04em; }
+.tool-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 44px; padding: 6px 16px; }
+.tool-row + .tool-row { border-top: 1px solid var(--line); }
+.tool-label { color: var(--t2); font-size: var(--small); }
+.tool-ctl { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.tool-ctl .field.grow { flex: 1 1 240px; min-width: 0; }
+.tool-ctl .field.num { width: 72px; font-variant-numeric: tabular-nums; }
+.tool-hint { color: var(--t3); font-size: var(--small); }
+.tool-file { color: var(--t1); font-size: var(--small); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tone-result { display: flex; flex-direction: column; gap: 12px; }
+.tone-head { display: flex; align-items: baseline; gap: 12px; padding: 4px 2px; }
+.tone-head h2 { margin: 0; font-size: var(--big); font-weight: 650; letter-spacing: -0.01em; }
+.tone-head span { color: var(--t2); font-size: var(--small); }
+.match-pedals { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.match-pedal { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px; background: var(--panel); border-radius: var(--r-pop); }
+.match-photo { height: 96px; display: grid; place-items: center; color: var(--t3); }
+.match-photo img { max-height: 96px; max-width: 84px; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4)); }
+.match-pedal h3 { margin: 2px 0; font-size: var(--title); }
+.match-tag { display: inline-flex; align-items: center; gap: 6px; color: var(--t2); font-size: var(--cap); }
+.match-pedal small { color: var(--t3); font-size: var(--small); }
+.match-pedal dl { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; font-size: var(--small); font-variant-numeric: tabular-nums; }
+.match-pedal dl div { display: flex; gap: 5px; }
+.match-pedal dt { color: var(--t3); }
+.match-pedal dd { margin: 0; }
+.signal-order { display: flex; list-style: none; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; align-items: center; font-size: var(--small); }
+.signal-order li { color: var(--t2); }
+.signal-order li:not(:last-child)::after { content: '›'; margin-left: 6px; color: var(--t3); }
+.signal-order li[data-matched] { color: var(--t1); font-weight: 650; }
+.tone-changes { margin: 0; padding: 0; list-style: none; font-size: var(--small); display: grid; gap: 4px; }
+.match-bands { display: grid; gap: 4px; width: min(460px, 100%); font-size: var(--small); font-variant-numeric: tabular-nums; }
+.match-bands > div { display: grid; grid-template-columns: 56px 1fr 64px; align-items: center; gap: 10px; }
+.match-bands span { color: var(--t3); }
+.match-bands i { background: var(--display); height: 6px; border-radius: 3px; position: relative; }
+.match-bands i::before { content: ''; position: absolute; left: 50%; height: 100%; border-left: 1px solid var(--t3); }
+.match-bands b { background: var(--t2); position: absolute; height: 100%; border-radius: 2px; }
+.match-bands strong { font-weight: 500; text-align: end; }
+
+.practice-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; padding: 8px 16px; }
+.practice-note { display: grid; gap: 1px; padding: 6px 8px; border: 0; border-radius: var(--r-ctl); background: var(--display); color: var(--t1); text-align: left; font-variant-numeric: tabular-nums; }
+.practice-note:hover { background: var(--ctl); }
+.practice-note small, .practice-note span { color: var(--t3); font-size: var(--cap); }
+.practice-note strong { font-size: var(--title); font-weight: 600; }
+.practice-note[aria-current] { background: var(--sel); color: var(--on-sel); }
+.practice-note[aria-current] small, .practice-note[aria-current] span { color: var(--on-sel); }
+.practice-pages { display: flex; align-items: center; gap: 8px; padding: 4px 16px 8px; color: var(--t2); font-size: var(--small); }
+
+.daw { background: var(--panel); border-radius: var(--r-pop); overflow: hidden; --strips: 220px; }
+.daw-transport { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-bottom: 1px solid var(--seam); }
+.daw-transport output { margin-left: 8px; font-variant-numeric: tabular-nums; font-size: var(--small); color: var(--t2); }
+.daw-transport .grow { flex: 1; }
+.daw-transport button[aria-pressed='true'] { background: var(--ctl2); color: var(--t1); }
+.daw-ruler, .daw-track { display: grid; grid-template-columns: var(--strips) minmax(0, 1fr); }
+.daw-ruler { background: var(--display); color: var(--t3); font-size: var(--cap); font-variant-numeric: tabular-nums; }
+.daw-ruler > div { padding: 5px 10px; }
+.daw-time { position: relative; display: flex; justify-content: space-between; }
+.daw-time input { position: absolute; inset: 0; width: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.daw-time:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; }
+.daw-track { border-top: 1px solid var(--seam); }
+.daw-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 10px; background: var(--plate); }
+.daw-strip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--track); flex: none; }
+.daw-strip strong { flex: 1; font-size: var(--small); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daw-strip button { min-width: 22px; height: 22px; padding: 0 4px; background: var(--ctl); color: var(--t2); border: 0; border-radius: 3px; font-size: var(--cap); font-weight: 700; }
+.daw-strip button:hover { color: var(--t1); }
+.daw-strip button[aria-pressed='true'].mute { background: var(--warn); color: var(--on-sel); }
+.daw-strip button[aria-pressed='true'].solo { background: var(--sel); color: var(--on-sel); }
+.daw-strip label { display: flex; align-items: center; width: 100%; gap: 6px; }
+.daw-strip input { width: 100%; min-width: 0; height: 10px; margin: 0; accent-color: var(--t2); }
+.daw-strip output { color: var(--t3); width: 44px; flex: none; text-align: end; font-size: var(--cap); font-variant-numeric: tabular-nums; }
+.wave-lane { position: relative; border: 0; border-radius: 0; padding: 0; min-width: 0; background: var(--display); color: var(--track); cursor: text; overflow: hidden; }
+.wave-lane svg { display: block; width: 100%; height: 46px; position: relative; z-index: 1; opacity: 0.85; }
+.wave-lane[data-dim] svg { opacity: 0.2; }
+.wave-selection, .wave-playhead { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.wave-selection { background: rgba(255, 255, 255, 0.05); }
+.wave-playhead { width: 1px; background: var(--sel); z-index: 2; }
+.daw-foot { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--seam); }
+@media (max-width: 1200px) { .daw { --strips: 180px; } }

@@ -1,0 +1,19 @@
+{
+  "ampeg-pf-115he": { "box": [0.05, 0.17, 0.95, 0.9] },
+  "ampeg-pf-210he": { "box": [0.05, 0.14, 0.95, 0.93], "grid": [2, 1] },
+  "ampeg-svt-410hlf": { "box": [0.06, 0.13, 0.94, 0.95] },
+  "ampeg-svt-810e": { "box": [0.06, 0.09, 0.94, 0.96], "grid": [2, 4] },
+  "badcat-hotcat-212": { "box": [0.05, 0.22, 0.95, 0.95] },
+  "darkglass-dg212n": { "grid": [1, 2] },
+  "darkglass-dg410n": {},
+  "drz-zbest-212": { "grid": [1, 2] },
+  "fender-bassbreaker-bb-212": { "box": [0.03, 0.17, 0.97, 0.97] },
+  "fender-tone-master-fr-12": { "box": [0.04, 0.08, 0.96, 0.88] },
+  "orange-ppc112": { "box": [0.07, 0.07, 0.93, 0.9] },
+  "orange-ppc212": { "box": [0.07, 0.08, 0.93, 0.92] },
+  "orange-ppc412": { "box": [0.07, 0.07, 0.93, 0.93] },
+  "supro-black-magick-112": { "box": [0.04, 0.06, 0.96, 0.92] },
+  "two-rock-212": { "grid": [1, 2] },
+  "victory-kraken-v212": { "box": [0.06, 0.16, 0.94, 0.95], "grid": [1, 2] },
+  "vox-v212c": { "box": [0.03, 0.28, 0.97, 0.96] }
+}

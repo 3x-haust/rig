@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, getState, setState, type AppState, type Settings } fr
 
 type Persisted = 'edits' | 'presets' | 'session' | 'settings' | 'favorites' | 'recents'
 
+const writing = new Map<Persisted, Promise<unknown>>()
 const timers = new Map<Persisted, number>()
 
 function serialize(name: Persisted, s: AppState): string {
@@ -41,7 +42,11 @@ export function persist(name: Persisted, now = false) {
   clearTimeout(timers.get(name))
   const run = () => {
     timers.delete(name)
-    void call('store_save', { name: name as StoreName, json: serialize(name, getState()) }).catch((e) => console.warn('save failed', name, e))
+    const json = serialize(name, getState())
+    const write = (writing.get(name) ?? Promise.resolve()).catch(() => undefined)
+      .then(() => call('store_save', { name: name as StoreName, json }))
+    writing.set(name, write)
+    void write.catch((e) => console.warn('save failed', name, e))
   }
   if (now) run()
   else timers.set(name, window.setTimeout(run, name === 'edits' ? 400 : 250))
@@ -49,6 +54,11 @@ export function persist(name: Persisted, now = false) {
 
 export function flushAll() {
   for (const name of [...timers.keys()]) persist(name, true)
+}
+
+export async function finishSaving() {
+  flushAll()
+  await Promise.all(writing.values())
 }
 
 async function load<T>(name: StoreName): Promise<T | null> {

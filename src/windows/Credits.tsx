@@ -123,16 +123,21 @@ export function Credits() {
   return (
     <div className="credits">
       <div className="credits-side">
-        <input className="field" placeholder="찾기" value={q} onChange={(e) => setQ(e.target.value)} aria-label="만든 사람들 찾기" />
-        <div role="tablist" aria-orientation="vertical" className="credits-tabs">
+        <input className="field" type="search" placeholder="이름 또는 프로젝트 찾기" value={q} onChange={(e) => setQ(e.target.value)} aria-label="만든 사람들 찾기" />
+        <div role="tablist" aria-orientation="vertical" aria-label="크레딧 분류" className="credits-tabs" onKeyDown={e => {
+          const i = SECTIONS.findIndex(s => s[0] === tab)
+          const next = e.key === 'ArrowDown' ? (i + 1) % SECTIONS.length : e.key === 'ArrowUp' ? (i + SECTIONS.length - 1) % SECTIONS.length : -1
+          if (next >= 0) { e.preventDefault(); setTab(SECTIONS[next][0]); document.getElementById('credit-' + SECTIONS[next][0])?.focus() }
+        }}>
           {SECTIONS.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+            <button key={id} id={'credit-' + id} role="tab" tabIndex={tab === id ? 0 : -1} aria-selected={tab === id} onClick={() => setTab(id)}>
               {label}
             </button>
           ))}
         </div>
       </div>
-      <div className="credits-body" role="tabpanel">
+      <div className="credits-body" role="tabpanel" aria-label={SECTIONS.find(s => s[0] === tab)?.[1]}>
+        <h1 className="window-section-title">{SECTIONS.find(s => s[0] === tab)?.[1]}</h1>
         {body}
       </div>
     </div>

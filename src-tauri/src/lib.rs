@@ -2,6 +2,9 @@ mod engine;
 mod library;
 mod menu;
 mod store;
+mod reference;
+mod practice;
+mod update;
 mod t3k;
 mod window;
 
@@ -55,6 +58,17 @@ fn app_ready(app: AppHandle, ready: tauri::State<'_, window::Ready>, pending: ta
 macro_rules! commands {
     ($($extra:path),*) => {
         tauri::generate_handler![
+            practice::practice_analyze,
+            practice::practice_cancel,
+            practice::practice_model_available,
+            practice::practice_multi_available,
+            practice::practice_export_stems,
+            practice::practice_preview,
+            practice::practice_export,
+            reference::reference_clipboard_url,
+            reference::engine_match_reference,
+            update::update_check,
+            update::update_install,
             engine::engine_hosts,
             engine::engine_devices,
             engine::engine_start,
@@ -111,6 +125,9 @@ pub fn run() {
             open_files(app, file_args(&args));
         }))
         .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::all() & !StateFlags::VISIBLE).with_denylist(&["about"]).build())
+        .manage(update::Pending::default())
+        .manage(practice::Practice::default())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())

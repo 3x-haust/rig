@@ -21,6 +21,14 @@ const flat = (s: ChainSpec) => [...s.pre, s.amp, s.cab, ...s.post].filter((b): b
 
 export const modelInfo = (id: string) => infos[id]
 
+export function referenceChain(preset = currentPreset(getState())) {
+  const s = getState()
+  const p = { ...preset, referenceTone: undefined }
+  const r = resolveChain(p, s.settings.audio.inputTrimDb, 0, infos)
+  if (r.pending.length || Object.keys(r.failed).length) throw new Error('현재 프리셋의 장비 소리를 먼저 불러와 주세요')
+  return r.spec
+}
+
 async function run() {
   queued = false
   if (busy) {
@@ -63,9 +71,9 @@ async function run() {
       }
       last = r.spec
     }
-    if (inDb !== lastIn) {
-      lastIn = inDb
-      void call('engine_set_input_gain', { db: inDb })
+    if (r.spec.inputGainDb !== lastIn) {
+      lastIn = r.spec.inputGainDb
+      void call('engine_set_input_gain', { db: lastIn })
     }
     if (master + p.volume !== lastMaster) {
       lastMaster = master + p.volume

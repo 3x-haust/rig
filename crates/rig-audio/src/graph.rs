@@ -32,6 +32,7 @@ pub(crate) enum PlayerCmd {
     Looping(bool),
     Mode(PlayerMode),
     GainDb(f32),
+    StemLevels(crate::stem_player::Levels),
 }
 
 pub(crate) enum SwapEntry {
@@ -253,6 +254,9 @@ impl Graph {
             PlayerCmd::Seek(pos) => self.player.pos = pos,
             PlayerCmd::Looping(on) => self.player.looping = on,
             PlayerCmd::Mode(m) => self.player.mode = m,
+            PlayerCmd::StemLevels(levels) => {
+                if let Some(stems) = self.player.clip.as_mut().and_then(|clip| clip.stems.as_mut()) { stems.set_levels(levels); }
+            }
             PlayerCmd::GainDb(db) if !self.started => self.player.gain.jump(crate::dsp::db_to_gain(db)),
             PlayerCmd::GainDb(db) => self.player.set_gain_db(db),
         }

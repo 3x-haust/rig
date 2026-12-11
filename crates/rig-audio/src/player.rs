@@ -5,9 +5,10 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::codecs::DecoderOptions;
 use symphonia::core::errors::Error as SymError;
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::formats::{FormatOptions, SeekMode, SeekTo};
+use symphonia::core::units::Time;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
@@ -28,6 +29,10 @@ impl DecodedAudio {
 }
 
 pub fn decode_file(path: &Path) -> Result<DecodedAudio, String> {
+    decode_window(path, 0, None)
+}
+
+pub(crate) fn decode_window(path: &Path, start_seconds: u32, seconds: Option<u32>) -> Result<DecodedAudio, String> {
     let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
@@ -41,7 +46,7 @@ pub fn decode_file(path: &Path) -> Result<DecodedAudio, String> {
     let track = format
         .tracks()
         .iter()
-        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
+        .find(|t| symphonia::default::get_codecs().get_codec(t.codec_params.codec).is_some())
         .ok_or_else(|| format!("{}: no audio track", path.display()))?;
     let track_id = track.id;
     let mut decoder = symphonia::default::get_codecs()
@@ -49,6 +54,16 @@ pub fn decode_file(path: &Path) -> Result<DecodedAudio, String> {
         .map_err(|e| format!("{}: {e}", path.display()))?;
     let mut rate = track.codec_params.sample_rate.unwrap_or(0);
     let mut channels: Vec<Vec<f32>> = Vec::new();
+    let time_base = track.codec_params.time_base;
+    let mut frames_read = 0u64;
+    if start_seconds > 0 && rate != 0 {
+        if let Some(tb) = time_base {
+            let to = SeekTo::Time { time: Time::new(start_seconds.into(), 0.0), track_id: Some(track_id) };
+            let seek = format.seek(SeekMode::Accurate, to).map_err(|_| "이 구간으로 이동할 수 없어요. 시작 시간을 확인해 주세요")?;
+            let actual = tb.calc_time(seek.actual_ts);
+            frames_read = actual.seconds * u64::from(rate) + (actual.frac * f64::from(rate)).round() as u64;
+        }
+    }
     let mut buf: Option<SampleBuffer<f32>> = None;
     loop {
         let packet = match format.next_packet() {
@@ -68,18 +83,34 @@ pub fn decode_file(path: &Path) -> Result<DecodedAudio, String> {
         let spec = *decoded.spec();
         rate = spec.rate;
         let nch = spec.channels.count();
-        if channels.is_empty() {
-            channels = vec![Vec::new(); nch];
+        if nch == 0 || rate == 0 { return Err("음원의 채널 또는 샘플레이트를 읽을 수 없어요".into()); }
+        let start = u64::from(start_seconds) * u64::from(rate);
+        let first = start.saturating_sub(frames_read).min(decoded.frames() as u64) as usize;
+        frames_read += decoded.frames() as u64;
+        if first == decoded.frames() {
+            continue;
         }
+        // Only the reference path is bounded; normal playback and IR decoding keep all channels.
+        if seconds.is_some() && !(8000..=192000).contains(&rate) {
+            return Err("지원하지 않는 음원 샘플레이트예요".into());
+        }
+        if channels.is_empty() {
+            channels = vec![Vec::new(); if seconds.is_some() { nch.min(2) } else { nch }];
+        }
+        let limit = seconds.map_or(usize::MAX, |s| s as usize * rate as usize);
+        let remaining = limit.saturating_sub(channels[0].len());
         let sb = buf.get_or_insert_with(|| SampleBuffer::new(decoded.capacity() as u64, spec));
-        if sb.capacity() < decoded.capacity() {
+        if sb.capacity() < decoded.capacity() * nch {
             *sb = SampleBuffer::new(decoded.capacity() as u64, spec);
         }
         sb.copy_interleaved_ref(decoded);
-        for (i, v) in sb.samples().iter().enumerate() {
-            if let Some(c) = channels.get_mut(i % nch) {
-                c.push(*v);
+        for frame in sb.samples().chunks_exact(nch).skip(first).take(remaining) {
+            for (ch, sample) in channels.iter_mut().zip(frame) {
+                ch.push(*sample);
             }
+        }
+        if channels[0].len() >= limit {
+            break;
         }
     }
     if channels.is_empty() || channels[0].is_empty() || rate == 0 {
@@ -106,12 +137,13 @@ pub struct Clip {
     pub(crate) stereo: bool,
     pub(crate) frames: usize,
     locked: bool,
+    pub(crate) stems: Option<crate::stem_player::Stream>,
 }
 
 impl Clip {
     fn new(data: Vec<f32>, stereo: bool, frames: usize) -> Clip {
         let locked = crate::rt::lock_pages(&data);
-        Clip { data, stereo, frames, locked }
+        Clip { data, stereo, frames, locked, stems: None }
     }
 }
 
@@ -124,6 +156,10 @@ impl Drop for Clip {
 }
 
 impl Clip {
+    pub(crate) fn from_stems(dir: &Path, start: f64, end: f64, rate: f32, levels: crate::stem_player::Levels) -> Result<Self, String> {
+        let stems = crate::stem_player::Stream::open(dir, start, end, rate, levels)?;
+        Ok(Clip { frames: stems.len(), data: Vec::new(), stereo: true, locked: false, stems: Some(stems) })
+    }
     pub fn from_decoded(audio: &DecodedAudio, sample_rate: f32) -> Clip {
         let chans: Vec<Vec<f32>> = audio
             .channels
@@ -172,7 +208,7 @@ impl PlayerState {
 
     /// Writes the next frames (mono sum into `l`, or both channels when `r` is given) and advances.
     pub fn render(&mut self, l: &mut [f32], mut r: Option<&mut [f32]>, add: bool) {
-        let Some(clip) = self.clip.as_ref() else { return };
+        let Some(clip) = self.clip.as_mut() else { return };
         for i in 0..l.len() {
             if self.pos >= clip.frames {
                 if self.looping && clip.frames > 0 {
@@ -189,7 +225,14 @@ impl PlayerState {
                 }
             }
             let g = self.gain.next();
-            let (a, b) = if clip.stereo {
+            let (a, b) = if let Some(stems) = &mut clip.stems {
+                let Some(pair) = stems.sample(self.pos) else {
+                    if stems.failed() { self.playing = false; }
+                    if !add { l[i..].fill(0.); if let Some(r) = r.as_deref_mut() { r[i..].fill(0.); } }
+                    return;
+                };
+                pair
+            } else if clip.stereo {
                 (clip.data[self.pos * 2], clip.data[self.pos * 2 + 1])
             } else {
                 let v = clip.data[self.pos];

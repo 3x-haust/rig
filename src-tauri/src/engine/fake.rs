@@ -318,6 +318,13 @@ impl EngineApi for FakeEngine {
     fn player(&self, cmd: PlayerCommand) -> Result<PlayerState, String> {
         let mut s = self.state.lock();
         match cmd {
+            PlayerCommand::LoadStems { path, start, end, .. } => {
+                s.player.loaded = Some(path);
+                s.player.position_sec = 0.;
+                s.player.length_sec = (end - start) as f32;
+                s.player.playing = false;
+            }
+            PlayerCommand::StemLevels { .. } => {}
             PlayerCommand::Load { path } => {
                 let name = Path::new(&path).file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or(path);
                 s.player = PlayerState { loaded: Some(name), playing: false, position_sec: 0.0, length_sec: 16.0, looping: s.player.looping };
@@ -330,6 +337,7 @@ impl EngineApi for FakeEngine {
                 s.player_tick = Instant::now();
             }
             PlayerCommand::Stop => s.player.playing = false,
+            PlayerCommand::Seek { seconds } => s.player.position_sec = (seconds as f32).clamp(0.0, s.player.length_sec),
             PlayerCommand::Loop { on } => s.player.looping = on,
             PlayerCommand::Mode { .. } | PlayerCommand::Gain { .. } => {}
         }

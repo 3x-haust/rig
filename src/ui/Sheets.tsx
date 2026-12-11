@@ -49,7 +49,7 @@ export function Sheets() {
   )
 }
 
-function Sheet({ title, children, width = 520, foot, label }: { title: string; children: React.ReactNode; width?: number; foot?: React.ReactNode; label?: string }) {
+export function Sheet({ title, children, width = 520, foot, label }: { title: string; children: React.ReactNode; width?: number; foot?: React.ReactNode; label?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
@@ -159,7 +159,7 @@ function FirstRun({ step }: { step: number }) {
         )}
         <Field label="샘플레이트 · 버퍼">
           <span className="dim">
-            {(status?.config?.sampleRate ?? audio.sampleRate ?? 48000) / 1000} kHz · {status?.config?.bufferSize ?? audio.bufferSize ?? defaultBuffer((outDev ?? inDev)?.bufferSizes)} 샘플
+            {(status?.config?.sampleRate ?? audio.sampleRate ?? 48000) / 1000} kHz · {status?.config?.bufferSize ?? audio.bufferSize ?? defaultBuffer((outDev ?? inDev)?.bufferSizes, !audio.noInput && !!inDev && inDev.id === outDev?.id && inDev.bufferSizes.includes(64))} 샘플
           </span>
         </Field>
         <Field label="">

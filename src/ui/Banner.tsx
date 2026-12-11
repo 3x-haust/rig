@@ -1,8 +1,10 @@
 import { call } from '../engine/bridge'
 import { setEngine, useApp } from '../app/store'
+import { installUpdate } from '../app/update'
 import { Icon } from './Icon'
 
 export function Banner() {
+  const ready = useApp(s => s.ui.updateReady)
   const lost = useApp((s) => s.engine.deviceLost)
   const fallback = useApp((s) => s.engine.fallback)
   const openAudio = () => void call('open_window', { kind: 'settings', tab: 'audio' })
@@ -16,6 +18,12 @@ export function Banner() {
         </button>
       </div>
     )
+  if (!fallback && ready) return (
+    <div className="banner" role="status">
+      <span>RIG {ready} 업데이트를 받았어요.</span>
+      <button className="btn small" onClick={() => void installUpdate(ready)}>설치하고 다시 시작</button>
+    </div>
+  )
   return (
     <div className="banner" role="alert">
       <Icon name="warn" />

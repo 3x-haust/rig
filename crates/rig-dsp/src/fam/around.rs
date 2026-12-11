@@ -119,6 +119,7 @@ const SMOOTHED: usize = COUNT - SECTIONS;
 /// or a capture). Parameter indices `0..COUNT` belong to Around; `COUNT..` are forwarded to the core.
 pub struct Around {
     pub core: Option<Box<dyn Block>>,
+    align_capture: bool,
     on: [bool; SECTIONS],
     s: [Smooth; SMOOTHED],
     hpf: Biquad,
@@ -175,6 +176,7 @@ impl Around {
         s[sm(A::AMB_MS)] = Smooth::new(35.0, 0.06);
         let mut a = Self {
             core,
+            align_capture: false,
             on: [false; SECTIONS],
             s,
             hpf: Biquad::new(Kind::Highpass, 10.0, 0.7, 0.0),
@@ -227,6 +229,12 @@ impl Around {
         a
     }
 
+    pub fn around_capture(core: Box<dyn Block>) -> Self {
+        let mut around = Self::new(Some(core));
+        around.align_capture = true;
+        around
+    }
+
     fn filters(&mut self) -> impl Iterator<Item = &mut Biquad> {
         std::iter::once(&mut self.hpf).chain(std::iter::once(&mut self.sat_dc)).chain(self.eq.iter_mut()).chain(std::iter::once(&mut self.s2_hp)).chain(std::iter::once(&mut self.oct_hp)).chain(self.p_lp.iter_mut()).chain(std::iter::once(&mut self.mod_lp)).chain(self.diff.iter_mut()).chain(self.echo_lp.iter_mut())
     }
@@ -256,6 +264,10 @@ impl Around {
 
     fn pre(&mut self, bufs: &mut [&mut [f32]; 2], n: usize, nch: usize) {
         let busy = self.s[sm(A::IN_GAIN)..sm(A::WET)].iter().any(|s| s.busy()) || self.hpf.busy() || self.sat_dc.busy();
+        // A model can resample internally. Align its parallel dry tap to the reported
+        // delay without delaying the wet path or the rest of the board.
+        let core_delay = if self.align_capture { self.core.as_ref().map_or(0, |c| c.latency()) } else { 0 };
+        let delay = (core_delay as f64).max(self.v(A::CLEAN_DELAY) * self.sr);
         for i in 0..n {
             if busy {
                 for k in sm(A::IN_GAIN)..sm(A::WET) {
@@ -268,9 +280,9 @@ impl Around {
             let mut x = [0.0f64; 2];
             for ch in 0..nch {
                 let raw = bufs[ch][i] as f64;
-                let clean = self.clean_line.linear(ch, (self.v(A::CLEAN_DELAY) * self.sr).max(1.0));
+                let clean = if delay > 0.0 { self.clean_line.linear(ch, delay) } else { raw };
                 self.clean_line.write(ch, raw);
-                self.scratch[ch][i] = if self.v(A::CLEAN_DELAY) > 0.0 { clean as f32 } else { raw as f32 };
+                self.scratch[ch][i] = clean as f32;
                 let mut v = raw * gin;
                 if self.on[A::ON_HPF as usize] {
                     v = self.hpf.tick(ch, v);
@@ -306,6 +318,18 @@ impl Around {
         let on = self.on;
         let busy = self.s[sm(A::WET)..].iter().any(|s| s.busy())
             || [&self.s2_hp, &self.oct_hp, &self.mod_lp].into_iter().chain(&self.eq).chain(&self.p_lp).chain(&self.diff).chain(&self.echo_lp).any(|f| f.busy());
+        if !busy && self.v(A::CLEAN) == 0.0 && !on[A::ON_BASS as usize..].iter().any(|enabled| *enabled) {
+            let wet = self.v(A::WET);
+            let out = self.v(A::OUT) * self.v(A::CAL);
+            if wet != 1.0 || out != 1.0 {
+                for ch in bufs.iter_mut().take(nch) {
+                    for x in &mut ch[..n] {
+                        *x = (*x as f64 * wet * out) as f32;
+                    }
+                }
+            }
+            return;
+        }
         for i in 0..n {
             if busy {
                 for k in sm(A::WET)..SMOOTHED {
@@ -579,5 +603,37 @@ impl Block for Around {
             }
         }
         t
+    }
+}
+
+#[cfg(test)]
+mod alignment_tests {
+    use super::*;
+
+    struct OneSample(f32);
+
+    impl Block for OneSample {
+        fn prepare(&mut self, _: f32, _: usize) {}
+        fn set_param(&mut self, _: usize, _: f32) {}
+        fn reset(&mut self) { self.0 = 0.0; }
+        fn latency(&self) -> usize { 1 }
+        fn process(&mut self, io: &mut Buffers) -> bool {
+            for v in io.l.iter_mut() { std::mem::swap(v, &mut self.0); }
+            false
+        }
+    }
+
+    #[test]
+    fn clean_blend_preserves_a_delayed_capture_transient() {
+        let mut block = Around::around_capture(Box::new(OneSample(0.0)));
+        block.set_param(A::WET as usize, 0.5);
+        block.set_param(A::CLEAN as usize, 0.5);
+        block.prepare(48000.0, 4);
+        let mut left = [0.0, 0.0, 0.0, 1.0];
+        let mut right = [0.0; 4];
+        block.process(&mut Buffers { l: &mut left, r: &mut right, stereo: false });
+        assert_eq!(left, [0.0; 4]);
+        block.process(&mut Buffers { l: &mut left, r: &mut right, stereo: false });
+        assert_eq!(left, [1.0, 0.0, 0.0, 0.0]);
     }
 }

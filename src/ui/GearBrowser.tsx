@@ -211,7 +211,7 @@ export function GearBrowser({ docked }: { docked: boolean }) {
           <Icon name="search" />
           <input
             ref={searchRef}
-            id="gear-search"
+            id="gear-search" type="search" aria-label="장비 이름, 브랜드 또는 종류로 찾기"
             className="field"
             placeholder="장비 찾기 (이름 · 초성 · 브랜드 · 종류)"
             value={ui.search}
@@ -279,7 +279,7 @@ export function GearBrowser({ docked }: { docked: boolean }) {
           {rows && !results.length && (
             <div className="side-empty">
               <p>{ui.search ? `'${ui.search}' 없음` : '맞는 장비가 없어요'}</p>
-              <p className="faint">기타/베이스 필터를 '전체'로 바꾸거나 철자를 줄여 보세요.</p>
+              {ui.search && <button className="btn small" onClick={() => setUi({ search: '' })}>검색어 지우기</button>}
               <button className="btn small" onClick={() => setUi({ chips: [], brandFilter: [], browseSub: null, browseInstrument: 'all', sort: 'pick' })}>
                 필터 모두 끄기
               </button>

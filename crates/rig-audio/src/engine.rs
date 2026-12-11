@@ -125,6 +125,7 @@ pub struct PlayerStatus {
 
 struct PlayerSetup {
     audio: Option<Arc<DecodedAudio>>,
+    stems: Option<(std::path::PathBuf, f64, f64, crate::stem_player::Levels)>,
     path: Option<String>,
     playing: bool,
     looping: bool,
@@ -247,9 +248,11 @@ impl Inner {
             .copied()
             .filter(|s| in_info.as_ref().is_none_or(|i| i.buffer_sizes.contains(s)))
             .collect();
+        let same_device = in_info.as_ref().is_some_and(|i| i.id == out_info.id);
         let buffer = match cfg.buffer_size {
             Some(b) if sizes.is_empty() || sizes.contains(&b) => b,
             Some(b) => device::nearest_buffer(&sizes, b).ok_or_else(|| EngineError::Device("no common buffer size".into()))?,
+            None if same_device && sizes.contains(&64) => 64,
             None => device::default_buffer(&sizes).ok_or_else(|| EngineError::Device("no common buffer size".into()))?,
         };
         let outputs = if cfg.output_channels.is_empty() {
@@ -264,14 +267,19 @@ impl Inner {
         if let Some(&c) = outputs.iter().find(|&&c| c >= out_info.output_channels) {
             return Err(EngineError::Device(format!("{} has {} output channel(s); channel {} requested", out_info.name, out_info.output_channels, c + 1)));
         }
-        let same_device = in_info.as_ref().is_some_and(|i| i.id == out_info.id);
-
         let (mut rack, graph) = Rack::new(rate as f32, buffer as usize, self.factory.clone());
         rack.set_chain(&self.spec)?;
         rack.shared.tuner.enabled.store(self.tuner_on, Ordering::Relaxed);
         rack.shared.tuner.a4.store(self.a4);
-        if let Some(a) = &self.player.audio {
-            let clip = Clip::from_decoded(a, rate as f32);
+        if self.player.stems.as_ref().is_some_and(|s| !s.0.is_dir()) {
+            self.player.stems = None;
+            self.player.path = None;
+            self.player.playing = false;
+        }
+        let clip = if let Some((dir, start, end, levels)) = &self.player.stems {
+            Some(Clip::from_stems(dir, *start, *end, rate as f32, *levels).map_err(EngineError::Io)?)
+        } else { self.player.audio.as_ref().map(|a| Clip::from_decoded(a, rate as f32)) };
+        if let Some(clip) = clip {
             rack.player(PlayerCmd::Load(Box::new(clip)))?;
             rack.player(PlayerCmd::Mode(self.player.mode))?;
             rack.player(PlayerCmd::Looping(self.player.looping))?;
@@ -526,7 +534,7 @@ impl Engine {
             run: None,
             tuner_on: false,
             a4: 440.0,
-            player: PlayerSetup { audio: None, path: None, playing: false, looping: true, mode: PlayerMode::ChainInput, gain_db: 0.0 },
+            player: PlayerSetup { audio: None, stems: None, path: None, playing: false, looping: true, mode: PlayerMode::ChainInput, gain_db: 0.0 },
             lost: None,
             known_devices: Vec::new(),
             events: tx,
@@ -701,6 +709,7 @@ impl Engine {
             let clip = Clip::from_decoded(&audio, rate as f32);
             g.running()?.rack.player(PlayerCmd::Load(Box::new(clip)))?;
         }
+        g.player.stems = None;
         g.player.audio = Some(audio);
         g.player.path = Some(path.display().to_string());
         g.player.playing = false;
@@ -708,9 +717,35 @@ impl Engine {
         Ok(self.player_status())
     }
 
+    pub fn player_load_stems(&self, dir: &Path, start: f64, end: f64, levels: [f32; 11]) -> Result<(), EngineError> {
+        validate_levels(&levels)?;
+        let rate = self.config().ok_or(EngineError::NotRunning)?.sample_rate;
+        let clip = Clip::from_stems(dir, start, end, rate as f32, levels).map_err(EngineError::Io)?;
+        let mut g = self.lock();
+        if g.running()?.active.sample_rate != rate { return Err(EngineError::Device("오디오 장치가 바뀌었어요".into())); }
+        g.running()?.rack.player(PlayerCmd::Load(Box::new(clip)))?;
+        g.player.stems = Some((dir.to_owned(), start, end, levels));
+        g.player.audio = None;
+        g.player.path = Some(dir.display().to_string());
+        g.player.playing = false;
+        Ok(())
+    }
+
+    pub fn player_stem_levels(&self, dir: &Path, levels: [f32; 11]) -> Result<(), EngineError> {
+        validate_levels(&levels)?;
+        let mut g = self.lock();
+        if !g.player.stems.as_ref().is_some_and(|s| s.0 == dir) {
+            return Err(EngineError::Io("다른 음원이 열려 있어요".into()));
+        }
+        g.running()?.rack.player(PlayerCmd::StemLevels(levels))?;
+        if let Some(s) = &mut g.player.stems { s.3 = levels; }
+        Ok(())
+    }
+
     pub fn player_unload(&self) -> Result<(), EngineError> {
         let mut g = self.lock();
         g.player.audio = None;
+        g.player.stems = None;
         g.player.path = None;
         g.player.playing = false;
         if let Some(r) = g.run.as_mut() {
@@ -761,14 +796,14 @@ impl Engine {
             None => (0.0, false, 48000.0),
         };
         PlayerStatus {
-            loaded: p.audio.is_some(),
+            loaded: p.audio.is_some() || p.stems.is_some(),
             path: p.path.clone(),
             playing,
             looping: p.looping,
             mode: p.mode,
             gain_db: p.gain_db,
             position_s: pos / rate,
-            duration_s: p.audio.as_ref().map_or(0.0, |a| a.frames() as f64 / a.sample_rate as f64),
+            duration_s: p.audio.as_ref().map_or_else(|| p.stems.as_ref().map_or(0., |s| s.2 - s.1), |a| a.frames() as f64 / a.sample_rate as f64),
         }
     }
 
@@ -854,4 +889,9 @@ fn spawn_watcher(inner: Weak<Mutex<Inner>>, stop: Arc<AtomicBool>) -> JoinHandle
             }
         })
         .expect("spawn watcher thread")
+}
+
+fn validate_levels(levels: &[f32; 11]) -> Result<(), EngineError> {
+    if levels.iter().all(|v| v.is_finite() && (0.0..=2.0).contains(v)) { Ok(()) }
+    else { Err(EngineError::Io("트랙 음량 범위를 확인해 주세요".into())) }
 }

@@ -16,6 +16,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 pub use fake::FakeEngine;
 pub use real::RealEngine;
+pub(crate) use real::reference_chain;
 
 pub const EVENT_FRAME: &str = "engine://frame";
 pub const EVENT_ENGINE: &str = "engine://event";
@@ -359,9 +360,12 @@ pub enum PlayerMode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum PlayerCommand {
+    LoadStems { path: String, start: f64, end: f64, levels: [f32; 11] },
+    StemLevels { path: String, levels: [f32; 11] },
     Load { path: String },
     Play,
     Stop,
+    Seek { seconds: f64 },
     Loop { on: bool },
     Mode { mode: PlayerMode },
     Gain { db: f32 },

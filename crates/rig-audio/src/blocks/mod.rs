@@ -1,6 +1,7 @@
 //! Engine-provided blocks (models, impulse responses, utilities) and the DSP block factory.
 
 pub mod ir;
+mod mic;
 pub mod model;
 pub mod pedal;
 
@@ -21,6 +22,7 @@ pub fn default_factory() -> DspFactory {
 /// Utility blocks the engine always has: `gain` (param 0: dB).
 pub fn builtin(family: &str) -> Option<Box<dyn Block>> {
     match family {
+        "reference-eq" => Some(Box::new(crate::tone::ReferenceEq::new())),
         "gain" => Some(Box::new(GainBlock::default())),
         _ => None,
     }

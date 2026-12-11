@@ -72,24 +72,62 @@ fn built_in(id: &str, name: &str) -> bool {
     ["builtin", "built-in", "macbook", "imac", "mac mini", "mac studio", "studio display", "내장", "realtek", "speakers (", "microphone array"].iter().any(|k| s.contains(k))
 }
 
+fn pedal_factory(specs: &Specs) -> rig_audio::blocks::DspFactory {
+    let lookup = specs.clone();
+    Arc::new(move |family: &str| {
+        if let Some(id) = family.strip_prefix(PEDAL) {
+            let spec = lookup.lock().get(id).cloned()?;
+            let map = PedalMap::new(spec);
+            return Some(match map.spec.capture.as_ref() {
+                Some(c) => {
+                    let text: Arc<str> = Arc::from(std::fs::read_to_string(&c.path).ok()?);
+                    map.build_capture(Box::new(LazyModel::new(text)))
+                }
+                None => map.build(),
+            });
+        }
+        rig_dsp::create(family).or_else(|| builtin(family))
+    })
+}
+
+fn prepare_pedals(spec: &mut ChainSpec, specs: &Specs) -> Result<HashMap<String, PedalBlock>, String> {
+    let mut pedals = HashMap::new();
+    for b in spec.pre.iter_mut().chain(spec.amp.iter_mut()).chain(spec.cab.iter_mut()).chain(spec.post.iter_mut()) {
+        let BlockKind::Dsp { family, pedal } = &mut b.kind else { continue };
+        let Some(raw) = pedal.take() else {
+            if rig_dsp::create(family).is_none() && builtin(family).is_none() {
+                *family = "thru".into();
+            }
+            continue;
+        };
+        let ps: PedalSpec = serde_json::from_value(raw).map_err(err)?;
+        let ids: Vec<String> = ps.params.iter().map(|d| d.id.clone()).collect();
+        let values: rig_dsp::Values = ps.params.iter().enumerate().map(|(i, d)| (d.id.clone(), b.params.get(i).map(|v| *v as f64).unwrap_or(d.default))).collect();
+        let key = match ps.capture.as_ref() {
+            Some(c) => format!("{}|{}", ps.id, c.path),
+            None => ps.id.clone(),
+        };
+        *family = format!("{PEDAL}{key}");
+        specs.lock().insert(key, ps.clone());
+        let map = PedalMap::new(ps);
+        let sent = map.params(&values);
+        b.params = sent.clone();
+        pedals.insert(b.id.clone(), PedalBlock { map, ids, values, sent });
+    }
+    Ok(pedals)
+}
+
+/// Build an independent copy so matching never changes the live board or its control map.
+pub(crate) fn reference_chain(mut spec: ChainSpec) -> Result<(rig_audio::ChainSpec, rig_audio::blocks::DspFactory), String> {
+    let specs = Specs::default();
+    prepare_pedals(&mut spec, &specs)?;
+    Ok((convert(&spec)?, pedal_factory(&specs)))
+}
+
 impl RealEngine {
     pub fn new() -> RealEngine {
         let specs: Specs = Arc::new(Mutex::new(HashMap::new()));
-        let lookup = specs.clone();
-        let factory: rig_audio::blocks::DspFactory = Arc::new(move |family: &str| {
-            if let Some(id) = family.strip_prefix(PEDAL) {
-                let spec = lookup.lock().get(id).cloned()?;
-                let map = PedalMap::new(spec);
-                return Some(match map.spec.capture.as_ref() {
-                    Some(c) => {
-                        let text: Arc<str> = Arc::from(std::fs::read_to_string(&c.path).ok()?);
-                        map.build_capture(Box::new(LazyModel::new(text)))
-                    }
-                    None => map.build(),
-                });
-            }
-            rig_dsp::create(family).or_else(|| builtin(family))
-        });
+        let factory = pedal_factory(&specs);
         let rig = Arc::new(rig_audio::Engine::with_factory(factory));
         let engine = RealEngine { rig, specs, sink: Arc::new(Mutex::new(None)), state: Mutex::new(State { a4: 440.0, ..Default::default() }) };
         engine.spawn_events();
@@ -245,29 +283,7 @@ impl EngineApi for RealEngine {
     }
 
     fn set_chain(&self, mut spec: ChainSpec) -> Result<ChainReport, String> {
-        let mut pedals = HashMap::new();
-        for b in spec.pre.iter_mut().chain(spec.amp.iter_mut()).chain(spec.cab.iter_mut()).chain(spec.post.iter_mut()) {
-            let BlockKind::Dsp { family, pedal } = &mut b.kind else { continue };
-            let Some(raw) = pedal.take() else {
-                if rig_dsp::create(family).is_none() && builtin(family).is_none() {
-                    *family = "thru".into();
-                }
-                continue;
-            };
-            let ps: PedalSpec = serde_json::from_value(raw).map_err(err)?;
-            let ids: Vec<String> = ps.params.iter().map(|d| d.id.clone()).collect();
-            let values: rig_dsp::Values = ps.params.iter().enumerate().map(|(i, d)| (d.id.clone(), b.params.get(i).map(|v| *v as f64).unwrap_or(d.default))).collect();
-            let key = match ps.capture.as_ref() {
-                Some(c) => format!("{}|{}", ps.id, c.path),
-                None => ps.id.clone(),
-            };
-            *family = format!("{PEDAL}{key}");
-            self.specs.lock().insert(key, ps.clone());
-            let map = PedalMap::new(ps);
-            let sent = map.params(&values);
-            b.params = sent.clone();
-            pedals.insert(b.id.clone(), PedalBlock { map, ids, values, sent });
-        }
+        let pedals = prepare_pedals(&mut spec, &self.specs)?;
         {
             let mut st = self.state.lock();
             st.pedals = pedals;
@@ -384,11 +400,14 @@ impl EngineApi for RealEngine {
 
     fn player(&self, cmd: PlayerCommand) -> Result<PlayerState, String> {
         match cmd {
+            PlayerCommand::LoadStems { path, start, end, levels } => self.rig.player_load_stems(std::path::Path::new(&path), start, end, levels).map_err(err)?,
+            PlayerCommand::StemLevels { path, levels } => self.rig.player_stem_levels(std::path::Path::new(&path), levels).map_err(err)?,
             PlayerCommand::Load { path } => {
                 self.rig.player_load(std::path::Path::new(&path)).map_err(err)?;
             }
             PlayerCommand::Play => self.rig.player_play(true).map_err(err)?,
             PlayerCommand::Stop => self.rig.player_play(false).map_err(err)?,
+            PlayerCommand::Seek { seconds } => self.rig.player_seek(seconds).map_err(err)?,
             PlayerCommand::Loop { on } => self.rig.player_set_looping(on).map_err(err)?,
             PlayerCommand::Mode { mode } => self
                 .rig

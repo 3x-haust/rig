@@ -149,7 +149,20 @@ export function normalizePreset(p: Partial<Preset> & Pick<Preset, 'name' | 'amp'
     stompNames: six(p.stompNames, null),
     momentary: six(p.momentary, false),
     fav: p.fav,
+    ...(p.referenceTone && Array.isArray(p.referenceTone.bandsDb) && p.referenceTone.bandsDb.length === 7
+      && p.referenceTone.bandsDb.every((v) => Number.isFinite(v) && Math.abs(v) <= 9)
+      && Number.isFinite(p.referenceTone.inputDb) && Math.abs(p.referenceTone.inputDb) <= 9
+      && Number.isFinite(p.referenceTone.outputDb) && Math.abs(p.referenceTone.outputDb) <= 12
+      ? { referenceTone: p.referenceTone } : {}),
   }
   if (!p.stomps) base.stomps = autoStomps(base)
   return base
+}
+
+export function fillStomps(p: Preset, id: string) {
+  const i = p.stomps.findIndex((x) => !x)
+  if (i < 0 || p.stomps.some((x) => x?.includes(id))) return p.stomps
+  const next = [...p.stomps]
+  next[i] = [id]
+  return next
 }

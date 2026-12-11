@@ -9,6 +9,7 @@ import { chainOf } from '../model/types'
 import { isMac, isTauri } from '../platform'
 import { installAudioEvents, startAudio } from './audio'
 import { applyZoom, autoLinkIfEmpty } from './actions'
+import { watchUpdates } from './update'
 import { installKeys } from './keys'
 import { nativeMenu, runAction } from './menu'
 import { flushAll, loadAll, mergeSettings, persist } from './persist'
@@ -35,6 +36,8 @@ function watchMenu() {
     setTimeout(push, 50)
   }
   listen(kick)
+  document.addEventListener('focusin', kick)
+  document.addEventListener('focusout', kick)
   onHistory(kick)
   push()
 }
@@ -127,6 +130,7 @@ export async function boot() {
   })
   window.addEventListener('online', () => setUi({ offline: false }))
   window.addEventListener('offline', () => setUi({ offline: true }))
+  if (isTauri) watchUpdates()
   void startAudio()
   void call('app_ready').catch(() => undefined)
   return App

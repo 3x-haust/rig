@@ -9,7 +9,7 @@
 //                   + "<id>:gate" Dsp{ family: 'noise-gate' } params [threshold 0–10] at the end of pre (게이트 > 0)
 //                   + "<id>:tone" Dsp{ family: 'amp-tone' }   params [bass, mid, treble, presence, master] 0–10, first in post
 //                     (EQ and the cab IR are both linear, so after the cab sounds the same as between amp and cab)
-// - cab:            Ir{ path }, params [lowcutHz, highcutHz, levelDb]
+// - cab:            Ir{ path }, params [lowcutHz, highcutHz, levelDb, mix, micEdgePercent, micDistanceCm, micAngleDegrees]
 // - capture file:   Model{ path } (+ "<id>:in" gain, "<id>:eq" Dsp{ family: 'tone3' } params [bassDb, midDb, trebleDb, outDb])
 // - library/TONE3000 capture (pedal or amp): + "<id>:cal" Dsp{ family: 'gain' } params [dB] right after it, the
 //                   capture's level trim from calibration.json (the web app's capture trim)
@@ -266,13 +266,18 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
     const b = p.cab
     const st = irPath(b)
     if (st && 'path' in st) {
-      cab = { id: b.id, kind: 'ir', path: st.path, params: [b.values.lowcut ?? 80, b.values.highcut ?? 8000, b.values.level ?? 0], enabled: b.on }
+      cab = { id: b.id, kind: 'ir', path: st.path, params: [b.values.lowcut ?? 80, b.values.highcut ?? 8000, b.values.level ?? 0, 1, Math.abs(b.values.micX ?? 0), b.values.micCm ?? 2, b.values.micAngle ?? 0], enabled: b.on }
     } else if (st && 'loading' in st) pending.push(b.id)
     else if (st && 'error' in st) failed[b.id] = st.error
   }
 
   for (const b of p.post) post.push(...stomp(b))
 
+  const match = p.referenceTone
+  if (match) {
+    post.push({ id: 'reference:tone', kind: 'dsp', family: 'reference-eq', params: [...match.bandsDb, match.outputDb], enabled: true })
+    inputGainDb += match.inputDb
+  }
   return { spec: { inputGainDb, pre, amp, cab, post, masterDb: masterDb + p.volume }, pending, failed }
 }
 

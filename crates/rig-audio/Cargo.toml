@@ -26,4 +26,5 @@ symphonia = { version = "0.5", default-features = false, features = ["wav", "fla
 cpal = { version = "0.18", features = ["realtime"] }
 
 [dev-dependencies]
+tempfile = "3"
 rig-models-sys = { path = "../rig-models-sys", features = ["rt-check"] }

@@ -17,7 +17,14 @@ export interface Block {
   ir?: string
 }
 
+export interface ReferenceTone {
+  inputDb: number
+  outputDb: number
+  bandsDb: number[]
+}
+
 export interface Preset {
+  referenceTone?: ReferenceTone
   id: string
   name: string
   instrument: Instrument

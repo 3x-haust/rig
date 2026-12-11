@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles/base.css'
 import './styles/app.css'
+import './styles/studio.css'
 import { isTauri } from './platform'
 
 if (!isTauri) (await import('./engine/mock')).installMock()

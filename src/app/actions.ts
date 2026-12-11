@@ -1,7 +1,7 @@
 import { call } from '../engine/bridge'
 import { ensureGear, kindOf } from '../gear/catalog'
 import { blockParams, captionName, gearTitle } from '../gear/model'
-import { cloneBlock, insertBlock, makeBlock, mapBlock, moveBlock, removeBlocks, replaceGear, blankPreset, autoStomps, zoneList, zoneMax } from '../model/ops'
+import { cloneBlock, insertBlock, makeBlock, mapBlock, moveBlock, removeBlocks, replaceGear, blankPreset, autoStomps, fillStomps, zoneList, zoneMax } from '../model/ops'
 import type { Block, Preset, SoundRef, Zone } from '../model/types'
 import { BANK, USER_SLOTS, chainOf, findBlock, isFactory, keyIndex, presetNo, slotOf, stompsOf } from '../model/types'
 import { factorySync } from '../model/factory'
@@ -101,6 +101,12 @@ export function setParam(id: string, param: string, value: number, group?: strin
   commit(`${d?.label ?? param} 바꾸기`, (q) => mapBlock(q, id, (x) => ({ ...x, values: { ...x.values, [param]: value } })), { group: group ?? `p:${id}:${param}` })
 }
 
+export function setCabMic(changes: Partial<Record<'micX' | 'micCm' | 'micAngle' | 'micSpk' | 'micDir', number>>, group?: string) {
+  commit('캐비닛 마이크 배치', (p) => ({
+    ...p, cab: { ...p.cab, values: { ...p.cab.values, ...changes } },
+  }), { group })
+}
+
 export function resetBlock(id = selection(getState())[0]) {
   const p = currentPreset(getState())
   const b = findBlock(p, id)
@@ -125,13 +131,6 @@ export function insertGear(gear: string, zone: Zone, at: number, sound?: SoundRe
   return b
 }
 
-function fillStomps(p: Preset, id: string) {
-  const i = p.stomps.findIndex((x) => !x)
-  if (i < 0 || p.stomps.some((x) => x?.includes(id))) return p.stomps
-  const next = [...p.stomps]
-  next[i] = [id]
-  return next
-}
 
 export function replaceBlock(id: string, gear: string, sound?: SoundRef) {
   const p = currentPreset(getState())

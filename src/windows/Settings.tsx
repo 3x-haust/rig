@@ -52,15 +52,20 @@ export function Settings({ initial }: { initial: string }) {
   }, [])
   return (
     <div className="settings">
-      <nav className="set-tabs" role="tablist" aria-label="설정">
+      <nav className="set-tabs" role="tablist" aria-label="설정" onKeyDown={e => {
+        const i = TABS.findIndex(t => t[0] === tab)
+        const next = ['ArrowRight', 'ArrowDown'].includes(e.key) ? (i + 1) % TABS.length : ['ArrowLeft', 'ArrowUp'].includes(e.key) ? (i + TABS.length - 1) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1
+        if (next >= 0) { e.preventDefault(); setTab(TABS[next][0]); document.getElementById('settings-' + TABS[next][0])?.focus() }
+      }}>
         {TABS.map(([id, label, icon]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+          <button key={id} id={'settings-' + id} role="tab" aria-controls="settings-panel" tabIndex={tab === id ? 0 : -1} aria-selected={tab === id} onClick={() => setTab(id)}>
             <Icon name={icon} size={20} />
             <span>{label}</span>
           </button>
         ))}
       </nav>
-      <div className="set-body" role="tabpanel">
+      <div className="set-body" role="tabpanel" id="settings-panel" aria-labelledby={'settings-' + tab}>
+        <h1 className="window-section-title">{TABS.find(t => t[0] === tab)?.[1]} 설정</h1>
         {tab === 'audio' && <AudioTab />}
         {tab === 'midi' && <MidiTab />}
         {tab === 'screen' && <ScreenTab />}
@@ -164,9 +169,9 @@ function AudioTab() {
   const outDev = devices.find((d) => d.id === a.outputDevice) ?? outputs.find((d) => d.defaultOutput)
   const lat = status?.latency
   const rates = (inDev ?? outDev)?.sampleRates ?? [44100, 48000, 88200, 96000]
-  const buffers = (outDev ?? inDev)?.bufferSizes.filter((b) => b >= 32 && b <= 1024) ?? [32, 64, 128, 256, 512, 1024]
+  const buffers = (outDev ?? inDev)?.bufferSizes.filter((b) => b >= 16 && b <= 1024) ?? [32, 64, 128, 256, 512, 1024]
   const total = measured ?? lat?.totalMs
-  const defBuf = defaultBuffer((outDev ?? inDev)?.bufferSizes)
+  const defBuf = defaultBuffer((outDev ?? inDev)?.bufferSizes, !a.noInput && !!inDev && inDev.id === outDev?.id && inDev.bufferSizes.includes(64))
   const heavy = (lat?.deviceMs ?? 0) >= DEVICE_HEAVY_MS
   const dropout = useDropoutCause()
   const fitBuffer = (id: string) => {

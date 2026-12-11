@@ -179,9 +179,12 @@ export interface MetronomeSettings {
 }
 
 export type PlayerCommand =
+  | { op: 'loadStems'; path: string; start: number; end: number; levels: number[] }
+  | { op: 'stemLevels'; path: string; levels: number[] }
   | { op: 'load'; path: string }
   | { op: 'play' }
   | { op: 'stop' }
+  | { op: 'seek'; seconds: number }
   | { op: 'loop'; on: boolean }
   | { op: 'mode'; mode: 'chainInput' | 'backing' }
   | { op: 'gain'; db: number }
@@ -196,7 +199,28 @@ export const EVENTS = {
 } as const
 
 // Commands: name → [args, result]. Every invoke goes through bridge.ts with these names.
+export type PracticeInstrument = 'guitar' | 'bass' | 'vocals' | 'piano' | 'drums'
+export type PracticePart = 'mix' | 'solo' | 'backing' | 'guide'
+export const practiceTrackNames = {
+  vocal: '보컬', drums: '드럼', bass: '베이스', 'electric-guitar': '일렉기타', 'acoustic-guitar': '어쿠스틱 기타',
+  piano: '피아노', synth: '신디', organ: '오르간', strings: '현악', wind: '관악', other: '나머지 악기',
+} as const
+export type PracticeStem = keyof typeof practiceTrackNames
+export interface PracticeNote { start: number; end: number; midi: number; string: number | null; fret: number | null }
+export interface PracticeResult { directory: string | null; peaks: number[][]; id: number; duration: number; notes: PracticeNote[]; stems: PracticeStem[] }
+
 export interface Commands {
+  practice_multi_available: [Record<string, never>, boolean]
+  practice_export_stems: [{ id: number; folder: string }, string]
+  practice_model_available: [Record<string, never>, boolean]
+  practice_cancel: [Record<string, never>, null]
+  practice_analyze: [{ req: { file: string | null; youtube: string | null; start: number; seconds: number | null; instrument: PracticeInstrument; method: 'all' | 'melody' | 'model' | 'track'; stem: string | null } }, PracticeResult]
+  practice_preview: [{ id: number; part: PracticePart; start: number; end: number; speed: number; stems?: PracticeStem[] }, string]
+  practice_export: [{ id: number; part: PracticePart | 'midi' | 'tab'; path: string; stem?: PracticeStem }, null]
+  reference_clipboard_url: [Record<string, never>, string]
+  engine_match_reference: [{ spec: ChainSpec; alternatives?: ChainSpec[]; file: string | null; youtube: string | null; start: number; di: string | null; bass: boolean }, { candidate: number; tone: import('../model/types').ReferenceTone }]
+  update_check: [Record<string, never>, string | null]
+  update_install: [{ version: string }, null]
   engine_hosts: [Record<string, never>, HostInfo[]]
   engine_devices: [{ host?: string | null }, DeviceInfo[]]
   engine_start: [{ config: StreamConfig }, ActiveConfig]

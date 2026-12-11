@@ -9,6 +9,8 @@ import { Stage } from './Stage'
 import { Editor } from './Editor'
 import { Floor } from './Floor'
 import { ToastView } from './Toast'
+import { ReferenceWorkspace } from './ReferenceTone'
+import { PracticeRoom } from './PracticeRoom'
 import { Sheets } from './Sheets'
 import { ContextMenuLayer } from './ContextMenu'
 import { TooltipLayer } from './Tooltip'
@@ -75,7 +77,7 @@ export default function App() {
   const { W, H } = useWindowSize()
   const fs = useFullscreen()
   const ui = useApp((s) => s.ui)
-  const banner = useApp((s) => Boolean(s.engine.deviceLost || s.engine.fallback))
+  const banner = useApp((s) => Boolean(s.engine.deviceLost || s.engine.fallback || s.ui.updateReady))
   const L = computeLayout(W, H, ui, banner, fs)
 
   useEffect(() => {
@@ -86,11 +88,15 @@ export default function App() {
     requestAnimationFrame(() => document.querySelector<HTMLElement>('#region-stage [aria-selected="true"]')?.focus({ preventScroll: true }))
   }, [])
 
+  const sheet = ui.sheet
+  const tool = sheet?.kind === 'referenceTone' || sheet?.kind === 'practice'
   return (
     <div className="app" style={{ '--side-w': `${L.side}px`, '--foot': `${Math.floor((W - 32 - 48) / 10)}px` } as React.CSSProperties} data-wide={L.wide || undefined} data-short={L.short || undefined}>
       {L.title > 0 && <TitleBar />}
       <TopBar narrow={W < 1200} />
+      <div className="studio-shell"><div className="studio-content">
       {banner && <Banner />}
+      <div hidden={tool}>
       <div className="main" style={{ height: L.stageH + L.editH }}>
         {ui.sidebar && <Sidebar layout={L} />}
         {ui.sidebar && !L.sideDocked && <div className="side-scrim" onPointerDown={() => setUi({ sidebar: false })} />}
@@ -104,6 +110,10 @@ export default function App() {
         </div>
       </div>
       <Floor layout={L} />
+      </div>
+      <ReferenceWorkspace />
+      <PracticeRoom />
+      </div></div>
       <ToastView floor={L.floor} />
       <Sheets />
       <ContextMenuLayer />

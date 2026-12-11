@@ -1,5 +1,6 @@
 import type { MenuNode } from '../engine/contract'
-import { isMac } from '../platform'
+import { isMac, isTauri } from '../platform'
+import { checkUpdate } from './update'
 import * as A from './actions'
 import { historyLabels } from './edit'
 import { currentPreset, getState, isEdited, selection, setUi, type AppState } from './store'
@@ -100,6 +101,8 @@ export function buildMenu(s: AppState): Node[] {
       items: [
         it('rig.insert', '블록 넣기…', undefined, { hint: 'I' }),
         it('rig.replace', '장비 바꾸기…', undefined, { hint: 'R' }),
+        it('rig.practice', '악기 분리 · 채보 연습실…', undefined, { enabled: isTauri }),
+        it('rig.match', '레퍼런스 톤 맞추기…', undefined, { enabled: isTauri }),
         it('rig.sound', '소리 고르기…'),
         it('rig.t3k', 'TONE3000에서 고르기…', undefined, { enabled: !s.ui.offline }),
         'sep',
@@ -135,6 +138,7 @@ export function buildMenu(s: AppState): Node[] {
     text: '도움말',
     mnemonic: 'H',
     items: [
+      ...(!isMac ? [it('app.update', '업데이트 확인…')] : []),
       it('help.help', 'RIG 도움말'),
       it('help.shortcuts', '단축키 목록', 'CmdOrCtrl+/'),
       it('help.firstRun', '처음 설정 다시 하기'),
@@ -147,7 +151,16 @@ export function buildMenu(s: AppState): Node[] {
 }
 
 export function nativeMenu(s: AppState): MenuNode[] {
-  const conv = (x: Item | 'sep'): MenuNode => (x === 'sep' ? { type: 'separator' } : { type: 'item', id: x.id, text: x.text, accel: x.accel, enabled: x.enabled ?? true, checked: x.checked ?? null })
+  const nativeText = inText() || s.ui.sheet?.kind === 'referenceTone' || s.ui.sheet?.kind === 'practice'
+  const conv = (x: Item | 'sep'): MenuNode => {
+    if (x === 'sep') return { type: 'separator' }
+    if (nativeText) {
+      for (const item of ['cut', 'copy', 'paste', 'selectAll'] as const) {
+        if (x.id === 'edit.' + item) return { type: 'predefined', item }
+      }
+    }
+    return { type: 'item', id: x.id, text: x.text, accel: x.accel, enabled: x.enabled ?? true, checked: x.checked ?? null }
+  }
   const app: MenuNode = {
     type: 'submenu',
     id: 'app',
@@ -263,6 +276,10 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
     }
     case 'rig.replace':
       return A.openSlot({ kind: 'replace', id: block.id })
+    case 'rig.practice':
+      return setUi({ sheet: { kind: 'practice' } })
+    case 'rig.match':
+      return setUi({ sheet: { kind: 'referenceTone' } })
     case 'rig.sound':
       return setUi({ popover: 'sound' })
     case 'rig.t3k':
@@ -304,7 +321,7 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
     case 'app.settings':
       return void call('open_window', { kind: 'settings', tab: s.settings.settingsTab })
     case 'app.update':
-      return A.toast('지금 버전이 최신이에요')
+      return void checkUpdate(true)
     case 'app.quit':
       return void getCurrentWindow().close()
   }

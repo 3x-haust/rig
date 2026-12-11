@@ -94,7 +94,7 @@ export function Stage({ width, height }: { width: number; height: number }) {
   const linking = useApp((s) => s.ui.linking)
   const status = useApp((s) => s.engine.loading)
   const drag = useDrag()
-  const { ppi, rows } = stageLayout(p, width, height)
+  const { ppi, rows } = stageLayout(p, width, height - 36)
   const preFull = p.pre.length >= MAX_PRE
   const postFull = p.post.length >= MAX_POST
   const listRef = useRef<HTMLDivElement>(null)
@@ -156,6 +156,9 @@ export function Stage({ width, height }: { width: number; height: number }) {
         if (e.target === e.currentTarget && getState().ui.audition) A.cancelAudition()
       }}
     >
+      <div className="board-head"><h2>페달보드</h2>
+        <button className="btn" disabled={preFull && postFull} onClick={() => A.openSlot({kind: 'insert', zone: preFull ? 'post' : 'pre', at: preFull ? p.post.length : p.pre.length})}><Icon name="plus" size={13}/> 페달 추가</button>
+      </div>
       {linking !== null && (
         <div className="link-hint" role="status">
           연결할 블록을 누르세요 · esc 취소

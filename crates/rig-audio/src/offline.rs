@@ -90,3 +90,35 @@ pub fn write_wav(path: &Path, sample_rate: u32, left: &[f32], right: Option<&[f3
     }
     w.finalize().map_err(|e| e.to_string())
 }
+
+/// Repeatable plucked notes and chords for offline reamping and reference comparison.
+pub fn plucked_di(n: usize, sr: f32, bass: bool) -> Vec<f32> {
+    let notes: [&[f32]; 6] = [&[82.41], &[110.0], &[82.41, 123.47, 164.81], &[146.83], &[110.0, 164.81, 220.0, 277.18], &[196.0]];
+    let mut y = vec![0.0f32; n];
+    let mut s: u32 = 0x2545_f491;
+    let step = ((sr * 0.6) as usize).max(1);
+    for (k, t0) in (0..n).step_by(step).enumerate() {
+        for &f in notes[k % notes.len()] {
+            let hz = if bass { 0.5 * f } else { f };
+            let period = ((sr / hz).round() as usize).max(2);
+            let mut buf: Vec<f32> = (0..period)
+                .map(|_| {
+                    s ^= s << 13;
+                    s ^= s >> 17;
+                    s ^= s << 5;
+                    s as f32 / u32::MAX as f32 * 2.0 - 1.0
+                })
+                .collect();
+            let mut idx = 0;
+            for v in y.iter_mut().take(n.min(t0 + 3 * sr as usize)).skip(t0) {
+                let next = (idx + 1) % period;
+                let out = buf[idx];
+                buf[idx] = 0.996 * 0.5 * (buf[idx] + buf[next]);
+                *v += 0.3 * out;
+                idx = next;
+            }
+        }
+    }
+    let peak = y.iter().fold(0.0f32, |m, v| m.max(v.abs())).max(1e-9);
+    y.iter().map(|v| v * 0.5 / peak).collect()
+}

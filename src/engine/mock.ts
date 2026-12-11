@@ -136,10 +136,11 @@ export function installMock() {
           metro = a.settings as MetronomeSettings
           return null
         case 'engine_player': {
-          const c = a.cmd as { op: string; path?: string; on?: boolean }
+          const c = a.cmd as { op: string; path?: string; on?: boolean; seconds?: number }
           if (c.op === 'load') player = { loaded: c.path ?? null, playing: false, positionSec: 0, lengthSec: 16, loop: player.loop }
           if (c.op === 'play') player = { ...player, playing: true }
           if (c.op === 'stop') player = { ...player, playing: false, positionSec: 0 }
+          if (c.op === 'seek') player = { ...player, positionSec: Math.min(player.lengthSec, Math.max(0, c.seconds ?? 0)) }
           if (c.op === 'loop') player = { ...player, loop: Boolean(c.on) }
           return player
         }

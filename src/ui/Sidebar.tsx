@@ -111,7 +111,7 @@ function PresetBrowser() {
           <Icon name="search" />
           <input
             className="field"
-            placeholder="프리셋 찾기"
+            type="search" aria-label="프리셋 찾기" placeholder="프리셋 이름 또는 번호"
             value={s.ui.presetSearch}
             onChange={(e) => setUi({ presetSearch: e.target.value })}
             onKeyDown={(e) => {
@@ -178,7 +178,8 @@ function PresetBrowser() {
             />
           ),
         )}
-        {!rows.length && <p className="side-empty faint">{q ? `'${s.ui.presetSearch}' 없음` : '프리셋이 없어요'}</p>}
+        {!rows.length && <div className="side-empty"><p>{q ? `‘${s.ui.presetSearch}’ 검색 결과가 없어요.` : '이 필터에 맞는 프리셋이 없어요.'}</p>
+          <button className="btn small" onClick={() => setUi({ presetSearch: '', presetFilter: 'all' })}>모든 프리셋 보기</button></div>}
       </div>
       <div className="side-foot">
         <button className="btn small" onClick={() => A.newPreset()}>

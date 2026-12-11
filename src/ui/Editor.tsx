@@ -11,6 +11,8 @@ import { findBlock, slotOf, type Block } from '../model/types'
 import { isTauri } from '../platform'
 import { Knob } from './Knob'
 import { PhotoGear } from './PhotoGear'
+import { CabStage } from './CabMic'
+import { MIC_PARAMS, micValue } from '../gear/cabSpeakers'
 import { Icon } from './Icon'
 import { menuFromEvent } from './ContextMenu'
 import { blockMenu } from './Stage'
@@ -49,6 +51,7 @@ export function Editor({ layout }: { layout: Layout }) {
           {popover === 'sound' && kind !== 'cab' && <SoundPopover block={block} />}
         </div>
         <div className="ed-actions">
+          {zone === 'amp' && isTauri && <button className="btn" onClick={() => setUi({ sheet: { kind: 'referenceTone' } })}>톤 맞추기…</button>}
           {kind !== 'cab' && (
             <button className="btn" onClick={() => setUi({ popover: popover === 'sound' ? null : 'sound' })}>
               소리 고르기
@@ -63,7 +66,7 @@ export function Editor({ layout }: { layout: Layout }) {
         </div>
       </div>
       <div className="ed-body" style={{ height: layout.editH - 44 }}>
-        {!layout.short && <BigPhoto block={block} layout={layout} />}
+        {!layout.short && (kind === 'cab' ? <CabStage block={block} layout={layout} /> : <BigPhoto block={block} layout={layout} />)}
         {kind === 'cab' ? <CabControls block={block} layout={layout} /> : <KnobArea block={block} layout={layout} />}
       </div>
     </section>
@@ -176,7 +179,18 @@ function cabIrs(block: Block): CatalogSound[] {
   const g = gearInfo(block.gear)
   const own = g?.pedal ? capturesOf(g.pedal).filter((s) => s.kind === 'ir') : []
   if (own.length) return own
-  return SOUNDS.filter((s) => s.kind === 'ir' && s.gear === 'cab-ir' && !s.manual && (s.path || s.url)).slice(0, 60)
+  const size = g?.pedal?.subcategory?.toLowerCase() ?? ''
+  const brand = g?.pedal?.brand?.toLowerCase() ?? ''
+  const score = (s: CatalogSound) => {
+    const text = `${s.model ?? ''} ${s.settings ?? ''}`.toLowerCase()
+    return (size && text.includes(size) ? 2 : 0) + (brand && s.brand?.toLowerCase() === brand ? 1 : 0)
+  }
+  const all = SOUNDS.filter((s) => s.kind === 'ir' && s.gear === 'cab-ir' && !s.manual && (s.path || s.url))
+  return all
+    .map((s, i) => ({ s, i, k: score(s) }))
+    .sort((a, b) => b.k - a.k || a.i - b.i)
+    .slice(0, 60)
+    .map((x) => x.s)
 }
 
 function CabControls({ block, layout }: { block: Block; layout: Layout }) {
@@ -213,6 +227,10 @@ function CabControls({ block, layout }: { block: Block; layout: Layout }) {
         내 IR 파일…
       </button>
       <div className="knob-row" style={{ '--cell': `${layout.wide ? 112 : 88}px` } as React.CSSProperties}>
+        {MIC_PARAMS.map((d) => (
+          <Knob key={d.id} def={d} value={micValue(block, d.id)} onChange={(v, grp) => A.setCabMic({ [d.id]: v }, grp)} name={t.name} size={layout.wide ? 72 : 52} />
+        ))}
+        <span className="knob-gap" />
         {bp.defs.map((d) => (
           <Knob key={d.id} def={d} value={valueOf(block, d)} onChange={(v, grp) => A.setParam(block.id, d.id, v, grp)} name={t.name} size={layout.wide ? 72 : 52} />
         ))}

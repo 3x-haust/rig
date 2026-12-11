@@ -1291,7 +1291,7 @@ impl PedalMap {
     /// `centers` gives the role ranges the captures were made at (`snapshotsOf` ranges) and the roles the
     /// capture is conditioned on (`Center::Native`).
     pub fn build_capture(&self, core: Box<dyn crate::Block>) -> Box<dyn crate::Block> {
-        self.wrap(Box::new(crate::fam::around::Around::new(Some(core))))
+        self.wrap(Box::new(crate::fam::around::Around::around_capture(core)))
     }
 
     pub fn is_capture(&self) -> bool {

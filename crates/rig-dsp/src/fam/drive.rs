@@ -250,13 +250,19 @@ impl Block for Drive {
             self.rect.sync();
         }
         let (mut bufs, n, nch) = channels(io);
+        let filters_moving = self.filters().iter().any(|f| f.busy());
+        let gains_moving = self.g.iter().any(Smooth::busy);
+        let mut g = self.g.map(|s| s.v as f64);
         for i in 0..n {
-            for f in self.filters() {
-                f.update();
+            if filters_moving {
+                for f in self.filters() {
+                    f.update();
+                }
             }
-            let mut g = [0.0f64; 13];
-            for (k, s) in self.g.iter_mut().enumerate() {
-                g[k] = s.next() as f64;
+            if gains_moving {
+                for (v, s) in g.iter_mut().zip(&mut self.g) {
+                    *v = s.next() as f64;
+                }
             }
             let rest = self.rest.tick(0, g[G_BIAS]);
             for (ch, buf) in bufs.iter_mut().enumerate().take(nch) {

@@ -50,7 +50,9 @@ impl Smooth {
             if d.abs() <= 1e-6 * (1.0 + self.target.abs()) {
                 self.v = self.target;
             } else {
-                self.v += d * self.k;
+                let next = self.v + d * self.k;
+                // At long time constants the step can round to zero before the tolerance.
+                self.v = if next == self.v { self.target } else { next };
             }
         }
         self.v

@@ -3102,3 +3102,147 @@ input[type='range'] {
 .preset-pop.full .side-foot {
   padding: 8px 12px;
 }
+
+/* 캐비닛: 마이크 판 + 사진 */
+.cab-view {
+  flex-direction: row;
+}
+.cab-panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  overflow-y: auto;
+}
+.cab-sec {
+  padding: 14px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cab-sec + .cab-sec {
+  border-top: 1px solid var(--line);
+}
+.cab-title {
+  font-size: var(--small);
+  color: var(--t3);
+  padding: 0 2px 2px;
+}
+.mic-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px;
+  border-radius: var(--r-ctl);
+  cursor: default;
+}
+.mic-row.sel {
+  background: var(--ctl);
+}
+.mic-row:not(.sel):not(.off):hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.mic-no {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--display);
+  color: var(--t2);
+  font-size: var(--cap);
+}
+.mic-row.sel .mic-no {
+  background: var(--sel);
+  color: var(--on-sel);
+}
+.mic-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mic-pick {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--t1);
+  font-size: var(--title);
+  font-weight: 600;
+}
+.mic-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mic-pick:disabled {
+  color: var(--t3);
+  font-weight: 500;
+}
+.mic-sub {
+  font-size: var(--small);
+  color: var(--t3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cab-knobs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px 0;
+  padding-top: 8px;
+}
+.ir-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 2px 0;
+  font-size: var(--small);
+}
+.ir-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t2);
+}
+.ir-pop {
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: 340px;
+  padding: 6px;
+}
+.ir-pop .ir-list {
+  max-height: 320px;
+}
+.cab-room {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+.mic-photo .mic.dim {
+  opacity: 0.72;
+}
+.mic-badge {
+  fill: var(--sel);
+}
+.mic-badge-t {
+  fill: var(--on-sel);
+  font-size: 11px;
+  font-weight: 700;
+}
+.mic-photo .mic {
+  pointer-events: none;
+}

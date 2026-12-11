@@ -111,6 +111,42 @@ impl Biquad {
         self.a2 = (1.0 - al) / a0;
     }
 
+    fn set_raw(&mut self, b: [f32; 3], a: [f32; 3]) {
+        self.b0 = b[0] / a[0];
+        self.b1 = b[1] / a[0];
+        self.b2 = b[2] / a[0];
+        self.a1 = a[1] / a[0];
+        self.a2 = a[2] / a[0];
+    }
+
+    pub fn set_peak(&mut self, sr: f32, f: f32, q: f32, db: f32) {
+        let a = 10f32.powf(db / 40.0);
+        let w = 2.0 * std::f32::consts::PI * (f / sr).clamp(1e-5, 0.49);
+        let (s, c) = w.sin_cos();
+        let al = s / (2.0 * q);
+        self.set_raw([1.0 + al * a, -2.0 * c, 1.0 - al * a], [1.0 + al / a, -2.0 * c, 1.0 - al / a]);
+    }
+
+    pub fn set_shelf(&mut self, sr: f32, f: f32, db: f32, high: bool) {
+        let a = 10f32.powf(db / 40.0);
+        let w = 2.0 * std::f32::consts::PI * (f / sr).clamp(1e-5, 0.49);
+        let (s, c) = w.sin_cos();
+        let al = s / 2.0 * std::f32::consts::SQRT_2;
+        let r = 2.0 * a.sqrt() * al;
+        let (b, d) = if high {
+            (
+                [a * ((a + 1.0) + (a - 1.0) * c + r), -2.0 * a * ((a - 1.0) + (a + 1.0) * c), a * ((a + 1.0) + (a - 1.0) * c - r)],
+                [(a + 1.0) - (a - 1.0) * c + r, 2.0 * ((a - 1.0) - (a + 1.0) * c), (a + 1.0) - (a - 1.0) * c - r],
+            )
+        } else {
+            (
+                [a * ((a + 1.0) - (a - 1.0) * c + r), 2.0 * a * ((a - 1.0) - (a + 1.0) * c), a * ((a + 1.0) - (a - 1.0) * c - r)],
+                [(a + 1.0) + (a - 1.0) * c + r, -2.0 * ((a - 1.0) + (a + 1.0) * c), (a + 1.0) + (a - 1.0) * c - r],
+            )
+        };
+        self.set_raw(b, d);
+    }
+
     pub fn reset(&mut self) {
         self.z1 = 0.0;
         self.z2 = 0.0;

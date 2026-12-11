@@ -20,6 +20,12 @@ pub const IR_PARAMS: &[ParamDesc] = &[
     ParamDesc { name: "Mic edge", unit: "%", min: 0.0, max: 100.0, default: 0.0 },
     ParamDesc { name: "Mic distance", unit: "cm", min: 2.0, max: 30.0, default: 2.0 },
     ParamDesc { name: "Mic angle", unit: "°", min: 0.0, max: 60.0, default: 0.0 },
+    ParamDesc { name: "Mic model", unit: "", min: 0.0, max: 8.0, default: 0.0 },
+    ParamDesc { name: "Mic 2 level", unit: "dB", min: -60.0, max: 6.0, default: -60.0 },
+    ParamDesc { name: "Mic 2 model", unit: "", min: 0.0, max: 8.0, default: 3.0 },
+    ParamDesc { name: "Mic 2 edge", unit: "%", min: 0.0, max: 100.0, default: 0.0 },
+    ParamDesc { name: "Mic 2 distance", unit: "cm", min: 2.0, max: 30.0, default: 2.0 },
+    ParamDesc { name: "Mic 2 angle", unit: "°", min: 0.0, max: 60.0, default: 0.0 },
 ];
 
 pub const LOW_CUT: usize = 0;
@@ -28,6 +34,11 @@ pub const LEVEL: usize = 2;
 pub const MIX: usize = 3;
 const MIC_EDGE: usize = 4;
 const MIC_ANGLE: usize = 6;
+const MIC_MODEL: usize = 7;
+const MIC2_LEVEL: usize = 8;
+const MIC2_MODEL: usize = 9;
+const MIC2_EDGE: usize = 10;
+const MIC2_ANGLE: usize = 12;
 
 const MAX_IR_SECONDS: f32 = 20.0;
 
@@ -95,6 +106,10 @@ pub struct IrBlock {
     level: Ramp,
     mix: Ramp,
     mic: MicPlacement,
+    mic2: MicPlacement,
+    mic2_gain: Ramp,
+    wet2_l: Vec<f32>,
+    wet2_r: Vec<f32>,
 }
 
 impl IrBlock {
@@ -119,7 +134,12 @@ impl IrBlock {
             level: Ramp::new(1.0, 480),
             mix: Ramp::new(1.0, 480),
             mic: MicPlacement::new(sample_rate),
+            mic2: MicPlacement::new(sample_rate),
+            mic2_gain: Ramp::new(0.0, 480),
+            wet2_l: Vec::new(),
+            wet2_r: Vec::new(),
         };
+        b.mic2.set_model(IR_PARAMS[MIC2_MODEL].default);
         b.prepare(sample_rate, max_frames);
         b
     }
@@ -178,8 +198,12 @@ impl Block for IrBlock {
         self.frames = used;
         self.sample_rate = sample_rate;
         self.mic.prepare(sample_rate);
+        self.mic2.prepare(sample_rate);
         self.wet_l = vec![0.0; max_frames];
         self.wet_r = vec![0.0; max_frames];
+        self.wet2_l = vec![0.0; max_frames];
+        self.wet2_r = vec![0.0; max_frames];
+        self.mic2_gain = Ramp::new(self.mic2_gain.target(), (sample_rate * 0.01) as u32);
         let ramp = (sample_rate * 0.01) as u32;
         self.level = Ramp::new(self.level.target(), ramp);
         self.mix = Ramp::new(self.mix.target(), ramp);
@@ -203,6 +227,10 @@ impl Block for IrBlock {
             LEVEL => self.level.set(db_to_gain(v)),
             MIX => self.mix.set(v),
             MIC_EDGE..=MIC_ANGLE => self.mic.set(index - MIC_EDGE, v),
+            MIC_MODEL => self.mic.set_model(v),
+            MIC2_LEVEL => self.mic2_gain.set(if v <= -59.9 { 0.0 } else { db_to_gain(v) }),
+            MIC2_MODEL => self.mic2.set_model(v),
+            MIC2_EDGE..=MIC2_ANGLE => self.mic2.set(index - MIC2_EDGE, v),
             _ => {}
         }
     }
@@ -242,7 +270,21 @@ impl Block for IrBlock {
             }
         }
 
+        let two = self.mic2_gain.target() > 0.0 || self.mic2_gain.moving();
+        if two {
+            self.wet2_l[..n].copy_from_slice(&self.wet_l[..n]);
+            self.wet2_r[..n].copy_from_slice(&self.wet_r[..n]);
+            self.mic2.process(&mut self.wet2_l[..n], &mut self.wet2_r[..n], stereo_out);
+        }
         self.mic.process(&mut self.wet_l[..n], &mut self.wet_r[..n], stereo_out);
+        if two {
+            for i in 0..n {
+                let g2 = self.mic2_gain.next();
+                let norm = 1.0 / (1.0 + g2);
+                self.wet_l[i] = (self.wet_l[i] + g2 * self.wet2_l[i]) * norm;
+                self.wet_r[i] = (self.wet_r[i] + g2 * self.wet2_r[i]) * norm;
+            }
+        }
         let g = self.ir_gain;
         for i in 0..n {
             let m = self.mix.next();
@@ -264,6 +306,7 @@ impl Block for IrBlock {
 
     fn reset(&mut self) {
         self.mic.reset();
+        self.mic2.reset();
         for c in &mut self.conv {
             c.reset();
         }

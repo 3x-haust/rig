@@ -423,6 +423,31 @@ fn a_fresh_chain_starts_at_its_levels() {
 }
 
 #[test]
+fn mic_models_and_a_second_mic_change_the_cabinet() {
+    let response = |frequency: f32, params: Vec<f32>| {
+        let spec = ChainSpec { cab: Some(ir_block("cab", vec![vec![1.0]], params)), ..Default::default() };
+        let wave: Vec<_> = (0..8192).map(|i| 0.1 * (std::f32::consts::TAU * frequency * i as f32 / 48000.).sin()).collect();
+        let out = render(&spec, &wave, RenderOptions { block: 64, ..Default::default() }, default_factory()).unwrap();
+        out.left[4096..].iter().map(|s| s * s).sum::<f32>().sqrt()
+    };
+    let sm57 = vec![20., 20000., 0., 1., 0., 2., 0., 0., -60., 3., 0., 2., 0.];
+    let old = vec![20., 20000., 0., 1., 0., 2., 0.];
+    for hz in [100., 3000., 9000.] {
+        assert!((response(hz, sm57.clone()) - response(hz, old.clone())).abs() < 1e-5);
+    }
+    let mut ribbon = sm57.clone();
+    ribbon[7] = 3.;
+    assert!(response(9000., ribbon.clone()) < response(9000., sm57.clone()) * 0.6);
+    assert!(response(120., ribbon) > response(120., sm57.clone()));
+    let mut blend = sm57.clone();
+    blend[8] = 0.;
+    let mixed = response(9000., blend.clone());
+    assert!(mixed < response(9000., sm57.clone()) && mixed > response(9000., { let mut r = sm57.clone(); r[7] = 3.; r }));
+    blend[8] = -60.;
+    assert!((response(9000., blend) - response(9000., sm57)).abs() < 1e-5);
+}
+
+#[test]
 fn virtual_mic_colors_the_wet_cabinet_and_preserves_old_presets() {
     let response = |frequency: f32, params: Vec<f32>| {
         let spec = ChainSpec { cab: Some(ir_block("cab", vec![vec![1.0]], params)), ..Default::default() };

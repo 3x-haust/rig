@@ -45,15 +45,21 @@ export function micSpot(pct: number) {
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
 
-export function micState(block: Block, count: number) {
+export const micKey = (n: 1 | 2, k: 'X' | 'Dir' | 'Spk' | 'Cm' | 'Angle' | 'Model' | 'Level' | 'On') => (n === 1 ? `mic${k}` : `mic2${k}`)
+
+export function micState(block: Block, count: number, n: 1 | 2 = 1) {
   const v = block.values
-  const x = v.micX ?? 0
+  const get = (k: Parameters<typeof micKey>[1]) => v[micKey(n, k)]
+  const x = get('X') ?? (n === 1 ? 0 : 35)
   return {
-    spk: clamp(Math.round(v.micSpk ?? 0), 0, Math.max(0, count - 1)),
+    spk: clamp(Math.round(get('Spk') ?? 0), 0, Math.max(0, count - 1)),
     pct: clamp(Math.abs(x), 0, 100),
-    dir: v.micDir ?? (x < 0 ? 180 : 0),
-    cm: clamp(v.micCm ?? 2, 2, 30),
-    angle: clamp(v.micAngle ?? 0, 0, 60),
+    dir: get('Dir') ?? (n === 1 ? (x < 0 ? 180 : 0) : 180),
+    cm: clamp(get('Cm') ?? (n === 1 ? 2 : 4), 2, 30),
+    angle: clamp(get('Angle') ?? 0, 0, 60),
+    model: Math.round(get('Model') ?? (n === 1 ? 0 : 3)),
+    on: n === 1 || (v.mic2On ?? 0) >= 0.5,
+    level: n === 1 ? 0 : (v.mic2Level ?? 0),
   }
 }
 
@@ -62,7 +68,9 @@ export const MIC_PARAMS: ParamDef[] = [
   { id: 'micAngle', label: '각도', min: 0, max: 60, default: 0, step: 1, show: (v) => `${Math.round(v)}°` },
 ]
 
-export function micValue(block: Block, id: string) {
-  const m = micState(block, 1)
-  return id === 'micCm' ? m.cm : m.angle
+export const MIC2_LEVEL: ParamDef = { id: 'mic2Level', label: '레벨', min: -24, max: 6, default: 0, step: 0.5, show: (v) => `${v > 0 ? '+' : ''}${Number(v.toFixed(1))} dB` }
+
+export function micValue(block: Block, id: string, n: 1 | 2 = 1) {
+  const m = micState(block, 1, n)
+  return id === 'micCm' ? m.cm : id === 'micAngle' ? m.angle : m.level
 }

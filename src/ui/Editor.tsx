@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as A from '../app/actions'
 import { currentPreset, selection, setUi, useApp } from '../app/store'
 import { blockParams, gearInfo, gearTitle, irName, soundLabel, valueOf } from '../gear/model'
@@ -12,8 +12,9 @@ import { controlIds } from '../engine/roles'
 import { isTauri } from '../platform'
 import { Knob } from './Knob'
 import { PhotoGear } from './PhotoGear'
-import { CabStage } from './CabMic'
-import { MIC_PARAMS, micValue } from '../gear/cabSpeakers'
+import { CabStage, micWhere } from './CabMic'
+import { MIC_PARAMS, MIC2_LEVEL, micKey, micState, micValue } from '../gear/cabSpeakers'
+import { MICS, micModel } from '../gear/mics'
 import { Icon } from './Icon'
 import { menuFromEvent } from './ContextMenu'
 import { blockMenu } from './Stage'
@@ -67,10 +68,7 @@ export function Editor({ layout }: { layout: Layout }) {
         </div>
       </div>
       {kind === 'cab' ? (
-        <div className="ed-body" style={{ height: layout.editH - 44 }}>
-          {!layout.short && <CabStage block={block} layout={layout} />}
-          <CabControls block={block} layout={layout} />
-        </div>
+        <CabView block={block} layout={layout} />
       ) : (
         <DeviceView block={block} zone={zone} layout={layout} />
       )}
@@ -279,10 +277,110 @@ function cabIrs(block: Block): CatalogSound[] {
     .map((x) => x.s)
 }
 
-function CabControls({ block, layout }: { block: Block; layout: Layout }) {
-  const irs = cabIrs(block)
-  const bp = blockParams(block)
+function CabView({ block, layout }: { block: Block; layout: Layout }) {
+  const [active, setActive] = useState<1 | 2>(1)
+  const [irOpen, setIrOpen] = useState(false)
+  const bodyH = layout.editH - 44
+  const panelW = layout.wide ? 380 : 320
+  const two = micState(block, 1, 2).on
+  const n: 1 | 2 = two ? active : 1
   const t = gearTitle(block)
+  const bp = blockParams(block)
+  const size = layout.wide ? 60 : 46
+  const pickMic = (which: 1 | 2) => (e: React.MouseEvent) => {
+    const cur = micState(block, 1, which).model
+    const groups = ['다이내믹', '리본', '콘덴서'] as const
+    menuFromEvent(
+      e,
+      groups.flatMap((g, i) => [
+        ...(i ? ['-' as const] : []),
+        ...MICS.filter((m) => m.type === g).map((m) => ({ label: m.name, hint: g, checked: m.id === cur, run: () => A.setCabMic({ [micKey(which, 'Model')]: m.id }, `mic-model:${Date.now()}`) })),
+      ]),
+    )
+  }
+  const MicRow = ({ which }: { which: 1 | 2 }) => {
+    const m = micState(block, 1, which)
+    const model = micModel(m.model)
+    const sel = which === n
+    return (
+      <div className={`mic-row${sel ? ' sel' : ''}${m.on ? '' : ' off'}`} onPointerDown={() => m.on && setActive(which)}>
+        <span className="mic-no num">{which}</span>
+        <div className="mic-main">
+          <button className="mic-pick" aria-haspopup="menu" aria-label={`마이크 ${which} 종류`} onClick={(e) => { if (m.on) { setActive(which); pickMic(which)(e) } }} disabled={!m.on}>
+            <span>{model.name}</span>
+            <Icon name="down" size={12} />
+          </button>
+          <span className="mic-sub">{m.on ? `${model.type} · ${micWhere(block, which)} · ${m.cm} cm` : '켜면 두 마이크를 섞어요'}</span>
+        </div>
+        {which === 2 && (
+          <button
+            className="toggle"
+            role="switch"
+            aria-checked={m.on}
+            aria-label="마이크 2"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => {
+              A.setCabMic({ mic2On: m.on ? 0 : 1 }, `mic2:${Date.now()}`)
+              setActive(m.on ? 1 : 2)
+            }}
+          />
+        )}
+      </div>
+    )
+  }
+  return (
+    <div className="device cab-view" style={{ height: bodyH }}>
+      <div className="cab-panel" style={{ width: panelW }}>
+        <div className="cab-sec">
+          <div className="cab-title">마이크</div>
+          <MicRow which={1} />
+          <MicRow which={2} />
+          <div className="cab-knobs" style={{ '--cell': `${size + 26}px` } as React.CSSProperties}>
+            {MIC_PARAMS.map((d) => (
+              <Knob key={d.id} def={d} value={micValue(block, d.id, n)} onChange={(v, grp) => A.setCabMic({ [n === 1 ? d.id : d.id.replace('mic', 'mic2')]: v }, grp)} name={`마이크 ${n}`} size={size} />
+            ))}
+            {n === 2 && <Knob def={MIC2_LEVEL} value={micValue(block, 'mic2Level', 2)} onChange={(v, grp) => A.setCabMic({ mic2Level: v }, grp)} name="마이크 2" size={size} />}
+          </div>
+        </div>
+        <div className="cab-sec">
+          <div className="cab-title">캐비닛</div>
+          <div className="cab-knobs" style={{ '--cell': `${size + 26}px` } as React.CSSProperties}>
+            {bp.defs.map((d) => (
+              <Knob key={d.id} def={d} value={valueOf(block, d)} onChange={(v, grp) => A.setParam(block.id, d.id, v, grp)} name={t.name} size={size} />
+            ))}
+          </div>
+          <div className="ir-line">
+            <span className="faint">IR</span>
+            <span className="ir-name">{irLabel(block)}</span>
+            <button className="btn small" aria-expanded={irOpen} onClick={() => setIrOpen(!irOpen)}>
+              바꾸기
+            </button>
+            {irOpen && <IrPopover block={block} onClose={() => setIrOpen(false)} />}
+          </div>
+        </div>
+      </div>
+      <CabStage block={block} width={layout.mainW - panelW} height={bodyH} active={n} onActive={setActive} />
+    </div>
+  )
+}
+
+function irLabel(block: Block) {
+  if (block.ir?.startsWith('file:')) return irName(block.ir)
+  const s = SOUNDS.find((x) => x.id === block.ir)
+  return s ? [s.model, s.author].filter(Boolean).join(' · ') : '기본'
+}
+
+function IrPopover({ block, onClose }: { block: Block; onClose: () => void }) {
+  const irs = cabIrs(block)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const t = e.target as Element
+      if (!ref.current?.contains(t) && !t.closest('.ir-line')) onClose()
+    }
+    window.addEventListener('pointerdown', down, true)
+    return () => window.removeEventListener('pointerdown', down, true)
+  }, [onClose])
   const user = block.ir?.startsWith('file:') ? block.ir : null
   const pickFile = async () => {
     if (!isTauri) return
@@ -291,10 +389,11 @@ function CabControls({ block, layout }: { block: Block; layout: Layout }) {
     if (!path) return
     const { dropFiles } = await import('../app/files')
     await dropFiles([String(path)], { kind: 'block', id: block.id })
+    onClose()
   }
   return (
-    <div className="cab-controls">
-      <div className="ir-list disp" role="listbox" aria-label="IR" style={{ maxHeight: layout.editH - 44 - 32 - 40 }}>
+    <div ref={ref} className="popover ir-pop" role="dialog" aria-label="IR">
+      <div className="ir-list disp" role="listbox" aria-label="IR">
         {user && (
           <button role="option" aria-selected className="ir-row">
             <span>{irName(user)}</span>
@@ -309,17 +408,10 @@ function CabControls({ block, layout }: { block: Block; layout: Layout }) {
         ))}
         {!irs.length && !user && <p className="faint pad">이 캐비닛에 맞는 IR이 없어요.</p>}
       </div>
-      <button className="btn small ghost" onClick={() => void pickFile()}>
-        내 IR 파일…
-      </button>
-      <div className="knob-row" style={{ '--cell': `${layout.wide ? 112 : 88}px` } as React.CSSProperties}>
-        {MIC_PARAMS.map((d) => (
-          <Knob key={d.id} def={d} value={micValue(block, d.id)} onChange={(v, grp) => A.setCabMic({ [d.id]: v }, grp)} name={t.name} size={layout.wide ? 72 : 52} />
-        ))}
-        <span className="knob-gap" />
-        {bp.defs.map((d) => (
-          <Knob key={d.id} def={d} value={valueOf(block, d)} onChange={(v, grp) => A.setParam(block.id, d.id, v, grp)} name={t.name} size={layout.wide ? 72 : 52} />
-        ))}
+      <div className="pp-foot">
+        <button className="btn small ghost" onClick={() => void pickFile()}>
+          내 IR 파일…
+        </button>
       </div>
     </div>
   )

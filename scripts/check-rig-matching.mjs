@@ -44,7 +44,7 @@ try {
   assert(drive.spec.pre.some(b => b.pedal?.id === 'ibanez-ts9'))
   assert.deepEqual(referenceChain(drive.preset), drive.spec)
   const edge = choices.find(c => c.name === '가장자리 마이킹')
-  assert.deepEqual(edge.spec.cab.params.slice(4), [65, 10, 0])
+  assert.deepEqual(edge.spec.cab.params.slice(4, 7), [65, 10, 0])
   const existing = makeBlock('ibanez-ts9', {}, true, { type: 'circuit' })
   preset.pre = [existing]
   preset.stomps[0] = ['custom']

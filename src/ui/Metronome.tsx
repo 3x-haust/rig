@@ -31,7 +31,7 @@ export function usePopoverClose(ref: React.RefObject<HTMLElement | null>, keep: 
 export function MetronomePopover() {
   const m = useApp((s) => s.metronome)
   const ref = useRef<HTMLDivElement>(null)
-  usePopoverClose(ref, '.foot')
+  usePopoverClose(ref, '.foot, .ub-metro')
   const set = (patch: Partial<MetronomeSettings>) => A.setMetronome(patch)
   return (
     <div ref={ref} className="popover metro-pop" role="dialog" aria-label="메트로놈">

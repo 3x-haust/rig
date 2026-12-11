@@ -15,6 +15,7 @@ import { Sheets } from './Sheets'
 import { ContextMenuLayer } from './ContextMenu'
 import { TooltipLayer } from './Tooltip'
 import { Tuner } from './Tuner'
+import { UtilityBar } from './UtilityBar'
 
 export interface Layout {
   W: number
@@ -25,6 +26,7 @@ export interface Layout {
   title: number
   top: number
   floor: number
+  util: number
   banner: number
   side: number
   sideDocked: boolean
@@ -53,24 +55,21 @@ function useFullscreen() {
   return fs
 }
 
-export function computeLayout(W: number, H: number, ui: { sidebar: boolean; sideWidth: number; split: number | null }, banner: boolean, fullscreen: boolean): Layout {
+export function computeLayout(W: number, H: number, ui: { sidebar: boolean; sideWidth: number; split: number | null; floor?: boolean }, banner: boolean, fullscreen: boolean): Layout {
   const wide = W >= 2200
   const short = H < 760
   const narrow = W < 1280
   const title = isWin && !fullscreen ? 32 : 0
   const top = 52
-  const floor = H - title >= 1000 ? 168 : short ? 64 : 140
+  const util = 36
+  const floor = ui.floor ? (H - title >= 1000 ? 168 : short ? 64 : 140) : 0
   const ban = banner ? 36 : 0
   const sideDocked = ui.sidebar && !narrow
   const side = wide && ui.sideWidth === 300 ? 360 : Math.max(260, Math.min(420, ui.sideWidth))
-  const mid = H - title - top - floor - ban
-  let editH: number
-  if (short) editH = Math.max(200, Math.min(mid - 220, 200))
-  else {
-    const want = ui.split ?? Math.round(mid * 0.5)
-    editH = Math.max(200, Math.min(mid - 220, want))
-  }
-  return { W, H, wide, short, narrow, title, top, floor, banner: ban, side, sideDocked, stageH: mid - editH, editH, mainW: W - (sideDocked ? side : 0) }
+  const mid = H - title - top - util - floor - ban
+  const want = ui.split ?? Math.round(mid * 0.26)
+  const stageH = Math.max(short ? 96 : 120, Math.min(mid - 260, want, 260))
+  return { W, H, wide, short, narrow, title, top, floor, util, banner: ban, side, sideDocked, stageH, editH: mid - stageH, mainW: W - (sideDocked ? side : 0) }
 }
 
 export default function App() {
@@ -109,12 +108,13 @@ export default function App() {
           <Editor layout={L} />
         </div>
       </div>
-      <Floor layout={L} />
+      {ui.floor && <Floor layout={L} />}
+      <UtilityBar />
       </div>
       <ReferenceWorkspace />
       <PracticeRoom />
       </div></div>
-      <ToastView floor={L.floor} />
+      <ToastView floor={L.floor + L.util} />
       <Sheets />
       <ContextMenuLayer />
       <TooltipLayer />
@@ -130,13 +130,13 @@ function Splitter({ layout }: { layout: Layout }) {
       className="splitter"
       role="separator"
       aria-orientation="horizontal"
-      aria-label="무대와 편집 패널 경계"
+      aria-label="체인과 장비 경계"
       onDoubleClick={() => setUi({ split: null })}
       onPointerDown={(e) => {
         e.preventDefault()
         const y0 = e.clientY
-        const h0 = layout.editH
-        const move = (ev: PointerEvent) => setUi({ split: Math.round(h0 - (ev.clientY - y0)) })
+        const h0 = layout.stageH
+        const move = (ev: PointerEvent) => setUi({ split: Math.round(h0 + (ev.clientY - y0)) })
         const up = () => {
           window.removeEventListener('pointermove', move)
           window.removeEventListener('pointerup', up)

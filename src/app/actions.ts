@@ -101,8 +101,8 @@ export function setParam(id: string, param: string, value: number, group?: strin
   commit(`${d?.label ?? param} 바꾸기`, (q) => mapBlock(q, id, (x) => ({ ...x, values: { ...x.values, [param]: value } })), { group: group ?? `p:${id}:${param}` })
 }
 
-export function setCabMic(changes: Partial<Record<'micX' | 'micCm' | 'micAngle' | 'micSpk' | 'micDir', number>>, group?: string) {
-  commit('캐비닛 마이크 배치', (p) => ({
+export function setCabMic(changes: Record<string, number>, group?: string) {
+  commit('캐비닛 마이크', (p) => ({
     ...p, cab: { ...p.cab, values: { ...p.cab.values, ...changes } },
   }), { group })
 }

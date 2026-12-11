@@ -50,7 +50,7 @@ export function Sidebar({ layout }: { layout: Layout }) {
 
 type Row = { type: 'head'; text: string } | { type: 'preset'; key: string }
 
-function PresetBrowser() {
+export function PresetBrowser() {
   const s = useApp((x) => x)
   const filter = s.ui.presetFilter
   const q = s.ui.presetSearch.trim().toLowerCase()

@@ -1,8 +1,8 @@
 import { call } from '../engine/bridge'
 import { isMac, isTauri } from '../platform'
 
-export function PasteYoutube({ disabled, onLink, onError }: {
-  disabled: boolean; onLink: (url: string) => void; onError: (msg: string) => void
+export function PasteYoutube({ disabled, onLink, onError, primary }: {
+  disabled: boolean; primary?: boolean; onLink: (url: string) => void; onError: (msg: string) => void
 }) {
   async function paste() {
     try {
@@ -13,5 +13,5 @@ export function PasteYoutube({ disabled, onLink, onError }: {
       onError(isMac && isTauri ? String(e) : '클립보드를 읽을 수 없어요. 링크 입력란에 직접 붙여넣어 주세요.')
     }
   }
-  return <button type="button" className="btn" disabled={disabled} onClick={() => void paste()}>링크 붙여넣기</button>
+  return <button type="button" className={primary ? 'btn primary' : 'btn'} disabled={disabled} onClick={() => void paste()}>링크 붙여넣기</button>
 }

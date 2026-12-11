@@ -845,13 +845,16 @@ body.resizing-h * {
   align-items: flex-end;
   justify-content: center;
   position: relative;
+  width: max-content;
+  max-width: 100%;
+  align-self: center;
 }
 
 .stage-row::before {
   content: '';
   position: absolute;
-  left: 56px;
-  right: 56px;
+  left: 20px;
+  right: 20px;
   bottom: calc(30px + var(--jack));
   height: 2px;
   background: #55595e;
@@ -2924,4 +2927,343 @@ input[type='range'] {
 .topbar .tools .btn[aria-pressed='true'] {
   background: var(--ctl);
   color: var(--sel);
+}
+
+/* 장비 크게 (편집 패널 본문) */
+.device {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: linear-gradient(180deg, #2c2e31 0%, #282a2d 70%, #232427 100%);
+}
+.device-room {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.device-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 40px;
+}
+.dev {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+}
+.dev-photo .pg {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.55)) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.4));
+}
+.dev.off .dev-photo .pg-photo {
+  filter: saturate(0.35) brightness(0.7);
+}
+.dev-photo::after {
+  content: '';
+  position: absolute;
+  inset: -8px -8px 26px;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.dev.sel .dev-photo::after {
+  box-shadow: 0 0 0 2px var(--sel);
+}
+.dev-cap {
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  border-radius: var(--r-ctl);
+  color: var(--t3);
+  font-size: var(--small);
+  background: none;
+  border: 0;
+}
+.dev.sel .dev-cap {
+  color: var(--t1);
+  font-weight: 600;
+}
+.dev-cap:hover {
+  color: var(--t1);
+}
+.device-room.amp {
+  place-items: start center;
+}
+.amp-shot {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+}
+.amp-shot .pg {
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.45));
+}
+.amp-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 56px;
+  background: linear-gradient(180deg, transparent, #26282b);
+  pointer-events: none;
+}
+.device .knob-area {
+  flex: none;
+  height: 118px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  padding: 8px 16px;
+}
+
+/* 아래 도구 막대 */
+.util {
+  height: 36px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px;
+  background: var(--floor);
+  border-top: 1px solid var(--seam);
+  position: relative;
+}
+.ub {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--t2);
+  font-size: var(--small);
+}
+.ub:hover {
+  background: var(--ctl);
+  color: var(--t1);
+}
+.ub[aria-pressed='true'],
+.ub[aria-expanded='true'] {
+  background: var(--ctl);
+  color: var(--t1);
+}
+.ub-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+  margin: 0 6px;
+}
+.ub-fill {
+  flex: 1;
+}
+.ub-dim {
+  color: var(--t3);
+}
+.ub-metro {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.ub-bpm {
+  min-width: 72px;
+  justify-content: center;
+}
+.ub-beat {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--led-off);
+}
+.ub-beat.on {
+  background: var(--clip);
+  box-shadow: 0 0 6px var(--clip);
+}
+.util .metro-pop {
+  bottom: calc(100% + 8px);
+  left: 120px;
+  right: auto;
+}
+
+.preset-pop.full {
+  width: 380px;
+  height: min(560px, calc(100vh - 120px));
+  max-height: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 0 0;
+}
+.preset-pop.full .side-foot {
+  padding: 8px 12px;
+}
+
+/* 캐비닛: 마이크 판 + 사진 */
+.cab-view {
+  flex-direction: row;
+}
+.cab-panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  overflow-y: auto;
+}
+.cab-sec {
+  padding: 14px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cab-sec + .cab-sec {
+  border-top: 1px solid var(--line);
+}
+.cab-title {
+  font-size: var(--small);
+  color: var(--t3);
+  padding: 0 2px 2px;
+}
+.mic-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px;
+  border-radius: var(--r-ctl);
+  cursor: default;
+}
+.mic-row.sel {
+  background: var(--ctl);
+}
+.mic-row:not(.sel):not(.off):hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.mic-no {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--display);
+  color: var(--t2);
+  font-size: var(--cap);
+}
+.mic-row.sel .mic-no {
+  background: var(--sel);
+  color: var(--on-sel);
+}
+.mic-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mic-pick {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--t1);
+  font-size: var(--title);
+  font-weight: 600;
+}
+.mic-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mic-pick:disabled {
+  color: var(--t3);
+  font-weight: 500;
+}
+.mic-sub {
+  font-size: var(--small);
+  color: var(--t3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cab-knobs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px 0;
+  padding-top: 8px;
+}
+.ir-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 2px 0;
+  font-size: var(--small);
+}
+.ir-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t2);
+}
+.ir-pop {
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: 340px;
+  padding: 6px;
+}
+.ir-pop .ir-list {
+  max-height: 320px;
+}
+.cab-room {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+.mic-photo .mic.dim {
+  opacity: 0.72;
+}
+.mic-badge {
+  fill: var(--sel);
+}
+.mic-badge-t {
+  fill: var(--on-sel);
+  font-size: 11px;
+  font-weight: 700;
+}
+.mic-photo .mic {
+  pointer-events: none;
+}
+
+.set-group {
+  margin: 10px 0 -2px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: var(--small);
+  font-weight: 600;
+  color: var(--t3);
+}
+.set-form > .set-group:first-child,
+.set-banner + .set-group {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.mini-meter.set-meter {
+  width: 300px;
+  height: 10px;
+  margin-top: 6px;
+  border-radius: 2px;
 }

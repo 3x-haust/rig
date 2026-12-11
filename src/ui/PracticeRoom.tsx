@@ -11,7 +11,7 @@ import {
 } from '../engine/contract'
 import { getState, setState, setUi, useApp } from '../app/store'
 import { startAudio } from '../app/audio'
-import { PasteYoutube } from './PasteYoutube'
+import { Fold, PASTE, SourceDrop } from './SourceDrop'
 import { PracticeTracks, useMixerControls } from './PracticeTracks'
 import { Row, ToolPage } from './ToolPage'
 import { Icon } from './Icon'
@@ -311,7 +311,7 @@ export function PracticeRoom() {
         : '믹스에 들어간 트랙을 그대로 빼요. 같은 시점에서 내보낸 WAV가 가장 정확해요'
   const showImport = !ready || importOpen
   return (
-    <ToolPage title="연습실" sub={ready ? `${ready.title} · ${clock(ready.offset)}–${clock(ready.offset + ready.duration)}` : '곡을 악기별로 나눠서 같이 쳐 봐요'}
+    <ToolPage title="연습실" sub={ready && !importOpen ? `${ready.title} · ${clock(ready.offset)}–${clock(ready.offset + ready.duration)}` : '곡을 악기별로 나눠서 같이 쳐 봐요'}
         foot={
           <>
             <span role="status" className="tool-status">
@@ -325,64 +325,61 @@ export function PracticeRoom() {
             )}
             {ready && !importOpen && <button className="btn" disabled={!!busy} onClick={() => setImportOpen(true)}>다른 곡…</button>}
             {showImport && ready && <button className="btn" disabled={!!busy} onClick={() => setImportOpen(false)}>돌아가기</button>}
-            {showImport && (
-              <button className="btn primary" disabled={!validSource || !!busy} onClick={() => void analyze()}>
-                {busy === 'analysis' ? '나누는 중…' : method === 'all' || method === 'track' ? '나누기' : '나누고 채보'}
-              </button>
-            )}
           </>
         }
       >
         {showImport && (
-          <section className="tool-sec" aria-label="음원">
-            <Row label="유튜브 링크">
-              <input type="url" className="field grow" placeholder="https://youtu.be/…" spellCheck={false} disabled={!!busy} value={url} onChange={(e) => changeLink(e.target.value)} />
-              <PasteYoutube disabled={!!busy} onLink={changeLink} onError={setMsg} />
-            </Row>
-            <Row label="음원 파일">
-              <button className="btn" disabled={!!busy} onClick={() => void pick(false)}>파일 열기…</button>
-              {file && <span className="tool-file">{fileName(file)}</span>}
-            </Row>
-            <Row label="나누는 방식" hint={needs}>
-              <div className="seg" role="radiogroup" aria-label="나누는 방식">
-                {methods.map(([k, v]) => (
-                  <button key={k} role="radio" aria-checked={method === k} disabled={!!busy || (k === 'model' && !model) || (k === 'melody' && instrument !== 'guitar' && instrument !== 'bass')} onClick={() => setMethod(k)}>
-                    {v}
-                  </button>
-                ))}
-              </div>
-            </Row>
-            {method !== 'all' && (
-              <Row label="악기">
-                <div className="seg" role="radiogroup" aria-label="악기">
-                  {Object.entries(sounds).map(([k, v]) => (
-                    <button key={k} role="radio" aria-checked={instrument === k} disabled={!!busy || (method === 'melody' && k !== 'guitar' && k !== 'bass')}
-                      onClick={() => setInstrument(k as PracticeInstrument)}>
+          <SourceDrop id="practice" title="연습할 곡 넣기" hint={`유튜브 링크를 붙여넣거나(${PASTE}) 음원 파일을 여기에 끌어 놓아요`} link={url} file={file || null} busy={!!busy}
+            onLink={changeLink} onFile={(p) => { setFile(p); setUrl(''); setMsg('') }} onClear={() => { setFile(''); setUrl('') }} onError={setMsg}>
+            <Fold summary={`${methods.find(([k]) => k === method)?.[1]}${method !== 'all' ? ` · ${sounds[instrument]}` : ''} · ${offset || 0}초부터 ${lengths.find(([k]) => k === length)?.[1]}`}>
+              <Row label="나누는 방식" hint={needs}>
+                <div className="seg" role="radiogroup" aria-label="나누는 방식">
+                  {methods.map(([k, v]) => (
+                    <button key={k} role="radio" aria-checked={method === k} disabled={!!busy || (k === 'model' && !model) || (k === 'melody' && instrument !== 'guitar' && instrument !== 'bass')} onClick={() => setMethod(k)}>
                       {v}
                     </button>
                   ))}
                 </div>
               </Row>
-            )}
-            {method === 'track' && (
-              <Row label="악기 트랙" hint="원곡과 시작점·음량이 같은 WAV">
-                <button className="btn" disabled={!!busy} onClick={() => void pick(true)}>트랙 열기…</button>
-                {stem && <span className="tool-file">{fileName(stem)}</span>}
+              {method !== 'all' && (
+                <Row label="악기">
+                  <div className="seg" role="radiogroup" aria-label="악기">
+                    {Object.entries(sounds).map(([k, v]) => (
+                      <button key={k} role="radio" aria-checked={instrument === k} disabled={!!busy || (method === 'melody' && k !== 'guitar' && k !== 'bass')}
+                        onClick={() => setInstrument(k as PracticeInstrument)}>
+                        {v}
+                      </button>
+                    ))}
+                  </div>
+                </Row>
+              )}
+              {method === 'track' && (
+                <Row label="악기 트랙" hint="원곡과 시작점·음량이 같은 WAV">
+                  <button className="btn" disabled={!!busy} onClick={() => void pick(true)}>트랙 열기…</button>
+                  {stem && <span className="tool-file">{fileName(stem)}</span>}
+                </Row>
+              )}
+              <Row label="구간">
+                <input className="field num" type="number" min="0" max="86400" step="1" aria-label="시작 초" disabled={!!busy} value={offset} onChange={(e) => setOffset(e.target.value)} />
+                <span className="tool-hint">초부터</span>
+                <div className="seg" role="radiogroup" aria-label="길이">
+                  {lengths.map(([k, v]) => (
+                    <button key={k} role="radio" aria-checked={length === k} disabled={!!busy || (k === 'all' && !!url)} onClick={() => setLength(k)}>
+                      {v}
+                    </button>
+                  ))}
+                </div>
+                {length === 'all' && <span className="tool-hint">최대 15분</span>}
               </Row>
-            )}
-            <Row label="구간">
-              <input className="field num" type="number" min="0" max="86400" step="1" aria-label="시작 초" disabled={!!busy} value={offset} onChange={(e) => setOffset(e.target.value)} />
-              <span className="tool-hint">초부터</span>
-              <div className="seg" role="radiogroup" aria-label="길이">
-                {lengths.map(([k, v]) => (
-                  <button key={k} role="radio" aria-checked={length === k} disabled={!!busy || (k === 'all' && !!url)} onClick={() => setLength(k)}>
-                    {v}
-                  </button>
-                ))}
-              </div>
-              {length === 'all' && <span className="tool-hint">최대 15분</span>}
-            </Row>
-          </section>
+            </Fold>
+            <div className="src-go">
+              <button className="btn primary big" disabled={!validSource || !!busy} onClick={() => void analyze()}>
+                {busy === 'analysis' ? '나누는 중…' : method === 'all' || method === 'track' ? '나누기' : '나누고 채보'}
+              </button>
+              {method === 'all' && multi !== false && <span className="tool-hint">처음 한 번은 분리 모델(약 1.4GB)을 받아요. 모두 이 컴퓨터에서 처리해요</span>}
+              {method === 'all' && multi === false && <span className="tool-hint">전체 분리에는 uv가 필요해요. 설정에서 다른 방식을 골라 주세요</span>}
+            </div>
+          </SourceDrop>
         )}
         {ready && !showImport && (
           <>

@@ -9,7 +9,7 @@
 //                   + "<id>:gate" Dsp{ family: 'noise-gate' } params [threshold 0–10] at the end of pre (게이트 > 0)
 //                   + "<id>:tone" Dsp{ family: 'amp-tone' }   params [bass, mid, treble, presence, master] 0–10, first in post
 //                     (EQ and the cab IR are both linear, so after the cab sounds the same as between amp and cab)
-// - cab:            Ir{ path }, params [lowcutHz, highcutHz, levelDb, mix, micEdgePercent, micDistanceCm, micAngleDegrees]
+// - cab:            Ir{ path }, params [lowcutHz, highcutHz, levelDb, mix, micEdgePercent, micDistanceCm, micAngleDegrees, micModel, mic2LevelDb, mic2Model, mic2EdgePercent, mic2DistanceCm, mic2AngleDegrees]
 // - capture file:   Model{ path } (+ "<id>:in" gain, "<id>:eq" Dsp{ family: 'tone3' } params [bassDb, midDb, trebleDb, outDb])
 // - library/TONE3000 capture (pedal or amp): + "<id>:cal" Dsp{ family: 'gain' } params [dB] right after it, the
 //                   capture's level trim from calibration.json (the web app's capture trim)
@@ -266,7 +266,7 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
     const b = p.cab
     const st = irPath(b)
     if (st && 'path' in st) {
-      cab = { id: b.id, kind: 'ir', path: st.path, params: [b.values.lowcut ?? 80, b.values.highcut ?? 8000, b.values.level ?? 0, 1, Math.abs(b.values.micX ?? 0), b.values.micCm ?? 2, b.values.micAngle ?? 0], enabled: b.on }
+      cab = { id: b.id, kind: 'ir', path: st.path, params: cabParams(b.values), enabled: b.on }
     } else if (st && 'loading' in st) pending.push(b.id)
     else if (st && 'error' in st) failed[b.id] = st.error
   }
@@ -283,4 +283,13 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
 
 export function prefetchT3k(modelId: number, modelUrl: string, ext: string, token: string) {
   return fetchSound(`t3k:${modelId}`, [modelUrl], `t3k/${modelId}.${ext}`, { Authorization: `Bearer ${token}` })
+}
+
+export function cabParams(v: Record<string, number>) {
+  const two = (v.mic2On ?? 0) >= 0.5
+  return [
+    v.lowcut ?? 80, v.highcut ?? 8000, v.level ?? 0, 1,
+    Math.abs(v.micX ?? 0), v.micCm ?? 2, v.micAngle ?? 0, v.micModel ?? 0,
+    two ? (v.mic2Level ?? 0) : -60, v.mic2Model ?? 3, Math.abs(v.mic2X ?? 35), v.mic2Cm ?? 4, v.mic2Angle ?? 0,
+  ]
 }

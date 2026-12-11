@@ -13,15 +13,15 @@ import { getState, setState, setUi, useApp } from '../app/store'
 import { startAudio } from '../app/audio'
 import { PasteYoutube } from './PasteYoutube'
 import { PracticeTracks, useMixerControls } from './PracticeTracks'
-import { ToolPage } from './ToolPage'
+import { Row, ToolPage } from './ToolPage'
+import { Icon } from './Icon'
 
 const sounds = { guitar: '기타', bass: '베이스', vocals: '보컬', piano: '피아노', drums: '드럼' }
-const parts = { mix: '원곡', solo: '악기만', backing: '악기 뺀 반주', guide: '채보한 음' }
+const parts = { mix: '원곡', solo: '악기만', backing: '반주만', guide: '채보한 음' }
 const noteNames = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p
 const filter = [{ name: '오디오', extensions: ['wav', 'mp3', 'm4a', 'mp4', 'flac', 'ogg'] }]
 const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`
-const close = () => setUi({ sheet: null })
 type Ready = PracticeResult & { title: string; offset: number }
 const pageSize = 24
 
@@ -43,6 +43,7 @@ export function PracticeRoom() {
   const [loop, setLoop] = useState(true)
   const [page, setPage] = useState(0)
   const [msg, setMsg] = useState('')
+  const [importOpen, setImportOpen] = useState(false)
   const [busy, setBusy] = useState<'analysis' | 'play' | 'save' | null>(null)
   const working = useRef(false)
   const owned = useRef('')
@@ -164,6 +165,7 @@ export function PracticeRoom() {
       setA('0')
       setB(String(Math.ceil(result.duration * 1000) / 1000))
       setPage(0)
+      setImportOpen(false)
       setMsg('')
     })
   const play = (part: PracticePart) =>
@@ -293,257 +295,189 @@ export function PracticeRoom() {
     (method !== 'track' || !!stem)
   const validLoop =
     ready && a.trim() !== '' && b.trim() !== '' && Number(a) >= 0 && Number(b) > Number(a) && Number(b) <= ready.duration + 0.001
+  const methods = [
+    ['all', '전체 악기'],
+    ['model', '한 악기'],
+    ['melody', '단선율'],
+    ['track', '내 트랙'],
+  ] as const
+  const lengths = [['8', '8초'], ['16', '16초'], ['30', '30초'], ['60', '1분'], ['120', '2분'], ['all', '끝까지']] as const
+  const needs = method === 'all'
+    ? multi === false ? '전체 분리에는 uv가 필요해요' : '처음 한 번 분리 모델(약 1.4GB)을 내려받아요. 모두 이 컴퓨터에서 처리해요'
+    : method === 'model'
+      ? model ? '고른 악기만 떼어 내요. 일렉과 어쿠스틱 기타는 같이 남을 수 있어요' : '한 악기 분리에는 uv나 Demucs가 필요해요'
+      : method === 'melody'
+        ? '가장 잘 들리는 한 줄을 찾아 채보해요. 같은 음역의 보컬은 같이 남을 수 있어요'
+        : '믹스에 들어간 트랙을 그대로 빼요. 같은 시점에서 내보낸 WAV가 가장 정확해요'
+  const showImport = !ready || importOpen
   return (
-    <ToolPage title="악기 분리 · 채보 연습실"
+    <ToolPage title="연습실" sub={ready ? `${ready.title} · ${clock(ready.offset)}–${clock(ready.offset + ready.duration)}` : '곡을 악기별로 나눠서 같이 쳐 봐요'}
         foot={
           <>
-            <span role="status" className="practice-status">
+            <span role="status" className="tool-status">
               {msg}
             </span>
             <span className="grow" />
-            <button className="btn" onClick={close}>
-              닫기
-            </button>
+            {busy === 'analysis' && (
+              <button className="btn" onClick={() => { setMsg('취소하고 있어요'); void call('practice_cancel').catch((e) => setMsg(String(e))) }}>
+                취소
+              </button>
+            )}
+            {ready && !importOpen && <button className="btn" disabled={!!busy} onClick={() => setImportOpen(true)}>다른 곡…</button>}
+            {showImport && ready && <button className="btn" disabled={!!busy} onClick={() => setImportOpen(false)}>돌아가기</button>}
+            {showImport && (
+              <button className="btn primary" disabled={!validSource || !!busy} onClick={() => void analyze()}>
+                {busy === 'analysis' ? '나누는 중…' : method === 'all' || method === 'track' ? '나누기' : '나누고 채보'}
+              </button>
+            )}
           </>
         }
       >
-        <div className="practice">
-          <details className="practice-import" key={ready?.id ?? 'new'} open={!ready || undefined}>
-            <summary>{ready ? '다른 음원 분리' : '음원 가져오기'}</summary>
-          <fieldset disabled={!!busy}>
-            <legend>음원과 악기</legend>
-            <div className="practice-row">
-              <button className="btn" onClick={() => void pick(false)}>
-                {file ? fileName(file) : '음원 파일 선택…'}
-              </button>
-              <label>
-                또는 유튜브 링크
-                <input
-                  type="url"
-                  className="input"
-                  value={url}
-                  onChange={(e) => changeLink(e.target.value)}
-                />
-              </label>
+        {showImport && (
+          <section className="tool-sec" aria-label="음원">
+            <Row label="유튜브 링크">
+              <input type="url" className="field grow" placeholder="https://youtu.be/…" spellCheck={false} disabled={!!busy} value={url} onChange={(e) => changeLink(e.target.value)} />
               <PasteYoutube disabled={!!busy} onLink={changeLink} onError={setMsg} />
-            </div>
-            <div className="practice-row">
-              {method !== 'all' && (
-                <label>
-                  악기
-                  <select
-                    className="input"
-                    value={instrument}
-                    onChange={(e) => {
-                      const i = e.target.value as PracticeInstrument
-                      setInstrument(i)
-                      if (i !== 'guitar' && i !== 'bass' && method === 'melody') setMethod(model ? 'model' : 'track')
-                    }}
-                  >
-                    {Object.entries(sounds).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label>
-                분리 방식
-                <select className="input" value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
-                  <option value="all">전체 악기 한 번에</option>
-                  {(instrument === 'guitar' || instrument === 'bass') && <option value="melody">단선율 추정</option>}
-                  <option value="model" disabled={!model}>
-                    AI 분리{model ? '' : ' · uv 또는 Demucs 필요'}
-                  </option>
-                  <option value="track">개별 트랙 사용</option>
-                </select>
-              </label>
-              <label>
-                시작 (초)
-                <input
-                  className="input"
-                  type="number"
-                  min="0"
-                  max="86400"
-                  step="1"
-                  value={offset}
-                  onChange={(e) => setOffset(e.target.value)}
-                />
-              </label>
-              <label>
-                길이
-                <select className="input" value={length} onChange={(e) => setLength(e.target.value)}>
-                  {[8, 16, 30, 60, 120].map((n) => (
-                    <option key={n} value={n}>
-                      {n}초
-                    </option>
-                  ))}
-                  <option value="all" disabled={!!url}>
-                    끝까지 · 최대 15분
-                  </option>
-                </select>
-              </label>
-            </div>
-            {method === 'track' && (
-              <button className="btn" onClick={() => void pick(true)}>
-                {stem ? fileName(stem) : '원곡과 같은 시작점·음량의 악기 트랙 선택…'}
-              </button>
-            )}
-            <p className="faint">
-              {method === 'all'
-                ? multi === false
-                  ? '전체 분리를 처음 쓰려면 uv를 설치해 주세요.'
-                  : '첫 실행에 AI 도구와 약 1.4GB 모델을 내려받아요. 이 컴퓨터에서 처리하며 곡 길이에 따라 시간이 걸려요.'
-                : method === 'melody'
-                  ? '가장 잘 들리는 단선율을 추정해요. 같은 음역의 보컬과 코드는 함께 남을 수 있어요.'
-                  : method === 'model'
-                    ? '처음 실행하면 AI 도구와 6악기 모델을 내려받아요. 모델의 기타 트랙에는 일렉과 어쿠스틱이 함께 담길 수 있어요.'
-                    : '믹스에 들어간 개별 트랙을 그대로 빼요. 같은 시점에 내보낸 WAV가 가장 정확해요.'}
-            </p>
-          </fieldset>
-          <div className="practice-row">
-            <button className="btn primary" disabled={!validSource || !!busy} onClick={() => void analyze()}>
-              {method === 'all' ? '전체 악기 분리' : '분리하고 채보'}
-            </button>
-            {busy === 'analysis' && (
-              <button
-                className="btn"
-                onClick={() => {
-                  setMsg('취소하고 있어요')
-                  void call('practice_cancel').catch((e) => setMsg(String(e)))
-                }}
-              >
-                분석 취소
-              </button>
-            )}
-          </div>
-          </details>
-          {ready && (
-            <>
-              {ready.stems.length > 0 && <PracticeTracks key={ready.id} ready={ready} controls={mixer}
-                canPlay={!!validLoop && !busy} playing={mixerPlaying} pos={cursor ?? Number(a)}
-                start={Number(a) || 0} end={Math.min(Number(b) || ready.duration,ready.duration)} loop={loop}
-                toggle={() => void toggleMixer()} stop={() => { void work('play', async () => { await stopOwned(); seekMixer(Number(a)) }) }}
-                seek={seekMixer} update={updateMix} toggleLoop={() => changeLoop(!loop)}
-                save={(t) => void exportTracks(t)} matchGuitar={() => void matchIsolatedTone('electric-guitar')} />}
-              <fieldset disabled={!!busy}>
-                <legend>
-                  구간 연습 · {ready.title} · {clock(ready.offset)}–{clock(ready.offset + ready.duration)}
-                </legend>
-                <div className="practice-row">
-                  <label>
-                    A 시작 (구간 초)
-                    <input className="input" type="number" min="0" step="any" value={a} onChange={(e) => setA(e.target.value)} />
-                  </label>
-                  <label>
-                    B 끝 (구간 초)
-                    <input className="input" type="number" min="0" step="any" value={b} onChange={(e) => setB(e.target.value)} />
-                  </label>
-                  <label>
-                    음높이 유지
-                    <select className="input" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
-                      {[50, 75, 100].map((n) => (
-                        <option key={n} value={n}>
-                          {n}% 속도
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="practice-check">
-                    <input type="checkbox" checked={loop} onChange={(e) => changeLoop(e.target.checked)} />
-                    반복
-                  </label>
-                </div>
-                <div className="practice-row">
-                  {((ready.stems?.length ? ['mix'] : Object.keys(parts)) as PracticePart[]).map((part) => (
-                    <button
-                      className="btn"
-                      key={part}
-                      disabled={!validLoop || (part === 'guide' && !ready.notes.length)}
-                      onClick={() => void play(part)}
-                    >
-                      {parts[part]} 듣기
+            </Row>
+            <Row label="음원 파일">
+              <button className="btn" disabled={!!busy} onClick={() => void pick(false)}>파일 열기…</button>
+              {file && <span className="tool-file">{fileName(file)}</span>}
+            </Row>
+            <Row label="나누는 방식" hint={needs}>
+              <div className="seg" role="radiogroup" aria-label="나누는 방식">
+                {methods.map(([k, v]) => (
+                  <button key={k} role="radio" aria-checked={method === k} disabled={!!busy || (k === 'model' && !model) || (k === 'melody' && instrument !== 'guitar' && instrument !== 'bass')} onClick={() => setMethod(k)}>
+                    {v}
+                  </button>
+                ))}
+              </div>
+            </Row>
+            {method !== 'all' && (
+              <Row label="악기">
+                <div className="seg" role="radiogroup" aria-label="악기">
+                  {Object.entries(sounds).map(([k, v]) => (
+                    <button key={k} role="radio" aria-checked={instrument === k} disabled={!!busy || (method === 'melody' && k !== 'guitar' && k !== 'bass')}
+                      onClick={() => setInstrument(k as PracticeInstrument)}>
+                      {v}
                     </button>
                   ))}
-                  <button className="btn" disabled={!playing} onClick={() => void work('play', stopOwned)}>
-                    정지
-                  </button>
                 </div>
-              </fieldset>
-              {!ready.stems?.length && <fieldset disabled={!!busy}>
-                    <legend>추정한 단선율 · {ready.notes.length}음</legend>
-                    {ready.notes.length > 0 ? (
-                      <>
-                        <p className="faint">음을 누르면 그 음을 A–B 구간으로 잡아요. 줄·프렛은 표준 튜닝 기준이에요.</p>
-                        <div className="practice-notes">
-                          {ready.notes.slice(page * pageSize, (page + 1) * pageSize).map((n, i) => (
-                            <button
-                              className="btn practice-note"
-                              key={i}
-                              aria-current={playing && cursor !== null && cursor >= n.start && cursor < n.end ? 'true' : undefined}
-                              onClick={() => {
-                                setA(String(Number(n.start.toFixed(3))))
-                                setB(String(Number(n.end.toFixed(3))))
-                              }}
-                            >
-                              <small>{clock(ready.offset + n.start)}</small>
-                              <strong>
-                                {noteNames[n.midi % 12]}
-                                {Math.floor(n.midi / 12) - 1}
-                              </strong>
-                              {n.string !== null && (
-                                <span>
-                                  {n.string}줄 {n.fret}프렛
-                                </span>
-                              )}
-                            </button>
-                          ))}
-                        </div>
-                        {ready.notes.length > pageSize && (
-                          <div className="practice-row">
-                            <button className="btn" disabled={page === 0} onClick={() => setPage(page - 1)}>
-                              이전
-                            </button>
-                            <span>
-                              {page + 1} / {Math.ceil(ready.notes.length / pageSize)}
-                            </span>
-                            <button
-                              className="btn"
-                              disabled={(page + 1) * pageSize >= ready.notes.length}
-                              onClick={() => setPage(page + 1)}
-                            >
-                              다음
-                            </button>
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <p className="faint">이 구간에서 채보할 단선율을 찾지 못했어요.</p>
-                    )}
-                    <div className="practice-row">
-                      <button className="btn" disabled={!ready.notes.length} onClick={() => void exportPart('midi')}>
-                        MIDI 저장…
-                      </button>
-                      {ready.notes.some((n) => n.string !== null) && (
-                        <button className="btn" onClick={() => void exportPart('tab')}>
-                          TAB 저장…
+              </Row>
+            )}
+            {method === 'track' && (
+              <Row label="악기 트랙" hint="원곡과 시작점·음량이 같은 WAV">
+                <button className="btn" disabled={!!busy} onClick={() => void pick(true)}>트랙 열기…</button>
+                {stem && <span className="tool-file">{fileName(stem)}</span>}
+              </Row>
+            )}
+            <Row label="구간">
+              <input className="field num" type="number" min="0" max="86400" step="1" aria-label="시작 초" disabled={!!busy} value={offset} onChange={(e) => setOffset(e.target.value)} />
+              <span className="tool-hint">초부터</span>
+              <div className="seg" role="radiogroup" aria-label="길이">
+                {lengths.map(([k, v]) => (
+                  <button key={k} role="radio" aria-checked={length === k} disabled={!!busy || (k === 'all' && !!url)} onClick={() => setLength(k)}>
+                    {v}
+                  </button>
+                ))}
+              </div>
+              {length === 'all' && <span className="tool-hint">최대 15분</span>}
+            </Row>
+          </section>
+        )}
+        {ready && !showImport && (
+          <>
+            {ready.stems.length > 0 && <PracticeTracks key={ready.id} ready={ready} controls={mixer}
+              canPlay={!!validLoop && !busy} playing={mixerPlaying} pos={cursor ?? Number(a)}
+              start={Number(a) || 0} end={Math.min(Number(b) || ready.duration,ready.duration)} loop={loop}
+              toggle={() => void toggleMixer()} stop={() => { void work('play', async () => { await stopOwned(); seekMixer(Number(a)) }) }}
+              seek={seekMixer} update={updateMix} toggleLoop={() => changeLoop(!loop)}
+              save={(t) => void exportTracks(t)} matchGuitar={() => void matchIsolatedTone('electric-guitar')} />}
+            <section className="tool-sec" aria-label="구간 연습">
+              <Row label="반복 구간">
+                <span className="tool-hint">A</span>
+                <input className="field num" type="number" min="0" step="any" aria-label="A 시작 초" disabled={!!busy} value={a} onChange={(e) => setA(e.target.value)} />
+                <span className="tool-hint">B</span>
+                <input className="field num" type="number" min="0" step="any" aria-label="B 끝 초" disabled={!!busy} value={b} onChange={(e) => setB(e.target.value)} />
+                <span className="tool-hint">초</span>
+                <button className="btn small" disabled={!!busy} onClick={() => { setA('0'); setB(String(Math.ceil(ready.duration * 1000) / 1000)) }}>전체</button>
+                {!ready.stems.length && <>
+                  <span className="grow" />
+                  <button className="toggle" role="switch" aria-checked={loop} aria-label="반복" disabled={!!busy} onClick={() => changeLoop(!loop)} />
+                  <span className="tool-hint">반복</span>
+                </>}
+              </Row>
+              {!ready.stems.length && (
+                <>
+                  <Row label="속도" hint="음높이는 그대로예요">
+                    <div className="seg" role="radiogroup" aria-label="속도">
+                      {[50, 75, 100].map((n) => (
+                        <button key={n} role="radio" aria-checked={speed === n} disabled={!!busy} onClick={() => setSpeed(n)}>
+                          {n}%
                         </button>
-                      )}
-                      <button className="btn" onClick={() => void exportPart('solo')}>
-                        악기 WAV 저장…
-                      </button>
-                      <button className="btn" onClick={() => void exportPart('backing')}>
-                        반주 WAV 저장…
-                      </button>
-                      <button className="btn" disabled={!validLoop} onClick={() => void matchIsolatedTone()}>
-                        A 지점 톤 맞추기…
-                      </button>
+                      ))}
                     </div>
-              </fieldset>}
-            </>
-          )}
-        </div>
+                  </Row>
+                  <Row label="듣기">
+                    {(Object.keys(parts) as PracticePart[]).map((part) => (
+                      <button className="btn" key={part} disabled={!!busy || !validLoop || (part === 'guide' && !ready.notes.length)} onClick={() => void play(part)}>
+                        {parts[part]}
+                      </button>
+                    ))}
+                    <button className="btn" disabled={!playing} onClick={() => void work('play', stopOwned)}>
+                      정지
+                    </button>
+                  </Row>
+                </>
+              )}
+            </section>
+            {!ready.stems.length && (
+              <section className="tool-sec" aria-label="채보">
+                <h2>채보 · {ready.notes.length}음 · 누르면 그 음만 반복</h2>
+                {ready.notes.length > 0 ? (
+                  <>
+                    <div className="practice-notes">
+                      {ready.notes.slice(page * pageSize, (page + 1) * pageSize).map((n, i) => (
+                        <button
+                          className="practice-note"
+                          key={i}
+                          aria-current={playing && cursor !== null && cursor >= n.start && cursor < n.end ? 'true' : undefined}
+                          onClick={() => {
+                            setA(String(Number(n.start.toFixed(3))))
+                            setB(String(Number(n.end.toFixed(3))))
+                          }}
+                        >
+                          <small>{clock(ready.offset + n.start)}</small>
+                          <strong>
+                            {noteNames[n.midi % 12]}
+                            {Math.floor(n.midi / 12) - 1}
+                          </strong>
+                          {n.string !== null && <span>{n.string}줄 {n.fret}프렛</span>}
+                        </button>
+                      ))}
+                    </div>
+                    {ready.notes.length > pageSize && (
+                      <div className="practice-pages">
+                        <button className="btn icon small" aria-label="이전 쪽" disabled={page === 0} onClick={() => setPage(page - 1)}><Icon name="prev" size={12} /></button>
+                        <span>{page + 1} / {Math.ceil(ready.notes.length / pageSize)}</span>
+                        <button className="btn icon small" aria-label="다음 쪽" disabled={(page + 1) * pageSize >= ready.notes.length} onClick={() => setPage(page + 1)}><Icon name="next" size={12} /></button>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="practice-pages">이 구간에서는 한 줄 멜로디를 못 찾았어요.</p>
+                )}
+                <Row label="저장">
+                  <button className="btn" disabled={!ready.notes.length} onClick={() => void exportPart('midi')}>MIDI…</button>
+                  {ready.notes.some((n) => n.string !== null) && <button className="btn" onClick={() => void exportPart('tab')}>TAB…</button>}
+                  <button className="btn" onClick={() => void exportPart('solo')}>악기 WAV…</button>
+                  <button className="btn" onClick={() => void exportPart('backing')}>반주 WAV…</button>
+                  <span className="grow" />
+                  <button className="btn" disabled={!validLoop} onClick={() => void matchIsolatedTone()}>A 지점 톤 맞추기…</button>
+                </Row>
+              </section>
+            )}
+          </>
+        )}
     </ToolPage>
   )
 }

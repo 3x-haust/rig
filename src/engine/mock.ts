@@ -175,6 +175,15 @@ export function installMock() {
         case 'open_window':
           window.open(`${location.pathname}${location.search}#${a.kind}${a.tab ? `/${a.tab}` : ''}`, String(a.kind))
           return null
+        case 'practice_multi_available':
+        case 'practice_model_available':
+          return true
+        case 'plugin:dialog|open':
+          return '/mock/song.wav'
+        case 'practice_analyze':
+          return mockPractice((a.req as { method: string; seconds: number | null }).method, (a.req as { seconds: number | null }).seconds ?? 92)
+        case 'practice_preview':
+          return '/mock/preview.wav'
         case 't3k_listen':
           return { redirectUri: 'http://127.0.0.1:47615/callback' }
         case 'plugin:window|is_fullscreen':
@@ -201,4 +210,16 @@ export function installMock() {
       t0 = performance.now()
     },
   }
+}
+
+function mockPractice(method: string, seconds: number) {
+  const n = 600
+  const wave = (k: number) => Array.from({ length: n }, (_, i) => Math.abs(Math.sin(i * (0.05 + k * 0.013)) * Math.sin(i * 0.007 + k)) * (0.35 + 0.6 * ((i * (k + 3)) % 17) / 17))
+  if (method === 'all') {
+    const stems = ['vocal', 'drums', 'bass', 'electric-guitar', 'acoustic-guitar', 'other'] as const
+    return { directory: '/mock/stems', peaks: stems.map((_, k) => wave(k)), id: 1, duration: seconds, notes: [], stems }
+  }
+  const scale = [64, 67, 69, 71, 72, 74, 76, 74, 72, 69, 67, 64]
+  const notes = Array.from({ length: 40 }, (_, i) => ({ start: i * 0.4, end: i * 0.4 + 0.35, midi: scale[i % scale.length], string: 1 + (i % 3), fret: (scale[i % scale.length] - 59) % 12 }))
+  return { directory: null, peaks: [], id: 2, duration: seconds, notes, stems: [] }
 }

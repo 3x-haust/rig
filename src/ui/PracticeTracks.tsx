@@ -36,27 +36,29 @@ interface Props {
 export function PracticeTracks({ ready, controls, playing, canPlay, pos, start, end, loop, toggle, stop, seek, update, toggleLoop, save, matchGuitar }: Props) {
   const { mix, change } = controls
   const adjust = (kind: 'solo' | 'muted' | 'db', i: number, v?: number) => { change(kind,i,v); update() }
-  return <section className="daw" aria-label="악기 믹서">
-    <div className="daw-top"><div className="daw-transport">
-      <h2>악기 믹서 <small>{ready.stems.length}트랙</small></h2>
-      <button className="btn primary" disabled={!canPlay} onClick={toggle}><Icon name={playing ? 'stop' : 'play'} size={13}/>{playing ? '일시정지' : '재생'}</button>
-      <button className="btn" onClick={stop}>처음으로</button>
-      <button className="btn" aria-pressed={loop} onClick={toggleLoop}><Icon name="loop" size={13}/>반복</button>
+  return <section className="daw" aria-label="트랙">
+    <div className="daw-transport">
+      <button className="btn icon" aria-label={playing ? '일시정지' : '재생'} data-tip={playing ? '일시정지' : '재생'} data-key="Space" disabled={!canPlay} onClick={toggle}><Icon name={playing ? 'stop' : 'play'} size={14}/></button>
+      <button className="btn icon" aria-label="처음으로" data-tip="처음으로" onClick={stop}><Icon name="prev" size={14}/></button>
+      <button className="btn icon" aria-label="반복" data-tip="반복" aria-pressed={loop} onClick={toggleLoop}><Icon name="loop" size={14}/></button>
       <output>{time(pos)} / {time(ready.duration)}</output>
+      <span className="grow" />
+      <button className="btn small" onClick={matchGuitar}>일렉기타 톤 맞추기…</button>
+      <button className="btn small" onClick={() => save()}>전체 WAV 저장…</button>
     </div>
-    <div className="daw-ruler"><div>트랙 · 음량</div><div className="daw-time">
+    <div className="daw-ruler"><div>{ready.stems.length}트랙</div><div className="daw-time">
       {[0,.25,.5,.75,1].map(f => <span key={f}>{time(f * ready.duration)}</span>)}
       <input type="range" aria-label="재생 위치" min={0} max={ready.duration} value={pos} step={0.01} onChange={e => seek(Number(e.target.value))} />
-    </div></div></div>
+    </div></div>
     {ready.stems.map((t,i) => {
       const name = practiceTrackNames[t]
       const muted = mix.muted.includes(i), solo = mix.solo.includes(i)
       return <div className="daw-track" key={t} style={{'--track': colors[i]} as CSSProperties}>
-        <div className="daw-strip"><strong>{name}</strong>
-          <button aria-label={name+' 음소거'} title="음소거" aria-pressed={muted} onClick={() => adjust('muted',i)}>M</button>
-          <button aria-label={name+' 솔로'} title="솔로" aria-pressed={solo} onClick={() => adjust('solo',i)}>S</button>
-          <label><input type="range" min={-60} max={6} step={1} value={mix.db[i]} aria-label={name+' 음량'} aria-valuetext={mix.db[i]+' dB'} onChange={e => adjust('db',i,Number(e.target.value))}/><output>{mix.db[i]} dB</output></label>
-          <button className="track-download" aria-label={name+' WAV 저장'} title="WAV 저장" onClick={() => save(t)}>↓</button>
+        <div className="daw-strip"><span className="dot" aria-hidden="true" /><strong>{name}</strong>
+          <button className="mute" aria-label={name+' 음소거'} data-tip="음소거" aria-pressed={muted} onClick={() => adjust('muted',i)}>M</button>
+          <button className="solo" aria-label={name+' 솔로'} data-tip="솔로" aria-pressed={solo} onClick={() => adjust('solo',i)}>S</button>
+          <button aria-label={name+' WAV 저장'} data-tip="WAV 저장" onClick={() => save(t)}>WAV</button>
+          <label><input type="range" min={-60} max={6} step={1} value={mix.db[i]} aria-label={name+' 음량'} aria-valuetext={mix.db[i]+' dB'} onChange={e => adjust('db',i,Number(e.target.value))}/><output>{mix.db[i] > 0 ? '+' : ''}{mix.db[i]} dB</output></label>
         </div>
         <button className="wave-lane" aria-label={name+' 파형에서 재생 위치 이동'} data-dim={muted || (mix.solo.length > 0 && !solo) || undefined}
           onClick={e => { const box = e.currentTarget.getBoundingClientRect(); seek(e.detail ? (e.clientX-box.left)/box.width*ready.duration : start) }}>
@@ -66,6 +68,5 @@ export function PracticeTracks({ ready, controls, playing, canPlay, pos, start, 
         </button>
       </div>
     })}
-    <div className="practice-row"><button className="btn" onClick={matchGuitar}>일렉기타 톤 맞추기…</button><button className="btn" onClick={() => save()}>WAV 전체 저장…</button></div>
   </section>
 }

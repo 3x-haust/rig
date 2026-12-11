@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import * as A from '../app/actions'
 import { call } from '../engine/bridge'
-import { currentPreset, displayName, isEdited, isEmptySlot, presetAt, setUi, useApp } from '../app/store'
+import { currentPreset, displayName, isEdited, setUi, useApp } from '../app/store'
 import { presetNo } from '../model/types'
 import { isMac } from '../platform'
 import { Icon } from './Icon'
 import { Knob } from './Knob'
 import { Meters, StatusDisplay } from './Meters'
+import { PresetBrowser } from './Sidebar'
 import type { ParamDef } from '../gear/types'
 
 const MASTER: ParamDef = { id: 'master', label: '마스터', min: -60, max: 6, default: 0, step: 0.1, unit: 'dB' }
@@ -118,55 +119,24 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (v: string 
 
 function PresetPopover() {
   const cur = useApp((s) => s.cur)
-  const s = useApp((x) => x)
+  const first = useRef(cur)
   const ref = useRef<HTMLDivElement>(null)
-  const keys = A.presetKeys()
-  const i = Math.max(0, keys.indexOf(cur))
-  const around = keys.slice(Math.max(0, i - 6), i + 12)
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
+    if (cur !== first.current) setUi({ popover: null })
+  }, [cur])
+  useEffect(() => {
+    requestAnimationFrame(() => (ref.current?.querySelector<HTMLElement>('.pb-row[aria-selected="true"]') ?? ref.current?.querySelector<HTMLElement>('input'))?.scrollIntoView({ block: 'center' }))
+    ref.current?.querySelector<HTMLInputElement>('input')?.focus()
     const down = (e: PointerEvent) => {
-      if (!(e.target as Element).closest('.preset-disp')) setUi({ popover: null })
+      const t = e.target as Element
+      if (!t.closest('.preset-disp') && !t.closest('.cmenu')) setUi({ popover: null })
     }
     window.addEventListener('pointerdown', down, true)
     return () => window.removeEventListener('pointerdown', down, true)
   }, [])
   return (
-    <div ref={ref} className="popover preset-pop" role="listbox" aria-label="프리셋">
-      {around.map((k) => (
-        <button
-          key={k}
-          role="option"
-          aria-selected={k === cur}
-          className={`pp-row${k === cur ? ' cur' : ''}`}
-          onClick={() => {
-            void A.loadPreset(k)
-            setUi({ popover: null })
-          }}
-          onKeyDown={(e) => {
-            const els = [...(ref.current?.querySelectorAll<HTMLElement>('.pp-row') ?? [])]
-            const at = els.indexOf(e.currentTarget)
-            if (e.key === 'ArrowDown') els[at + 1]?.focus()
-            else if (e.key === 'ArrowUp') els[at - 1]?.focus()
-            else return
-            e.preventDefault()
-            e.stopPropagation()
-          }}
-        >
-          <span className={`num${isEdited(s, k) ? ' edited' : ''}`}>{presetNo(k)}</span>
-          <span className={isEmptySlot(s, k) ? 'faint' : ''}>{isEmptySlot(s, k) ? '빈 칸' : displayName(presetAt(s, k))}</span>
-        </button>
-      ))}
-      <div className="pp-foot">
-        <button
-          className="btn small ghost"
-          onClick={() => {
-            setUi({ popover: null, sidebar: true, sideTab: 'presets' })
-          }}
-        >
-          모든 프리셋 보기
-        </button>
-      </div>
+    <div ref={ref} className="popover preset-pop full" role="dialog" aria-label="프리셋">
+      <PresetBrowser />
     </div>
   )
 }

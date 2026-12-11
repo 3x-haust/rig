@@ -3089,3 +3089,16 @@ input[type='range'] {
   left: 120px;
   right: auto;
 }
+
+.preset-pop.full {
+  width: 380px;
+  height: min(560px, calc(100vh - 120px));
+  max-height: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 0 0;
+}
+.preset-pop.full .side-foot {
+  padding: 8px 12px;
+}

@@ -61,6 +61,8 @@ jobs:
           $inner = Get-ChildItem asio-tmp -Directory | Select-Object -First 1
           Move-Item $inner.FullName asio
           if (-not (Test-Path asio\common)) { throw "unexpected ASIO SDK layout" }
+          "CXXFLAGS=-I$((Resolve-Path asio).Path)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "BINDGEN_EXTRA_CLANG_ARGS=-I$((Resolve-Path asio).Path)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - run: npm ci
       - run: npm run build
       - run: npm test

@@ -91,3 +91,25 @@
 .wave-playhead { width: 1px; background: var(--sel); z-index: 2; }
 .daw-foot { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--seam); }
 @media (max-width: 1200px) { .daw { --strips: 180px; } }
+
+/* 곡 넣기 판: 연습실·톤 맞추기 */
+.src-drop { width: 100%; max-width: 760px; align-self: center; margin-top: 4vh; background: var(--panel); border-radius: var(--r-pop); transition: background 120ms var(--ease), box-shadow 120ms var(--ease); }
+.src-drop.over { background: var(--ctl); box-shadow: inset 0 0 0 2px var(--sel); }
+.src-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 56px 24px 40px; text-align: center; color: var(--t2); }
+.src-empty > svg { color: var(--t3); margin-bottom: 4px; }
+.src-empty h2 { margin: 0; color: var(--t1); font-size: 20px; font-weight: 650; }
+.src-empty p { margin: 0 0 12px; font-size: var(--small); color: var(--t2); }
+.src-acts { display: flex; gap: 8px; }
+.src-url { width: min(460px, 100%); }
+.src-type { border: 0; background: none; color: var(--t3); font-size: var(--small); padding: 4px 6px; text-decoration: underline; text-underline-offset: 3px; }
+.src-type:hover { color: var(--t1); }
+.src-line { display: flex; align-items: center; gap: 10px; padding: 14px 12px 14px 16px; border-bottom: 1px solid var(--line); }
+.src-kind { flex: none; padding: 2px 8px; border-radius: 2px; background: var(--display); color: var(--t2); font-size: var(--cap); }
+.src-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--title); font-weight: 600; }
+.src-fold { border-top: 1px solid var(--line); }
+.src-fold-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 16px; border: 0; background: none; color: var(--t2); font-size: var(--small); text-align: left; }
+.src-fold-btn .faint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-fold-btn:hover { color: var(--t1); }
+.src-fold.open .src-fold-btn svg { transform: rotate(180deg); }
+.src-fold-body .tool-row:first-child { border-top: 1px solid var(--line); }
+.src-go { display: flex; align-items: center; gap: 12px; padding: 16px; border-top: 1px solid var(--line); }

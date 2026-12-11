@@ -90,6 +90,10 @@ async function installDrops() {
       window.dispatchEvent(new CustomEvent('rig:file-over', { detail: null }))
       const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop]')
       const d = el?.dataset.drop
+      if (d?.startsWith('audio:')) {
+        window.dispatchEvent(new CustomEvent('rig:audio-drop', { detail: { id: d.slice(6), paths: p.paths } }))
+        return
+      }
       const target = d?.startsWith('block:') ? { kind: 'block' as const, id: d.slice(6) } : d?.startsWith('gap:') ? { kind: 'gap' as const, zone: d.split(':')[1] as 'pre' | 'post', at: Number(d.split(':')[2]) } : null
       void dropFiles(p.paths, target)
     }

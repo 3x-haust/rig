@@ -6,7 +6,7 @@ import { select, toast } from '../app/actions'
 import { rigChoices, type MatchMode } from '../engine/rigChoices'
 import { ToneResult, type ToneProposal } from './ToneResult'
 import { call } from '../engine/bridge'
-import { PasteYoutube } from './PasteYoutube'
+import { Fold, PASTE, SourceDrop } from './SourceDrop'
 import { Row, ToolPage } from './ToolPage'
 import { isTauri } from '../platform'
 
@@ -83,41 +83,35 @@ export function ReferenceToneSheet({ initialFile, initialStart, onClose }: { ini
     <span className={`tool-status${error ? ' err' : ''}`} role="status">{status}</span>
     <span className="grow" />
     {proposal && <button className="btn" onClick={() => setProposal(null)}>다시 비교</button>}
-    <button className="btn primary" disabled={!valid || busy || !isTauri} onClick={proposal ? apply : () => void match()}>
-      {proposal ? '이 리그 적용' : busy ? '비교 중…' : '비교하기'}
-    </button>
+    {proposal && <button className="btn primary" onClick={apply}>이 리그 적용</button>}
   </>}>
-    {proposal ? <ToneResult proposal={proposal} /> : <>
-      <section className="tool-sec" aria-label="레퍼런스">
-        <Row label="유튜브 링크">
-          <input id="ref-url" className="field grow" type="url" placeholder="https://youtu.be/…" spellCheck={false} disabled={busy} value={link} onChange={e => changeLink(e.target.value)} />
-          <PasteYoutube disabled={busy} onLink={changeLink} onError={setError} />
-        </Row>
-        <Row label="음원 파일">
-          <button className="btn" disabled={busy} onClick={() => void pick(false)}>파일 열기…</button>
-          {file && <span className="tool-file">{basename(file)}</span>}
-        </Row>
+    {proposal ? <ToneResult proposal={proposal} /> : (
+      <SourceDrop id="tone" title="닮고 싶은 톤 넣기" hint={`솔로가 나오는 유튜브 링크를 붙여넣거나(${PASTE}) 음원 파일을 끌어 놓아요`} link={link} file={file} busy={busy}
+        onLink={changeLink} onFile={(p) => { setFile(p); setLink(''); setError('') }} onClear={() => { setFile(null); setLink('') }} onError={setError}>
         <Row label="솔로 시작" hint="초부터 12초를 들어요">
           <input id="ref-start" className="field num" type="number" min="0" max="86400" step="1" disabled={busy} value={start} onChange={e => setStart(e.target.value)} />
         </Row>
-      </section>
-      <section className="tool-sec" aria-label="비교할 후보">
-        <Row label="비교할 후보">
-          <div className="seg" role="radiogroup" aria-label="비교할 후보">
-            <button role="radio" aria-checked={mode === 'pedals'} disabled={busy} onClick={() => setMode('pedals')}>페달 조합만</button>
-            <button role="radio" aria-checked={mode === 'free'} disabled={busy} onClick={() => setMode('free')}>앰프·마이킹 포함</button>
-          </div>
-        </Row>
-        <Row label="내 기타 원음" hint="같은 프레이즈를 녹음한 DI가 있으면 더 정확해요">
-          <button className="btn" disabled={busy} onClick={() => void pick(true)}>{di ? '바꾸기…' : 'DI 열기…'}</button>
-          {di && <span className="tool-file">{basename(di)}</span>}
-        </Row>
-        {preset.referenceTone && <Row label="EQ 보정">
-          <span className="tool-hint">이 프리셋에 레퍼런스 EQ가 걸려 있어요</span>
-          <button className="btn small" disabled={busy} onClick={() => { commit('레퍼런스 EQ 해제', p => ({ ...p, referenceTone: undefined })); close() }}>해제</button>
-        </Row>}
-      </section>
-    </>}
+        <Fold summary={`${mode === 'pedals' ? '페달 조합만' : '앰프·마이킹 포함'}${di ? ' · DI 있음' : ''}`}>
+          <Row label="비교할 후보">
+            <div className="seg" role="radiogroup" aria-label="비교할 후보">
+              <button role="radio" aria-checked={mode === 'pedals'} disabled={busy} onClick={() => setMode('pedals')}>페달 조합만</button>
+              <button role="radio" aria-checked={mode === 'free'} disabled={busy} onClick={() => setMode('free')}>앰프·마이킹 포함</button>
+            </div>
+          </Row>
+          <Row label="내 기타 원음" hint="같은 프레이즈를 녹음한 DI가 있으면 더 정확해요">
+            <button className="btn" disabled={busy} onClick={() => void pick(true)}>{di ? '바꾸기…' : 'DI 열기…'}</button>
+            {di && <span className="tool-file">{basename(di)}</span>}
+          </Row>
+          {preset.referenceTone && <Row label="EQ 보정">
+            <span className="tool-hint">이 프리셋에 레퍼런스 EQ가 걸려 있어요</span>
+            <button className="btn small" disabled={busy} onClick={() => { commit('레퍼런스 EQ 해제', p => ({ ...p, referenceTone: undefined })); close() }}>해제</button>
+          </Row>}
+        </Fold>
+        <div className="src-go">
+          <button className="btn primary big" disabled={!valid || busy || !isTauri} onClick={() => void match()}>{busy ? '비교 중…' : '비교하기'}</button>
+        </div>
+      </SourceDrop>
+    )}
   </ToolPage>
 }
 

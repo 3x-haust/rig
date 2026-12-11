@@ -2782,41 +2782,13 @@ input[type='range'] {
   font-size: var(--small);
 }
 
-.practice, .practice fieldset { display: grid; gap: 10px; }
-.practice fieldset { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
-.practice legend { padding: 0 5px; font-weight: 600; }
-.practice-row { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
-.practice-row label { display: grid; flex: 1 1 95px; gap: 4px; min-width: 0; }
-.practice-row .input { width: 100%; min-width: 0; }
-.practice-row .practice-check { display: flex; align-items: center; align-self: center; }
-.practice-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 5px; }
-.practice .practice-note { display: grid; height: auto; gap: 2px; padding: 5px; text-align: left; }
-.practice-note small, .practice-note span { color: var(--t2); font-size: 11px; }
-.practice-status { overflow-wrap: anywhere; }
-.scrim:has(.practice) .sheet { max-width: calc(100% - 24px); }
-
-.practice-note[aria-current] { outline: 2px solid var(--accent, currentColor); outline-offset: -2px; }
-.practice-track { display: grid; grid-template-columns: minmax(4em, 1fr) auto auto auto; gap: 6px; align-items: center; }
-.practice-track .btn[aria-pressed="true"] { color: var(--on-sel); background: var(--sel); font-weight: 700; }
 
 
-.nav-rule { height: 16px; border-left: 1px solid var(--line); margin: 0 6px; }
-.tone-source, .tone-result { display: grid; gap: 10px; }
-.tone-source > .btn { justify-self: start; }
-.tone-source > label { font-weight: 650; margin-top: 5px; }
-.tone-source > input[type=number] { width: 8em; }
-.tone-link { display: flex; gap: 8px; }
-.tone-link input { min-width: 0; flex: 1; }
-.tone-source details, .tone-result details { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; }
-.tone-source summary, .tone-result summary { cursor: pointer; }
-.tone-result h3 { margin: 0; font-size: 20px; }
-.tone-result ul { padding-left: 22px; line-height: 1.65; }
+
 .window-section-title { margin: 0 0 18px; color: var(--t1); font-size: 21px; letter-spacing: -.02em; }
 .sheet { max-width: calc(100vw - 32px); }
 .sheet-foot { border-top: 1px solid var(--line); background: var(--plate); border-radius: 0 0 10px 10px; }
 .sheet-body > [role=status]:empty { display: none; }
-.practice-track { border-bottom: 1px solid var(--line); padding: 3px 0 7px; }
-.practice fieldset > legend { padding: 0 6px; font-weight: 650; }
 .about-actions { flex-wrap: wrap; justify-content: center; }
 @media (prefers-reduced-motion: reduce) { .sheet, .scrim, .popover { animation: none; } }
 @media (min-width: 700px) {
@@ -2826,9 +2798,8 @@ input[type='range'] {
   .set-body { padding: 24px; min-width: 0; }
   .set-label { width: 100px; text-align: start; }
 }
-.set-tabs button[aria-selected='true'], .credits-tabs button[aria-selected='true'] { background: var(--display); box-shadow: inset 3px 0 #dba871; }
+.set-tabs button[aria-selected='true'], .credits-tabs button[aria-selected='true'] { background: var(--ctl); color: var(--t1); }
 .credits-tabs button { min-height: 34px; }
-.about { background: radial-gradient(ellipse at 50% 0%, var(--plate), var(--chassis) 70%); }
 .ed-head, .sheet-title { letter-spacing: -.015em; }
 
 .cab-stage {

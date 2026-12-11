@@ -358,7 +358,7 @@ const StageBlock = memo(function StageBlock({ block, zone, ppi, areaH, label, se
             menuFromEvent(e, blockMenu(block, zone))
           }}
         >
-          <PhotoGear block={block} ppi={zone === 'amp' ? (ppi * 4.2) / (g?.heightIn ?? 4.2) : zone === 'cab' ? (ppi * 5.4) / (g?.heightIn ?? 5.4) : (g?.heightIn ?? 0) > 6 ? (ppi * 6) / g!.heightIn : ppi} onParam={(id, v, grp) => A.setParam(block.id, id, v, grp)} onToggle={() => A.toggleBlocks([block.id])} />
+          <PhotoGear block={block} ppi={zone === 'amp' ? (ppi * 4.2) / (g?.heightIn ?? 4.2) : zone === 'cab' ? (ppi * 5.4) / (g?.heightIn ?? 5.4) : (g?.heightIn ?? 0) > 6 ? (ppi * 6) / g!.heightIn : ppi} onParam={(id, v, grp) => A.setParam(block.id, id, v, grp)} onToggle={() => A.toggleBlocks([block.id])} live={false} />
           {auditioning && <span className="audition-tag">들어 보는 중</span>}
           {dropReplace && <span className="replace-tag">바꾸기</span>}
           {stomp && (
@@ -378,7 +378,7 @@ const StageBlock = memo(function StageBlock({ block, zone, ppi, areaH, label, se
           {linking !== null && stomp && <span className="link-flash" />}
         </div>
       </div>
-      <div className={`caption${sel ? ' sel' : ''}${err ? ' err' : ''}`}>
+      <div className={`caption${sel ? ' sel' : ''}${err ? ' err' : ''}`} onClick={(e) => e.target === e.currentTarget || (e.target as Element).classList.contains('cap-name') ? click(e) : undefined}>
         <button
           className={`led small${block.on ? ' on' : ''}`}
           style={{ '--led': color } as React.CSSProperties}

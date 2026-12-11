@@ -8,6 +8,7 @@ import { fmt } from '../gear/format'
 import type { ParamDef } from '../gear/types'
 import { modelInfo } from '../engine/sync'
 import { findBlock, slotOf, type Block } from '../model/types'
+import { controlIds } from '../engine/roles'
 import { isTauri } from '../platform'
 import { Knob } from './Knob'
 import { PhotoGear } from './PhotoGear'
@@ -65,37 +66,122 @@ export function Editor({ layout }: { layout: Layout }) {
           </button>
         </div>
       </div>
-      <div className="ed-body" style={{ height: layout.editH - 44 }}>
-        {!layout.short && (kind === 'cab' ? <CabStage block={block} layout={layout} /> : <BigPhoto block={block} layout={layout} />)}
-        {kind === 'cab' ? <CabControls block={block} layout={layout} /> : <KnobArea block={block} layout={layout} />}
-      </div>
+      {kind === 'cab' ? (
+        <div className="ed-body" style={{ height: layout.editH - 44 }}>
+          {!layout.short && <CabStage block={block} layout={layout} />}
+          <CabControls block={block} layout={layout} />
+        </div>
+      ) : (
+        <DeviceView block={block} zone={zone} layout={layout} />
+      )}
     </section>
   )
 }
 
-function BigPhoto({ block, layout }: { block: Block; layout: Layout }) {
+const STRIP = 118
+const CAPTION = 26
+
+function photoIds(block: Block): Set<string> {
   const g = gearInfo(block.gear)
-  const cellW = layout.wide ? 760 : Math.min(Math.round(layout.mainW * 0.4), 460)
-  const cellH = layout.editH - 44 - 32
-  if (!g) return <div className="big-photo" style={{ width: cellW }} />
-  const ppi = Math.min((cellW - 32) / g.widthIn, cellH / g.heightIn, 180)
+  if (!g?.pedal || g.kind === 'box') return new Set()
+  return new Set(controlIds(g.pedal).filter((x): x is string => Boolean(x)))
+}
+
+function stripParams(block: Block): ParamDef[] {
+  const bp = blockParams(block, modelInfo(block.id))
+  const on = photoIds(block)
+  return bp.defs.filter((d) => !inertReason(d.id, bp.roles[d.id] ?? d.id, d.options) && !on.has(d.id))
+}
+
+function DeviceView({ block, zone, layout }: { block: Block; zone: string; layout: Layout }) {
+  const p = useApp((s) => currentPreset(s))
+  const bodyH = layout.editH - 44
+  const W = layout.mainW - 48
+  const rest = stripParams(block)
+  const stripH = rest.length ? STRIP : 0
+  const roomH = Math.max(80, bodyH - stripH - 24)
+  const row = zone === 'pre' ? p.pre : zone === 'post' ? p.post : [block]
+  const sized = row.map((b) => ({ b, g: gearInfo(b.gear) })).filter((x) => x.g)
+  const tall = (x: (typeof sized)[number]) => Math.min(1, 6 / x.g!.heightIn)
+  const fitAll = (items: typeof sized) => {
+    const sumW = items.reduce((a, x) => a + x.g!.widthIn * tall(x), 0)
+    const maxH = Math.max(...items.map((x) => x.g!.heightIn * tall(x)), 1)
+    return Math.min((roomH - CAPTION) / maxH, (W - 40 * (items.length - 1)) / Math.max(sumW, 0.1), 150)
+  }
+  let shown = sized
+  let ppi = sized.length ? fitAll(sized) : 60
+  if (zone === 'amp') {
+    const g = gearInfo(block.gear)
+    if (g) return <AmpView block={block} layout={layout} roomH={roomH + 24} W={W} rest={rest} />
+  }
+  if (sized.length > 1 && ppi < 70) {
+    shown = sized.filter((x) => x.b.id === block.id)
+    ppi = fitAll(shown)
+  }
   return (
-    <div className="big-photo" style={{ width: cellW }}>
-      <div className="big-photo-in">
-        <PhotoGear block={block} ppi={ppi} onParam={(id, v, grp) => A.setParam(block.id, id, v, grp)} onToggle={() => A.toggleBlocks([block.id])} />
+    <div className="device" style={{ height: bodyH }}>
+      <div className="device-room" style={{ height: roomH + 24 }}>
+        <div className="device-row">
+          {shown.map((x) => (
+            <DevicePhoto key={x.b.id} block={x.b} ppi={ppi * tall(x)} selected={x.b.id === block.id} many={shown.length > 1} />
+          ))}
+        </div>
       </div>
+      {rest.length > 0 && <KnobArea block={block} layout={layout} only={rest} />}
     </div>
   )
 }
 
-function KnobArea({ block, layout }: { block: Block; layout: Layout }) {
+function DevicePhoto({ block, ppi, selected, many }: { block: Block; ppi: number; selected: boolean; many: boolean }) {
+  const t = gearTitle(block)
+  return (
+    <div
+      className={`dev${selected && many ? ' sel' : ''}${block.on ? '' : ' off'}`}
+      onPointerDown={(e) => {
+        if (!selected && !(e.target as Element).closest('[role="slider"], button')) A.select(block.id)
+      }}
+    >
+      <div className="dev-photo">
+        <PhotoGear block={block} ppi={ppi} onParam={(id, v, grp) => A.setParam(block.id, id, v, grp)} onToggle={() => A.toggleBlocks([block.id])} />
+      </div>
+      {many && (
+        <button className="dev-cap" onClick={() => A.select(block.id)}>
+          <span className={`led small${block.on ? ' on' : ''}`} style={{ '--led': gearInfo(block.gear)?.color ?? t.color } as React.CSSProperties} />
+          {t.name}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function AmpView({ block, layout, roomH, W, rest }: { block: Block; layout: Layout; roomH: number; W: number; rest: ParamDef[] }) {
+  const g = gearInfo(block.gear)!
+  const ctl = (g.pedal?.controls ?? []).filter((c) => c.type !== 'led')
+  const ppi = Math.min((W * 0.94) / g.widthIn, (roomH * 1.6) / g.heightIn, 110)
+  const H = g.heightIn * ppi
+  const ys = ctl.map((c) => c.y)
+  const mid = ys.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : 0.5
+  const shift = H > roomH ? Math.max(0, Math.min(H - roomH, mid * H - roomH * 0.42)) : 0
+  return (
+    <div className="device" style={{ height: layout.editH - 44 }}>
+      <div className="device-room amp" style={{ height: roomH }}>
+        <div className="amp-shot" style={{ transform: `translateY(${H > roomH ? -shift : (roomH - H) / 2}px)` }}>
+          <PhotoGear block={block} ppi={ppi} onParam={(id, v, grp) => A.setParam(block.id, id, v, grp)} onToggle={() => A.toggleBlocks([block.id])} />
+        </div>
+        {H > roomH && <div className="amp-fade" />}
+      </div>
+      {rest.length > 0 && <KnobArea block={block} layout={layout} only={rest} />}
+    </div>
+  )
+}
+
+function KnobArea({ block, layout, only }: { block: Block; layout: Layout; only: ParamDef[] }) {
   const bp = blockParams(block, modelInfo(block.id))
-  const sound = bp.defs.filter((d) => !inertReason(d.id, bp.roles[d.id] ?? d.id, d.options))
+  const sound = only
   const knobs = sound.filter((d) => !isSwitch(d))
   const switches = sound.filter(isSwitch)
   const cell = layout.wide ? 112 : 88
-  const photoW = layout.short ? 0 : layout.wide ? 760 : Math.min(Math.round(layout.mainW * 0.4), 460)
-  const per = Math.max(3, Math.min(layout.wide ? 12 : 8, Math.floor((layout.mainW - photoW - 40) / cell)))
+  const per = Math.max(3, Math.min(layout.wide ? 14 : 10, Math.floor((layout.mainW - 80) / cell)))
   const dia = layout.wide ? 72 : 52
   const extras = knobs.filter((d) => bp.extras.has(d.id))
   const main = knobs.filter((d) => !bp.extras.has(d.id))

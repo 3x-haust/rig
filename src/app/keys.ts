@@ -172,6 +172,8 @@ export function onKeyDown(e: KeyboardEvent) {
       return act('rig.replace')
     case 'KeyM':
       return act('view.metronome')
+    case 'KeyF':
+      return setUi({ floor: !getState().ui.floor })
     case 'BracketLeft':
     case 'BracketRight':
       e.preventDefault()

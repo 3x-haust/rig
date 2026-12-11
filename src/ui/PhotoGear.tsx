@@ -279,7 +279,7 @@ export function PhotoGear({ block, ppi, onParam, onToggle, live = true }: PhotoG
               const round = !c.w && c.d
               const w = round ? Math.max(c.d! * W, 20) : (c.w ?? 0.4) * W
               const h = round ? w : (c.h ?? 0.2) * H
-              return <button key={i} className="pfoot" tabIndex={-1} style={{ left: c.x * W - w / 2, top: c.y * H - h / 2, width: w, height: h, borderRadius: round ? '50%' : 4 }} aria-label={`${name} 켜기/끄기`} onPointerDown={(e) => live && e.stopPropagation()} onClick={(e) => (e.stopPropagation(), live && onToggle())} />
+              return <button key={i} className="pfoot" tabIndex={-1} style={{ left: c.x * W - w / 2, top: c.y * H - h / 2, width: w, height: h, borderRadius: round ? '50%' : 4 }} aria-label={`${name} 켜기/끄기`} onPointerDown={(e) => live && e.stopPropagation()} onClick={(e) => { if (!live) return; e.stopPropagation(); onToggle() }} />
             }
             return <PhotoButton key={i} g={geo} c={c} d={d} value={value} set={onParam} live={live} />
           case 'knob':

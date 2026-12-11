@@ -26,7 +26,7 @@ function serialize(name: Persisted, s: AppState): string {
         sel: s.sel,
         instrument: s.instrument,
         footMode: s.footMode,
-        ui: { sidebar: s.ui.sidebar, sideTab: s.ui.sideTab, sideWidth: s.ui.sideWidth, split: s.ui.split, search: s.ui.search, browseSub: s.ui.browseSub, chips: s.ui.chips, browseInstrument: s.ui.browseInstrument, sort: s.ui.sort, presetFilter: s.ui.presetFilter },
+        ui: { layoutV: 2, floor: s.ui.floor, sidebar: s.ui.sidebar, sideTab: s.ui.sideTab, sideWidth: s.ui.sideWidth, split: s.ui.split, search: s.ui.search, browseSub: s.ui.browseSub, chips: s.ui.chips, browseInstrument: s.ui.browseInstrument, sort: s.ui.sort, presetFilter: s.ui.presetFilter },
         metronome: s.metronome,
       })
     case 'settings':
@@ -103,7 +103,7 @@ export async function loadAll(factory: Preset[]) {
     favPresets: favorites?.presets ?? ['u:1', 'u:6'],
     recents: recents ?? [],
     settings: st,
-    ui: { ...s.ui, ...(session?.ui ?? {}) },
+    ui: { ...s.ui, ...(session?.ui?.layoutV === 2 ? session.ui : { ...(session?.ui ?? {}), sidebar: false, split: null, layoutV: 2 }) },
     metronome: session?.metronome ? { ...session.metronome, on: false } : s.metronome,
   })
   if (firstInstall) persist('presets', true)

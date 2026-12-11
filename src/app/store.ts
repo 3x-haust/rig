@@ -90,6 +90,8 @@ export interface Toast {
 export interface UiState {
   updateReady?: string | null
   sidebar: boolean
+  floor: boolean
+  layoutV?: number
   sideTab: SideTab
   sideWidth: number
   split: number | null
@@ -148,7 +150,9 @@ export interface AppState {
 }
 
 const initialUi: UiState = {
-  sidebar: true,
+  sidebar: false,
+  floor: false,
+  layoutV: 2,
   sideTab: 'presets',
   sideWidth: 300,
   split: null,

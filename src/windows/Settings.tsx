@@ -122,7 +122,7 @@ function ChannelMeter() {
     return () => cancelAnimationFrame(raf)
   }, [])
   return (
-    <span className="mini-meter disp" aria-hidden="true">
+    <span className="mini-meter set-meter disp" aria-hidden="true">
       <span style={{ width: `${w * 100}%` }} />
     </span>
   )
@@ -183,6 +183,7 @@ function AudioTab() {
   return (
     <div className="set-form">
       {changed && <div className="set-banner">소리가 잠깐 끊겨요</div>}
+      <h2 className="set-group">장치</h2>
       {isWin && (
         <Row label="드라이버" note={host === 'wasapi' ? <span className="warn-text">WASAPI는 지연이 커요(보통 20 ms 넘음). ASIO 드라이버가 있으면 ASIO를 쓰세요.</span> : undefined}>
           <div className="seg" role="radiogroup">
@@ -218,7 +219,6 @@ function AudioTab() {
             </option>
           ))}
         </select>
-        <ChannelMeter />
       </Row>
       {!asio && (
         <Row label="출력 장치">
@@ -240,6 +240,7 @@ function AudioTab() {
           ))}
         </select>
       </Row>
+      <h2 className="set-group">소리 품질</h2>
       <Row label="샘플레이트" note={asio ? 'ASIO 제어판에서 정해요' : undefined}>
         <select className="select" disabled={asio} value={a.sampleRate ?? 48000} onChange={(e) => change({ sampleRate: Number(e.target.value) })}>
           {rates.map((r) => (
@@ -278,6 +279,10 @@ function AudioTab() {
           {measuring ? '재는 중…' : '실제로 재기'}
         </button>
       </Row>
+      <h2 className="set-group">기타 입력</h2>
+      <Row label="들어오는 소리" note="기타를 세게 쳤을 때 오른쪽 끝에 닿지 않으면 돼요">
+        <ChannelMeter />
+      </Row>
       <Row label="입력 트림" note={a.inputTrimDb > 12 ? <span className="warn-text">트림을 많이 올리면 잡음도 커져요. 인터페이스 게인을 올리세요.</span> : '인터페이스 게인으로 먼저 맞추고, 모자란 만큼만 올려요'}>
         <input type="range" min={-24} max={24} step={0.5} value={a.inputTrimDb} aria-label="입력 트림" onChange={(e) => {
           const v = Number(e.target.value)
@@ -286,6 +291,8 @@ function AudioTab() {
         }} />
         <span className="num set-val">{a.inputTrimDb > 0 ? '+' : ''}{a.inputTrimDb.toFixed(1)} dB</span>
         <AutoTrim />
+      </Row>
+      <Row label="소리 확인" note="출력이 제대로 나오는지 짧은 음을 들려줘요">
         <button className="btn" onClick={() => void call('engine_test_tone')}>
           시험음
         </button>

@@ -3246,3 +3246,24 @@ input[type='range'] {
 .mic-photo .mic {
   pointer-events: none;
 }
+
+.set-group {
+  margin: 10px 0 -2px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: var(--small);
+  font-weight: 600;
+  color: var(--t3);
+}
+.set-form > .set-group:first-child,
+.set-banner + .set-group {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.mini-meter.set-meter {
+  width: 300px;
+  height: 10px;
+  margin-top: 6px;
+  border-radius: 2px;
+}

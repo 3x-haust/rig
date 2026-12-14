@@ -6,11 +6,20 @@ use serde::Serialize;
 use std::path::Path;
 
 const BANDS: [f32; 7] = [100., 200., 400., 800., 1600., 3200., 6400.];
+const BASS_BANDS: [f32; 7] = [50., 100., 200., 400., 800., 1600., 3200.];
+fn frequencies(bass: bool) -> &'static [f32; 7] {
+    if bass {
+        &BASS_BANDS
+    } else {
+        &BANDS
+    }
+}
 const FFT: usize = 2048;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Tone {
+    pub bass_eq: bool,
     pub input_db: f32,
     pub bands_db: [f32; 7],
     pub output_db: f32,
@@ -20,11 +29,11 @@ pub struct Tone {
 pub(crate) struct ReferenceEq(rig_dsp::fam::eq::Eq);
 
 impl ReferenceEq {
-    pub fn new() -> Self {
+    pub fn new(bass: bool) -> Self {
         use rig_dsp::Block;
         let mut eq = rig_dsp::fam::eq::Eq::new();
         eq.set_param(0, BANDS.len() as f32);
-        for (i, hz) in BANDS.iter().enumerate() {
+        for (i, hz) in frequencies(bass).iter().enumerate() {
             eq.set_param(4 + i * 4, *hz);
         }
         Self(eq)
@@ -59,7 +68,7 @@ struct Profile {
     dynamics: f32,
 }
 
-fn profile(channels: &[Vec<f32>], rate: u32) -> Result<Profile, String> {
+fn profile(channels: &[Vec<f32>], rate: u32, bass: bool) -> Result<Profile, String> {
     let fft = RealFftPlanner::<f32>::new().plan_fft_forward(FFT);
     let mut input = fft.make_input_vec();
     let mut bins = fft.make_output_vec();
@@ -70,20 +79,28 @@ fn profile(channels: &[Vec<f32>], rate: u32) -> Result<Profile, String> {
     let indices: Vec<_> = (0..bins.len())
         .filter_map(|k| {
             let hz = k as f32 * rate as f32 / FFT as f32;
-            let band = (hz / BANDS[0]).log2().round();
+            let band = (hz / frequencies(bass)[0]).log2().round();
             (hz > 0.0 && (0.0..7.).contains(&band)).then_some((k, band as usize))
         })
         .collect();
     let mut energy = [0.0f64; 7];
     let (mut power, mut crests, mut count) = (0.0, 0.0, 0usize);
     let mut levels = Vec::new();
+    let mean_square = |frame: &[f32]| frame.iter().map(|v| v * v).sum::<f32>() / FFT as f32;
+    let loudest = channels
+        .iter()
+        .flat_map(|c| c.chunks_exact(FFT))
+        .map(mean_square)
+        .filter(|v| v.is_finite())
+        .fold(0f32, f32::max);
+    let gate = (loudest * 0.0001).max(1e-8);
     for ch in channels {
         for frame in ch.chunks_exact(FFT) {
-            let ms = frame.iter().map(|v| v * v).sum::<f32>() / FFT as f32;
-            levels.push(10. * ms.max(1e-8).log10());
-            if !ms.is_finite() || ms < 1e-8 {
+            let ms = mean_square(frame);
+            if !ms.is_finite() || ms < gate {
                 continue;
             }
+            levels.push(10. * ms.log10());
             for ((x, v), w) in input.iter_mut().zip(frame).zip(&window) {
                 *x = v * w;
             }
@@ -123,7 +140,17 @@ pub fn match_reference(
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RankedTone {
+    pub candidate: usize,
+    pub tone: Tone,
+    pub before_db: f32,
+    pub after_db: f32,
+}
+
+#[derive(Debug, Serialize)]
 pub struct RigMatch {
+    pub ranked: Vec<RankedTone>,
     pub candidate: usize,
     pub tone: Tone,
 }
@@ -135,13 +162,24 @@ pub fn match_rigs(
     di: Option<&Path>,
     bass: bool,
 ) -> Result<RigMatch, String> {
+    match_with_step(rigs, path, start, di, bass, 1.25)
+}
+
+fn match_with_step(
+    rigs: Vec<(ChainSpec, DspFactory)>,
+    path: &Path,
+    start: u32,
+    di: Option<&Path>,
+    bass: bool,
+    eq_step: f32,
+) -> Result<RigMatch, String> {
     if rigs.is_empty() || rigs.len() > 16 {
         return Err("비교할 리그 수를 확인해 주세요".into());
     }
     let audio = player::decode_window(path, start, Some(12))?;
-    let target = profile(&audio.channels, audio.sample_rate)?;
+    let target = profile(&audio.channels, audio.sample_rate, bass)?;
     let dry = if let Some(path) = di {
-        let clip = player::decode_window(path, 0, Some(4))?;
+        let clip = player::decode_window(path, 0, Some(12))?;
         // Interfaces commonly record a mono DI on only one side of a stereo file.
         let energy = |ch: &[f32]| ch.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>();
         let channel = clip
@@ -157,135 +195,141 @@ pub fn match_rigs(
         block: 128,
         ..Default::default()
     };
-    let mut winner = 0;
-    if rigs.len() > 1 {
-        // Select a sounding passage even when the DI starts with silence.
-        let peak = dry
-            .chunks(24000)
-            .enumerate()
-            .max_by(|(_, a), (_, b)| {
-                let energy = |ch: &[f32]| ch.iter().map(|s| s * s).sum::<f32>();
-                energy(a).total_cmp(&energy(b))
-            })
-            .map_or(0, |(i, _)| i * 24000);
-        let count = dry.len().min(96000);
-        let offset = peak.saturating_sub(24000).min(dry.len() - count);
-        let mut best = f32::INFINITY;
-        let mut last_error = String::from("비교할 수 있는 리그가 없어요");
-        for (i, (spec, factory)) in rigs.iter().enumerate() {
-            let measured =
-                offline::render(spec, &dry[offset..offset + count], opts, factory.clone())
-                    .and_then(|y| profile(&[y.left, y.right], 48000));
-            match measured {
-                Ok(src) => {
-                    let deltas = std::array::from_fn::<_, 7, _>(|b| target.bands[b] - src.bands[b]);
-                    let mut total = 0.;
-                    let mut weight = 0.;
-                    for (b, d) in deltas.iter().enumerate() {
-                        let w = ((src.bands[b].min(target.bands[b]) + 55.) / 25.).clamp(0., 1.);
-                        total += w * d * d;
-                        weight += w;
-                    }
-                    let score = total / weight.max(1.)
-                        + (src.crest - target.crest).powi(2)
-                        + 0.35 * (src.dynamics - target.dynamics).powi(2)
-                        + if i == 0 { 0. } else { 0.12 };
-                    if score < best {
-                        best = score;
-                        winner = i;
-                    }
+    // Use the strongest contiguous passage. Do not reward a long silent lead-in.
+    let length = dry.len().min(144000);
+    let offset = (0..=dry.len() - length)
+        .step_by(12000)
+        .chain(std::iter::once(dry.len() - length))
+        .max_by(|&a, &b| {
+            let energy = |i: usize| dry[i..i + length].iter().map(|x| x * x).sum::<f32>();
+            energy(a).total_cmp(&energy(b))
+        })
+        .unwrap_or(0);
+    let dry = &dry[offset..offset + length];
+    let mut shortlist = Vec::new();
+    let mut last_error = String::from("비교할 수 있는 리그가 없어요");
+    for (candidate, (mut spec, factory)) in rigs.into_iter().enumerate() {
+        spec.master_db = 0.;
+        match offline::render(&spec, dry, opts, factory.clone()).and_then(|y| {
+            let channels = [y.left, y.right];
+            profile(&channels, 48000, bass).map(|p| (channels, p))
+        }) {
+            Ok((source, base)) => {
+                // Fixed confidence for the whole refinement. Missing notes cannot improve
+                // a candidate's score just by disappearing below the analysis floor.
+                let weights: [f32; 7] = std::array::from_fn(|i| {
+                    ((base.bands[i].min(target.bands[i]) + 55.) / 25.).clamp(0., 1.)
+                });
+                let before = distance(&target, &base, &weights);
+                let raw = score(&target, &base, before);
+                shortlist.push((raw, candidate, spec, factory, source, base, weights, before));
+                shortlist.sort_by(|a, b| a.0.total_cmp(&b.0));
+                shortlist.truncate(3);
+            }
+            Err(e) => last_error = e,
+        }
+    }
+    let mut ranked = Vec::new();
+    for (raw, candidate, mut spec, factory, mut source, base, weights, before_db) in shortlist {
+        let mut best = raw;
+        let mut after_db = before_db;
+        let mut tone = Tone {
+            bass_eq: bass,
+            input_db: 0.,
+            bands_db: [0.; 7],
+            output_db: 0.,
+        };
+        let input = spec.input_gain_db;
+        let mut current = base;
+        let base_level = current.level;
+        for step in [6., 3.] {
+            let center = tone.input_db;
+            for drive in [center - step, center + step] {
+                spec.input_gain_db = input + drive;
+                let Ok(y) = offline::render(&spec, dry, opts, factory.clone()) else {
+                    continue;
+                };
+                let rendered = [y.left, y.right];
+                let Ok(src) = profile(&rendered, 48000, bass) else {
+                    continue;
+                };
+                let error = distance(&target, &src, &weights);
+                let cost = score(&target, &src, error) + drive.abs() * 0.12;
+                if cost < best && error <= after_db {
+                    best = cost;
+                    after_db = error;
+                    tone.input_db = drive;
+                    current = src;
+                    source = rendered;
                 }
-                Err(e) => last_error = e,
             }
         }
-        if !best.is_finite() {
-            return Err(last_error);
+        // Measure the actual overlap of adjacent bands. The uncorrected signal remains
+        // eligible and we back off the step if the first correction overshoots.
+        let mut step = eq_step;
+        for _ in 0..5 {
+            let gains = std::array::from_fn(|i| {
+                (tone.bands_db[i] + step * weights[i] * (target.bands[i] - current.bands[i]))
+                    .clamp(-9., 9.)
+            });
+            let Ok(measured) = measure_eq(&source, &gains, bass) else {
+                break;
+            };
+            let error = distance(&target, &measured, &weights);
+            let cost = score(&target, &measured, error) + tone.input_db.abs() * 0.12;
+            if error >= after_db || cost >= best {
+                step *= 0.5;
+                if step < 0.15 {
+                    break;
+                }
+                continue;
+            }
+            tone.bands_db = gains;
+            after_db = error;
+            current = measured;
+            best = cost;
         }
-    }
-    let (mut spec, factory) = rigs.into_iter().nth(winner).unwrap();
-    let input = spec.input_gain_db;
-    spec.master_db = 0.;
-    let mut best = None;
-    let mut score = f32::INFINITY;
-    let mut base_level = 0.;
-    for drive in [0., -9., 9.] {
-        spec.input_gain_db = input + drive;
-        let y = offline::render(
-            &spec,
-            &dry,
-            offline::RenderOptions {
-                block: 128,
-                ..Default::default()
+        tone.output_db = (base_level - current.level).clamp(-12., 6.);
+        let penalty = tone.bands_db.iter().map(|d| d * d).sum::<f32>() * 0.015;
+        ranked.push((
+            best + penalty,
+            RankedTone {
+                candidate,
+                tone,
+                before_db,
+                after_db,
             },
-            factory.clone(),
-        )?;
-        let rendered = [y.left, y.right];
-        let Ok(src) = profile(&rendered, 48000) else {
-            continue;
-        };
-        if best.is_none() {
-            base_level = src.level;
-        }
-        let delta: [f32; 7] = std::array::from_fn(|i| target.bands[i] - src.bands[i]);
-        // A note absent from either phrase is weak evidence for changing a knob.
-        let weights: [f32; 7] = std::array::from_fn(|i| {
-            ((src.bands[i].min(target.bands[i]) + 55.) / 25.).clamp(0., 1.)
-        });
-        let norm = weights.iter().sum::<f32>().max(1.);
-        let distance = delta
-            .iter()
-            .zip(weights)
-            .map(|(d, w)| d * d * w)
-            .sum::<f32>()
-            / norm
-            + (src.crest - target.crest).powi(2)
-            + drive.abs() * 0.12;
-        if distance < score {
-            score = distance;
-            best = Some((
-                Tone {
-                    input_db: drive,
-                    output_db: (base_level - src.level).clamp(-12., 6.),
-                    bands_db: std::array::from_fn(|i| (0.8 * delta[i] * weights[i]).clamp(-9., 9.)),
-                },
-                rendered,
-                weights,
-            ));
-        }
+        ));
     }
-    let (mut tone, source, weights) =
-        best.ok_or("현재 리그 출력이 너무 작아요. 게이트나 입력 레벨을 확인해 주세요")?;
-    // Neighboring graphic EQ bands overlap. Listen to the actual EQ output and keep a
-    // refinement only if it moves the measured spectrum closer to the reference.
-    let mut gains = tone.bands_db;
-    let mut best_error = f32::INFINITY;
-    for _ in 0..3 {
-        let measured = measure_eq(&source, &gains)?;
-        let residual: [f32; 7] = std::array::from_fn(|i| target.bands[i] - measured.bands[i]);
-        let error = residual
-            .iter()
-            .zip(weights)
-            .map(|(d, w)| d * d * w)
-            .sum::<f32>();
-        if error >= best_error {
-            break;
-        }
-        best_error = error;
-        tone.bands_db = gains;
-        tone.output_db = (base_level - measured.level).clamp(-12., 6.);
-        for i in 0..7 {
-            gains[i] = (gains[i] + 0.6 * weights[i] * residual[i]).clamp(-9., 9.);
-        }
-    }
+    ranked.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let ranked: Vec<_> = ranked.into_iter().map(|(_, v)| v).collect();
+    let first = ranked.first().ok_or(last_error)?;
     Ok(RigMatch {
-        candidate: winner,
-        tone,
+        candidate: first.candidate,
+        tone: first.tone.clone(),
+        ranked,
     })
 }
 
-fn measure_eq(source: &[Vec<f32>; 2], gains: &[f32; 7]) -> Result<Profile, String> {
+fn distance(target: &Profile, src: &Profile, weights: &[f32; 7]) -> f32 {
+    (weights
+        .iter()
+        .enumerate()
+        .map(|(i, &w)| w * (src.bands[i] - target.bands[i]).powi(2))
+        .sum::<f32>()
+        / weights.iter().sum::<f32>().max(1.))
+    .sqrt()
+}
+
+fn score(target: &Profile, src: &Profile, error: f32) -> f32 {
+    error.powi(2)
+        + (src.crest - target.crest).powi(2)
+        + 0.35 * (src.dynamics - target.dynamics).powi(2)
+}
+
+fn measure_eq(source: &[Vec<f32>; 2], gains: &[f32; 7], bass: bool) -> Result<Profile, String> {
     use rig_dsp::Block;
-    let mut eq = ReferenceEq::new();
+    let mut eq = ReferenceEq::new(bass);
     for (i, &gain) in gains.iter().enumerate() {
         eq.set_param(i, gain);
     }
@@ -294,7 +338,7 @@ fn measure_eq(source: &[Vec<f32>; 2], gains: &[f32; 7]) -> Result<Profile, Strin
     for (l, r) in left.chunks_mut(128).zip(right.chunks_mut(128)) {
         eq.process(&mut rig_dsp::Buffers { l, r, stereo: true });
     }
-    profile(&[left, right], 48000)
+    profile(&[left, right], 48000, bass)
 }
 
 #[cfg(test)]
@@ -304,12 +348,20 @@ mod tests {
     use crate::{BlockKind, BlockSpec};
 
     fn eq(gains: &[f32; 7]) -> BlockSpec {
+        eq_for(gains, false)
+    }
+    fn eq_for(gains: &[f32; 7], bass: bool) -> BlockSpec {
         let mut params = gains.to_vec();
         params.push(0.);
         BlockSpec {
             id: "reference:tone".into(),
             kind: BlockKind::Dsp {
-                family: "reference-eq".into(),
+                family: if bass {
+                    "reference-bass-eq"
+                } else {
+                    "reference-eq"
+                }
+                .into(),
             },
             params,
             enabled: true,
@@ -349,7 +401,7 @@ mod tests {
         )
         .unwrap();
         assert!(fit.bands_db[1] < 0. && fit.bands_db[5] > 0.);
-        let measured = |x| profile(&[x], 48000).unwrap().bands;
+        let measured = |x| profile(&[x], 48000, false).unwrap().bands;
         let corrected = render(&ChainSpec {
             post: vec![eq(&fit.bands_db)],
             input_gain_db: fit.input_db,
@@ -373,7 +425,137 @@ mod tests {
     }
 
     #[test]
+    fn ranked_matches_keep_baseline_and_ignore_leading_silence() {
+        let dir = tempfile::tempdir().unwrap();
+        let dry = offline::plucked_di(144000, 48000., false);
+        let path = dir.path().join("ref.wav");
+        offline::write_wav(&path, 48000, &dry, None).unwrap();
+        let di = dir.path().join("di.wav");
+        let mut padded = vec![0.; 240000];
+        padded.extend_from_slice(&dry);
+        offline::write_wav(&di, 48000, &padded, None).unwrap();
+        let rigs = [6., -5., 0., 3.].map(|g| {
+            (
+                ChainSpec {
+                    post: vec![eq(&[g, g, 0., 0., 0., -g, -g])],
+                    ..Default::default()
+                },
+                default_factory(),
+            )
+        });
+        let found = match_rigs(rigs.into(), &path, 0, Some(&di), false).unwrap();
+        assert_eq!(found.ranked.len(), 3);
+        assert_eq!(found.candidate, 2);
+        assert!(found.ranked[0].after_db < 0.01);
+        for r in found.ranked {
+            assert!(r.after_db <= r.before_db && r.after_db.is_finite());
+        }
+    }
+
+    // Run explicitly with RIG_TRIAL=N to compare fixed EQ step sizes on the same input.
+    #[test]
+    #[ignore = "offline calibration"]
+    fn calibrate_eq() {
+        let trial = std::env::var("RIG_TRIAL")
+            .unwrap()
+            .parse::<usize>()
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let di = dir.path().join("di.wav");
+        let path = dir.path().join("reference.wav");
+        let bass = trial % 5 == 0;
+        let mut dry = offline::plucked_di(192000, 48000., bass);
+        dry.rotate_left(trial * 4421 % 48000);
+        dry.truncate(144000);
+        offline::write_wav(&di, 48000, &dry, None).unwrap();
+        let gains = std::array::from_fn(|i| {
+            ((trial * 17 + i * 31 + i * i * trial * 3) as f32 * 0.37).sin()
+                * (2. + (trial % 6) as f32)
+        });
+        let rendered = offline::render(
+            &ChainSpec {
+                post: vec![eq_for(&gains, bass)],
+                ..Default::default()
+            },
+            &dry,
+            Default::default(),
+            default_factory(),
+        )
+        .unwrap();
+        offline::write_wav(&path, 48000, &rendered.left, None).unwrap();
+        for step in [0.55, 0.7, 0.8, 0.95, 1.1, 1.25] {
+            let found = match_with_step(
+                vec![(ChainSpec::default(), default_factory())],
+                &path,
+                0,
+                if trial % 3 == 0 { None } else { Some(&di) },
+                bass,
+                step,
+            )
+            .unwrap();
+            let r = &found.ranked[0];
+            assert!(r.after_db <= r.before_db && r.after_db.is_finite());
+            let corrected = offline::render(
+                &ChainSpec {
+                    post: vec![eq_for(&r.tone.bands_db, r.tone.bass_eq)],
+                    input_gain_db: r.tone.input_db,
+                    master_db: r.tone.output_db,
+                    ..Default::default()
+                },
+                &dry,
+                Default::default(),
+                default_factory(),
+            )
+            .unwrap();
+            let a = profile(&[rendered.left.clone()], 48000, bass).unwrap();
+            let b = profile(&[corrected.left], 48000, bass).unwrap();
+            println!(
+                "CAL {} {} {} {}",
+                step,
+                r.before_db,
+                r.after_db,
+                distance(&a, &b, &[1.; 7])
+            );
+        }
+    }
+
+    #[test]
+    fn bass_correction_tracks_low_e_fundamental() {
+        let dry = offline::plucked_di(144000, 48000., true);
+        let source = [dry.clone(), dry.clone()];
+        let gains = [6., -2., 0., 0., 0., 0., 0.];
+        let target = measure_eq(&source, &gains, true).unwrap();
+        let base = profile(&source, 48000, true).unwrap();
+        assert!(target.bands[0] > base.bands[0] + 1.);
+        let dir = tempfile::tempdir().unwrap();
+        let di = dir.path().join("di.wav");
+        let path = dir.path().join("reference.wav");
+        offline::write_wav(&di, 48000, &dry, None).unwrap();
+        let y = offline::render(
+            &ChainSpec {
+                post: vec![eq_for(&gains, true)],
+                ..Default::default()
+            },
+            &dry,
+            Default::default(),
+            default_factory(),
+        )
+        .unwrap();
+        offline::write_wav(&path, 48000, &y.left, None).unwrap();
+        let r = match_rigs(
+            vec![(ChainSpec::default(), default_factory())],
+            &path,
+            0,
+            Some(&di),
+            true,
+        )
+        .unwrap();
+        assert!(r.tone.bass_eq && r.tone.bands_db[0] > 0.);
+        assert!(r.ranked[0].after_db < r.ranked[0].before_db);
+    }
+
+    #[test]
     fn silent_reference_has_no_tone() {
-        assert!(profile(&[vec![0.; FFT * 4]], 48000).is_err());
+        assert!(profile(&[vec![0.; FFT * 4]], 48000, false).is_err());
     }
 }

@@ -22,7 +22,7 @@ pub fn default_factory() -> DspFactory {
 /// Utility blocks the engine always has: `gain` (param 0: dB).
 pub fn builtin(family: &str) -> Option<Box<dyn Block>> {
     match family {
-        "reference-eq" => Some(Box::new(crate::tone::ReferenceEq::new())),
+        "reference-eq" | "reference-bass-eq" => Some(Box::new(crate::tone::ReferenceEq::new(family == "reference-bass-eq"))),
         "gain" => Some(Box::new(GainBlock::default())),
         _ => None,
     }

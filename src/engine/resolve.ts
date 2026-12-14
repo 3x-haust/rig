@@ -275,7 +275,7 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
 
   const match = p.referenceTone
   if (match) {
-    post.push({ id: 'reference:tone', kind: 'dsp', family: 'reference-eq', params: [...match.bandsDb, match.outputDb], enabled: true })
+    post.push({ id: 'reference:tone', kind: 'dsp', family: match.bassEq === true ? 'reference-bass-eq' : 'reference-eq', params: [...match.bandsDb, match.outputDb], enabled: true })
     inputGainDb += match.inputDb
   }
   return { spec: { inputGainDb, pre, amp, cab, post, masterDb: masterDb + p.volume }, pending, failed }

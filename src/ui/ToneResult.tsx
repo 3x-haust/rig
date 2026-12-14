@@ -11,6 +11,8 @@ export interface ToneProposal {
   source: Preset
   tone: ReferenceTone
   count: number
+  beforeDb: number
+  afterDb: number
 }
 
 function PedalCard({ block, proposal }: { block: Block; proposal: ToneProposal }) {
@@ -35,7 +37,7 @@ export function ToneResult({ proposal: p }: { proposal: ToneProposal }) {
   const changedPedals = blocks.filter(b => p.pedalIds.includes(b.id))
   const otherChanges = p.changes.filter(line => !changedPedals.some(b => line.startsWith(gearTitle(b).name + ' ')))
   return <div className="tone-result">
-    <div className="tone-head"><h2>{p.name}</h2></div>
+    <div className="tone-head"><h2>{p.name}</h2><span>7대역 오차 · 보정 전 {p.beforeDb.toFixed(2)} → 보정 후 {p.afterDb.toFixed(2)} dB</span></div>
     {changedPedals.length > 0 && <div className="match-pedals">{changedPedals.map(b => <PedalCard key={b.id} block={b} proposal={p} />)}</div>}
     <section className="tool-sec" aria-label="적용 내용">
       <Row label="신호 순서">
@@ -47,7 +49,7 @@ export function ToneResult({ proposal: p }: { proposal: ToneProposal }) {
       </Row>
       <Row label="EQ 보정">
         <div className="match-bands">{p.tone.bandsDb.map((db,i) => <div key={i}>
-          <span>{['100', '200', '400', '800', '1.6k', '3.2k', '6.4k'][i]}</span><i aria-hidden="true"><b style={{ left: db < 0 ? (50 - Math.min(50, -db * 5)) + '%' : '50%', width: Math.min(50, Math.abs(db) * 5) + '%' }}/></i>
+          <span>{(p.tone.bassEq ? ['50','100','200','400','800','1.6k','3.2k'] : ['100', '200', '400', '800', '1.6k', '3.2k', '6.4k'])[i]}</span><i aria-hidden="true"><b style={{ left: db < 0 ? (50 - Math.min(50, -db * 5)) + '%' : '50%', width: Math.min(50, Math.abs(db) * 5) + '%' }}/></i>
           <strong>{db > 0 ? '+' : ''}{db.toFixed(1)} dB</strong>
         </div>)}</div>
       </Row>

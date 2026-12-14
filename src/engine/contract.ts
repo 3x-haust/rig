@@ -218,7 +218,7 @@ export interface Commands {
   practice_preview: [{ id: number; part: PracticePart; start: number; end: number; speed: number; stems?: PracticeStem[] }, string]
   practice_export: [{ id: number; part: PracticePart | 'midi' | 'tab'; path: string; stem?: PracticeStem }, null]
   reference_clipboard_url: [Record<string, never>, string]
-  engine_match_reference: [{ spec: ChainSpec; alternatives?: ChainSpec[]; file: string | null; youtube: string | null; start: number; di: string | null; bass: boolean }, { candidate: number; tone: import('../model/types').ReferenceTone }]
+  engine_match_reference: [{ spec: ChainSpec; alternatives?: ChainSpec[]; file: string | null; youtube: string | null; start: number; di: string | null; bass: boolean }, { candidate: number; tone: import('../model/types').ReferenceTone; ranked: { candidate: number; tone: import('../model/types').ReferenceTone; beforeDb: number; afterDb: number }[] }]
   update_check: [Record<string, never>, string | null]
   update_install: [{ version: string }, null]
   engine_hosts: [Record<string, never>, HostInfo[]]

@@ -34,7 +34,7 @@ try {
   assert(pedals.every(c => c.pedalIds.length && c.pedalIds.every(id =>
     [...c.spec.pre, ...c.spec.post].some(b => b.id === id && b.enabled && b.pedal) &&
     c.preset.stomps.some(binding => binding?.includes(id)))))
-  assert(pedals.some(c => c.spec.cab.params[4] === 65))
+  assert(pedals.every(c => JSON.stringify(c.preset.cab) === JSON.stringify(preset.cab)))
   const choices = await rigChoices(preset, 'free')
   assert.deepEqual(preset, snapshot)
   assert.equal(choices[0].preset, preset)
@@ -60,6 +60,19 @@ try {
   }
   assert.equal((await rigChoices(full)).length, 0)
   assert((await rigChoices(full, 'free')).length > 0)
+  const b = blankPreset('bass')
+  b.amp.sound = { type: 'circuit' }
+  b.cab.ir = 'file:/test/bass.wav'
+  await ensureGear([b.amp.gear,b.cab.gear])
+  const bassChoices = await rigChoices(b, 'free')
+  assert(bassChoices.length >= 10 && bassChoices.length <= 16)
+  assert(bassChoices.every(c => c.preset.instrument === 'bass' && !c.preset.pre.some(x => x.gear === 'ibanez-ts9')))
+  assert(bassChoices.some(c => c.spec.pre.some(x => x.pedal?.id === 'mxr-m87')))
+  const { resolveChain } = await load('engine/resolve')
+  const tone = {bandsDb:[3,0,0,0,0,0,0],inputDb:0,outputDb:0}
+  const family = t => resolveChain({...b,referenceTone:t},0,0,{}).spec.post.at(-1).family
+  assert.equal(family({...tone,bassEq:true}), 'reference-bass-eq')
+  assert.equal(family(tone), 'reference-eq')
   console.log('Reference candidates preserve the source preset, reuse pedals and map actual settings into the live rack.')
 } finally {
   await server.close()

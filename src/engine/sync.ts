@@ -1,3 +1,4 @@
+import type { Preset } from '../model/types'
 import type { BlockSpec, ChainSpec, ModelInfo } from './contract'
 import { call } from './bridge'
 import { onPaths, resolveChain } from './resolve'
@@ -29,6 +30,22 @@ export function referenceChain(preset = currentPreset(getState())) {
   return r.spec
 }
 
+// Monitor only. A preview must never enter edit history, preset saves or the analysis input.
+let monitor: { source: Preset; rig: Preset } | null = null
+export function monitorTone(source: Preset, rig: Preset) {
+  const active = { source, rig }
+  monitor = active
+  schedule()
+  return () => {
+    if (monitor === active) { monitor = null; schedule() }
+  }
+}
+
+export function audiblePreset(s: ReturnType<typeof getState>) {
+  const p = currentPreset(s)
+  return s.ui.sheet?.kind === 'referenceTone' && monitor?.source === p ? monitor.rig : p
+}
+
 async function run() {
   queued = false
   if (busy) {
@@ -39,7 +56,7 @@ async function run() {
   try {
     const s = getState()
     if (!s.ready) return
-    const p = currentPreset(s)
+    const p = audiblePreset(s)
     const inDb = s.settings.audio.inputTrimDb
     const master = s.settings.masterDb
     const r = resolveChain(p, inDb, master, infos)
@@ -107,7 +124,7 @@ export function resetSync() {
 export function startSync() {
   listen(() => {
     const s = getState()
-    const p = currentPreset(s)
+    const p = audiblePreset(s)
     const key = [p, s.settings.audio.inputTrimDb, s.settings.masterDb]
     if (key.some((x, i) => x !== (lastPreset as unknown[] | null)?.[i])) {
       lastPreset = key

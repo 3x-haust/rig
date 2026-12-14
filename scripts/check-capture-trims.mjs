@@ -18,7 +18,7 @@ const server = await createServer({
   root,
   logLevel: 'error',
   appType: 'custom',
-  server: { middlewareMode: true, hmr: false, watch: null },
+  server: { middlewareMode: true, hmr: false, ws: false, watch: null },
   plugins: [
     {
       name: 'rig-bridge-shim',

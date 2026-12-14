@@ -20,6 +20,9 @@ const opt = (name, def) => {
   return v
 }
 const appCache = process.platform === 'darwin' ? join(homedir(), 'Library/Application Support/RIG/library/cache') : join(homedir(), '.local/share/RIG/library/cache')
+const bass = args.includes('--bass-worship')
+const worship = bass || args.includes('--worship')
+if (worship) args.splice(args.indexOf(bass ? '--bass-worship' : '--worship'), 1)
 const cache = resolve(opt('--cache', appCache))
 const rig = resolve(opt('--rig', join(root, 'target/release/rig')))
 const out = resolve(args[0] ?? join(root, 'target/factory-chains.json'))
@@ -91,6 +94,16 @@ try {
   }
   const chains = []
   for (const p of presets) {
+    if (worship && !p.id.startsWith(bass ? 'bass-worship-' : 'worship-')) continue
+    if (worship) {
+      for (const [index, scene] of p.scenes.entries()) {
+        const apply = b => ({ ...b, on: scene[b.id] })
+        const r = await settle({ ...p, pre: p.pre.map(apply), post: p.post.map(apply) })
+        if (Object.keys(r.failed).length) throw new Error(JSON.stringify(r.failed))
+        chains.push({ name: p.name, instrument: p.instrument, scene: index, ms: bass ? null : 60000 * p.post.find(b => b.beat).beat / p.tempo, initial: index === p.scene, spec: r.spec })
+      }
+      continue
+    }
     const r = await settle(p)
     if (Object.keys(r.failed).length) throw new Error(`${p.name}: ${JSON.stringify(r.failed)}`)
     chains.push({ name: p.name, instrument: p.instrument, spec: r.spec })

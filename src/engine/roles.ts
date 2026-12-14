@@ -748,7 +748,7 @@ export function pedalParams(p: CatalogPedal): PedalParams {
       const n = c.positions!
       def = { id, label, min: 0, max: n - 1, default: photoIndex(c, n), step: 1, kind: 'knob', options: c.options?.length === n && c.options.some(Boolean) ? c.options : undefined }
     } else if (c.type === 'slider' && (role.startsWith('band:') || (fam === 'eq-graphic' && (role === 'level' || role === 'gain')))) {
-      def = { id, label, min: -range, max: range, default: typeof c.value === 'number' ? Math.round((c.value * 2 - 1) * range * 2) / 2 : 0, step: 0.5, kind: 'slider', unit: 'dB' }
+      def = { id, label, min: -range, max: range, default: typeof c.value === 'number' ? Math.round((c.value * 2 - 1) * range * 2) / 2 : 0, step: 0.1, kind: 'slider', unit: 'dB' }
     } else {
       const kind = c.type === 'slider' ? 'slider' : c.type === 'treadle' ? 'treadle' : undefined
       const t = Math.min(Math.max(c.type === 'knob' && p.kind !== 'amp' ? photoT(c) : typeof c.value === 'number' ? clamp(c.value, 0, 1) : (ROLE_DEFAULT[role] ?? 5) / 10, FLOOR[role] ?? 0), CEIL[role] ?? 1)
@@ -768,8 +768,8 @@ export function pedalParams(p: CatalogPedal): PedalParams {
     const list =
       fam === 'eq-graphic'
         ? [
-            ...bandsOf(p.dsp.voicing).map((f) => ({ id: `band_${f}`, label: f >= 1000 ? `${f / 1000}k` : `${f}`, min: -range, max: range, default: 0, step: 0.5, kind: 'mini' as const, unit: 'dB' })),
-            { id: 'level', label: 'LEVEL', min: -range, max: range, default: 0, step: 0.5, kind: 'mini' as const, unit: 'dB' },
+            ...bandsOf(p.dsp.voicing).map((f) => ({ id: `band_${f}`, label: f >= 1000 ? `${f / 1000}k` : `${f}`, min: -range, max: range, default: 0, step: 0.1, kind: 'mini' as const, unit: 'dB' })),
+            { id: 'level', label: 'LEVEL', min: -range, max: range, default: 0, step: 0.1, kind: 'mini' as const, unit: 'dB' },
           ]
         : defaultsFor(fam)
     for (const d of list) {

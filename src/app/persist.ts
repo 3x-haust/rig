@@ -1,7 +1,7 @@
 import { call } from '../engine/bridge'
 import type { StoreName } from '../engine/contract'
 import type { Preset } from '../model/types'
-import { USER_SLOTS } from '../model/types'
+import { USER_SLOTS, factoryKey, bankKey, isStock, isFactory, keyIndex } from '../model/types'
 import { normalizePreset } from '../model/ops'
 import { DEFAULT_SETTINGS, getState, setState, type AppState, type Settings } from './store'
 
@@ -22,6 +22,7 @@ function serialize(name: Persisted, s: AppState): string {
     case 'session':
       return JSON.stringify({
         version: 1,
+        factoryVersion: 2,
         cur: s.cur,
         sel: s.sel,
         instrument: s.instrument,
@@ -78,34 +79,47 @@ export async function loadAll(factory: Preset[]) {
   const [presets, edits, session, settings, favorites, recents] = await Promise.all([
     load<{ slots: Record<string, Preset> }>('presets'),
     load<{ edits: Record<string, Preset> }>('edits'),
-    load<{ cur: string; sel: Record<string, string[]>; instrument: 'guitar' | 'bass'; footMode: AppState['footMode']; ui: Partial<AppState['ui']>; metronome?: AppState['metronome'] }>('session'),
+    load<{ factoryVersion?: number; cur: string; sel: Record<string, string[]>; instrument: 'guitar' | 'bass'; footMode: AppState['footMode']; ui: Partial<AppState['ui']>; metronome?: AppState['metronome'] }>('session'),
     load<Partial<Settings>>('settings'),
     load<{ gear: string[]; presets: string[] }>('favorites'),
     load<string[]>('recents'),
   ])
   const user: (Preset | null)[] = Array(USER_SLOTS).fill(null)
-  let firstInstall = false
+  const firstInstall = !presets?.slots
   if (presets?.slots) for (const [i, p] of Object.entries(presets.slots)) user[Number(i)] = normalizePreset(p)
-  else {
-    firstInstall = true
-    factory.forEach((p, i) => (user[i] = structuredClone({ ...p, id: `u${i}` })))
-  }
   const st = mergeSettings(settings)
   const s = getState()
+  // Keep all saved banks and unsaved edits. Start the new factory list once for old stock sessions.
+  const last = st.openLastPreset ? session?.cur : undefined
+  const previous = last && !isFactory(last) ? user[keyIndex(last)] : null
+  const initial = session?.instrument ?? 'guitar'
+  const oldStock = last && session?.factoryVersion !== 2 && !edits?.edits?.[last]
+    && (isFactory(last) || previous?.id === 'u' + keyIndex(last))
+  const cur = last && !oldStock ? last : bankKey(initial, 0)
+  const current = edits?.edits?.[cur] ?? (isFactory(cur)
+    ? factory.find((_, i) => factoryKey(i) === cur)
+    : user[keyIndex(cur)])
+  const metro = session?.metronome ?? s.metronome
+  const synced = current?.post?.some(b => b.beat) || isStock(cur)
+  const savedUi = session?.ui
   setState({
     user,
     edits: Object.fromEntries(Object.entries(edits?.edits ?? {}).map(([k, p]) => [k, normalizePreset(p)])),
-    cur: st.openLastPreset && session?.cur ? session.cur : 'u:0',
+    cur,
     sel: session?.sel ?? {},
-    instrument: session?.instrument ?? 'guitar',
-    footMode: session?.footMode ?? 'stomp',
+    instrument: current?.instrument ?? initial,
+    footMode: session?.footMode ?? 'scene',
     favorites: favorites?.gear ?? [],
-    favPresets: favorites?.presets ?? ['u:1', 'u:6'],
+    favPresets: favorites?.presets ?? [],
     recents: recents ?? [],
     settings: st,
-    ui: { ...s.ui, ...(session?.ui?.layoutV === 2 ? session.ui : { ...(session?.ui ?? {}), sidebar: false, split: null, layoutV: 2 }) },
-    metronome: session?.metronome ? { ...session.metronome, on: false } : s.metronome,
+    ui: {
+      ...s.ui, ...savedUi,
+      rackOpen: false, sidebar: false,
+      ...(savedUi?.layoutV === 2 ? {} : { sidebar: false, split: null, layoutV: 2 }),
+      presetFilter: session?.factoryVersion === 2 ? savedUi?.presetFilter ?? 'factory' : 'factory',
+    },
+    metronome: { ...metro, bpm: synced && current ? current.tempo : metro.bpm, on: false },
   })
-  if (firstInstall) persist('presets', true)
   return { firstInstall }
 }

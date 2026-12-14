@@ -1,6 +1,8 @@
+import { BASS_WORSHIP, bassGear, bassWorshipPreset } from './worshipBass'
+import { WORSHIP, worshipGear, worshipPreset } from './worship'
 import { ensureGear } from '../gear/catalog'
 import { makeBlock, normalizePreset } from './ops'
-import type { Block, Preset } from './types'
+import { FACTORY_OFFSET, type Block, type Preset } from './types'
 
 type Spec = [string, Record<string, number>?, boolean?]
 
@@ -14,7 +16,7 @@ interface Recipe {
   volume: number
 }
 
-const RECIPES: Recipe[] = [
+const LEGACY: Recipe[] = [
   {
     name: 'TEXAS BLUES',
     pre: [['xotic-sp', {}, false], ['ibanez-ts9', { drive: 4, tone: 5.5, level: 6 }], ['dunlop-gcb95', {}, false]],
@@ -126,14 +128,20 @@ const RECIPES: Recipe[] = [
 
 const make = ([gear, values = {}, on = true]: Spec): Block => makeBlock(gear, values, on)
 
-export const FACTORY_GEAR = RECIPES.flatMap((r) => [...r.pre, r.amp, r.cab, ...r.post].map((s) => s[0]))
+export const FACTORY_GEAR = [...worshipGear, ...bassGear]
+const legacyGear = LEGACY.flatMap((r) => [...r.pre, r.amp, r.cab, ...r.post].map((s) => s[0]))
 
 let built: Preset[] | null = null
+let legacy: Preset[] = []
+export function factoryAt(i: number) {
+  if (i < LEGACY.length) return legacy[i]
+  return built?.[i < FACTORY_OFFSET ? i - LEGACY.length : i - FACTORY_OFFSET]
+}
 
 export async function factoryPresets(): Promise<Preset[]> {
   if (built) return built
-  await ensureGear(FACTORY_GEAR).catch(() => undefined)
-  built = RECIPES.map((r, i) => {
+  await ensureGear([...FACTORY_GEAR, ...legacyGear]).catch(() => undefined)
+  legacy = LEGACY.map((r, i) => {
     let n = 0
     const fix = (b: Block): Block => ({ ...b, id: `f${i + 1}b${n++}` })
     return normalizePreset({
@@ -147,6 +155,7 @@ export async function factoryPresets(): Promise<Preset[]> {
       volume: r.volume,
     })
   })
+  built = [...WORSHIP.map(worshipPreset), ...BASS_WORSHIP.map(bassWorshipPreset)]
   return built
 }
 

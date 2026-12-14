@@ -1,7 +1,7 @@
 import { isMac } from '../platform'
 import { runAction } from './menu'
 import * as A from './actions'
-import { getState, setUi } from './store'
+import { currentPreset, editingRack, getState, setUi } from './store'
 
 const textTarget = (t: EventTarget | null) => {
   const el = t as HTMLElement | null
@@ -31,8 +31,10 @@ export function escape() {
   if (s.ui.sheet && s.ui.sheet.kind !== 'firstRun') return setUi({ sheet: null })
   if (s.ui.linking !== null) return setUi({ linking: null })
   if (s.ui.audition) return A.cancelAudition()
-  if (s.ui.slot) return setUi({ slot: null })
+  if (s.ui.sidebar) return A.closeSidebar()
   if (s.ui.tuner) return A.setTuner(false)
+  if (s.ui.rackOpen) return setUi({ rackOpen: false })
+  if (s.ui.playPedal) return setUi({ playPedal: null })
   const ed = document.getElementById('region-editor')
   if (ed?.contains(document.activeElement)) document.querySelector<HTMLElement>('#region-stage [aria-selected="true"]')?.focus()
 }
@@ -47,6 +49,8 @@ export function onKeyDown(e: KeyboardEvent) {
     runAction(id, 'key')
   }
 
+  if (e.defaultPrevented) return
+  if (code === 'Space' && (e.target as HTMLElement)?.closest?.('button:focus-visible')) return
   if (k === 'F6') {
     e.preventDefault()
     return cycleRegion(e.shiftKey)
@@ -128,7 +132,7 @@ export function onKeyDown(e: KeyboardEvent) {
 
   if (k === 'F11' && !isMac) return act('view.fullscreen')
   if (k === 'F5' || k === 'F7' || (k === 'F12' && !import.meta.env.DEV)) return e.preventDefault()
-  if (inText || e.altKey) return
+  if (inText || e.altKey || e.target instanceof HTMLSelectElement) return
   if (getState().ui.sheet) return
 
   const knob = onKnob(e.target)
@@ -136,7 +140,18 @@ export function onKeyDown(e: KeyboardEvent) {
   if (e.shiftKey) return
   if (/^Digit[1-6]$/.test(code)) {
     e.preventDefault()
-    return A.pressFoot(Number(code.slice(5)) - 1)
+    const s = getState()
+    const index = Number(code.slice(5)) - 1
+    if (!editingRack(s) && currentPreset(s).scenes.some(Boolean)) return A.loadScene(index)
+    return A.pressFoot(index)
+  }
+  if (!editingRack(getState())) {
+    if (['Backspace', 'Delete', 'Home', 'End'].includes(k) || code === 'KeyB') return
+    if (!knob && !getState().ui.popover && !(e.target as HTMLElement)?.closest?.('[role="listbox"], [role="menu"]')) {
+      if (k === 'ArrowLeft') return act('rig.prevPreset')
+      if (k === 'ArrowRight') return act('rig.nextPreset')
+    }
+    if (k === 'ArrowLeft' || k === 'ArrowRight') return
   }
   switch (k) {
     case 'PageUp':
@@ -173,7 +188,7 @@ export function onKeyDown(e: KeyboardEvent) {
     case 'KeyM':
       return act('view.metronome')
     case 'KeyF':
-      return setUi({ floor: !getState().ui.floor })
+      return setUi({ rackOpen: true, floor: !editingRack(getState()) || !getState().ui.floor })
     case 'BracketLeft':
     case 'BracketRight':
       e.preventDefault()
@@ -181,6 +196,7 @@ export function onKeyDown(e: KeyboardEvent) {
       return
     case 'Space':
       e.preventDefault()
+      if (e.repeat) return
       return A.setMetronome({ on: !getState().metronome.on })
     case 'KeyT':
       e.preventDefault()
@@ -211,15 +227,15 @@ export function installKeys() {
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
   document.addEventListener('copy', (e) => {
-    if (textTarget(document.activeElement) || window.getSelection()?.toString()) return
+    if (!editingRack(getState()) || textTarget(document.activeElement) || window.getSelection()?.toString()) return
     A.copyBlocks(e)
   })
   document.addEventListener('cut', (e) => {
-    if (textTarget(document.activeElement) || window.getSelection()?.toString()) return
+    if (!editingRack(getState()) || textTarget(document.activeElement) || window.getSelection()?.toString()) return
     A.copyBlocks(e, true)
   })
   document.addEventListener('paste', (e) => {
-    if (textTarget(document.activeElement)) return
+    if (!editingRack(getState()) || textTarget(document.activeElement)) return
     A.pasteBlocks(e)
   })
   document.addEventListener('contextmenu', (e) => {

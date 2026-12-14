@@ -12,15 +12,14 @@ export function TooltipLayer() {
   const [pos, setPos] = useState({ x: 0, y: 0 })
   useEffect(() => {
     let timer = 0
-    let warmUntil = 0
     let target: Element | null = null
     const hide = () => {
       clearTimeout(timer)
-      if (target) warmUntil = performance.now() + 500
       target = null
       setTip(null)
     }
     const over = (e: PointerEvent) => {
+      if (e.buttons || e.pointerType === 'touch') return hide()
       const el = (e.target as Element | null)?.closest?.('[data-tip]')
       if (el === target) return
       clearTimeout(timer)
@@ -31,15 +30,19 @@ export function TooltipLayer() {
         if (target !== el || !document.contains(el)) return
         setTip({ text: el.getAttribute('data-tip') ?? '', key: el.getAttribute('data-key') ?? undefined, rect: el.getBoundingClientRect() })
       }
-      if (performance.now() < warmUntil) show()
-      else timer = window.setTimeout(show, 600)
+      timer = window.setTimeout(show, 750)
     }
     window.addEventListener('pointerover', over)
+    window.addEventListener('blur', hide)
+    document.addEventListener('pointerleave', hide)
     window.addEventListener('pointerdown', hide, true)
     window.addEventListener('keydown', hide, true)
     window.addEventListener('wheel', hide, { passive: true })
     return () => {
+      clearTimeout(timer)
       window.removeEventListener('pointerover', over)
+      window.removeEventListener('blur', hide)
+      document.removeEventListener('pointerleave', hide)
       window.removeEventListener('pointerdown', hide, true)
       window.removeEventListener('keydown', hide, true)
       window.removeEventListener('wheel', hide)

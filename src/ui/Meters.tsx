@@ -8,15 +8,14 @@ import { InputPopover } from './InputPopover'
 const H = 6
 const LO = -60
 
-let W = 104
-const xOf = (db: number) => Math.max(0, Math.min(1, (db - LO) / -LO)) * W
 
 interface Hold {
   db: number
   at: number
 }
 
-function drawBar(g: CanvasRenderingContext2D, y: number, peak: number, rms: number, hold: Hold) {
+function drawBar(g: CanvasRenderingContext2D, y: number, peak: number, rms: number, hold: Hold, W: number) {
+  const xOf = (db: number) => Math.max(0, Math.min(1, (db - LO) / -LO)) * W
   g.fillStyle = '#15181a'
   g.fillRect(0, y, W, H)
   const p = toDb(peak)
@@ -27,7 +26,7 @@ function drawBar(g: CanvasRenderingContext2D, y: number, peak: number, rms: numb
     hold.at = now
   }
   const zones: [number, number, string][] = [
-    [LO, -12, '#5bd16b'],
+    [LO, -12, '#67d6a4'],
     [-12, -3, '#f3b23a'],
     [-3, 0, '#ff3b30'],
   ]
@@ -52,7 +51,7 @@ function drawBar(g: CanvasRenderingContext2D, y: number, peak: number, rms: numb
 }
 
 export function Meters({ noInput, width }: { noInput: boolean; width: number }) {
-  W = width
+  const W = width
   const popover = useApp((s) => s.ui.popover)
   const source = useApp((s) => s.player.source)
   const inRef = useRef<HTMLCanvasElement>(null)
@@ -82,8 +81,8 @@ export function Meters({ noInput, width }: { noInput: boolean; width: number }) 
       const stale = performance.now() - frame.at > 500
       const i = stale ? { peak: 0, rms: 0, clip: false } : f.input
       const o = stale ? { peak: 0, rms: 0, clip: false } : f.output
-      if (ctx[0]) drawBar(ctx[0], 0, i.peak, i.rms, holds[0])
-      if (ctx[1]) drawBar(ctx[1], 0, o.peak, o.rms, holds[1])
+      if (ctx[0]) drawBar(ctx[0], 0, i.peak, i.rms, holds[0], W)
+      if (ctx[1]) drawBar(ctx[1], 0, o.peak, o.rms, holds[1], W)
       if (i.clip !== clipIn) {
         clipIn = i.clip
         inClip.current?.classList.toggle('on', clipIn)
@@ -100,7 +99,7 @@ export function Meters({ noInput, width }: { noInput: boolean; width: number }) 
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [noInput, width])
+  }, [noInput, W])
 
   const clear = () => void call('engine_clear_clips').catch(() => undefined)
 
@@ -112,7 +111,7 @@ export function Meters({ noInput, width }: { noInput: boolean; width: number }) 
         </button>
         {noInput ? (
           <button className="btn small no-input" onClick={() => setUi({ sheet: { kind: 'firstRun', step: 0 } })}>
-            입력 없음
+            입력 연결
           </button>
         ) : (
           <>

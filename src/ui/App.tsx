@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useApp, setUi, getState } from '../app/store'
+import { Play } from './Play'
+import { editingRack, useApp, setUi, getState } from '../app/store'
+import { closeSidebar } from '../app/actions'
 import { isWin } from '../platform'
 import { TitleBar } from './TitleBar'
 import { TopBar } from './TopBar'
@@ -60,15 +62,15 @@ export function computeLayout(W: number, H: number, ui: { sidebar: boolean; side
   const short = H < 760
   const narrow = W < 1280
   const title = isWin && !fullscreen ? 32 : 0
-  const top = 52
-  const util = 36
+  const top = 62
+  const util = 44
   const floor = ui.floor ? (H - title >= 1000 ? 168 : short ? 64 : 140) : 0
   const ban = banner ? 36 : 0
   const sideDocked = ui.sidebar && !narrow
-  const side = wide && ui.sideWidth === 300 ? 360 : Math.max(260, Math.min(420, ui.sideWidth))
+  const side = wide && ui.sideWidth === 300 ? 360 : Math.max(320, Math.min(420, ui.sideWidth === 300 ? 360 : ui.sideWidth))
   const mid = H - title - top - util - floor - ban
-  const want = ui.split ?? Math.round(mid * 0.26)
-  const stageH = Math.max(short ? 96 : 120, Math.min(mid - 260, want, 260))
+  const want = ui.split ?? Math.round(mid * 0.24)
+  const stageH = Math.max(short ? 124 : 138, Math.min(mid - 260, want, 260))
   return { W, H, wide, short, narrow, title, top, floor, util, banner: ban, side, sideDocked, stageH, editH: mid - stageH, mainW: W - (sideDocked ? side : 0) }
 }
 
@@ -77,14 +79,15 @@ export default function App() {
   const fs = useFullscreen()
   const ui = useApp((s) => s.ui)
   const banner = useApp((s) => Boolean(s.engine.deviceLost || s.engine.fallback || s.ui.updateReady))
-  const L = computeLayout(W, H, ui, banner, fs)
+  const rack = useApp(editingRack)
+  const L = computeLayout(W, H, rack ? ui : { ...ui, floor: false }, banner, fs)
 
   useEffect(() => {
     if (window.innerWidth < 1280 && getState().ui.sidebar) setUi({ sidebar: false })
   }, [])
 
   useEffect(() => {
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('#region-stage [aria-selected="true"]')?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => !getState().ui.sheet && document.querySelector<HTMLElement>('#region-stage [aria-selected="true"]')?.focus({ preventScroll: true }))
   }, [])
 
   const sheet = ui.sheet
@@ -92,13 +95,14 @@ export default function App() {
   return (
     <div className="app" style={{ '--side-w': `${L.side}px`, '--foot': `${Math.floor((W - 32 - 48) / 10)}px` } as React.CSSProperties} data-wide={L.wide || undefined} data-short={L.short || undefined}>
       {L.title > 0 && <TitleBar />}
-      <TopBar narrow={W < 1200} />
+      <TopBar narrow={W < 1200} rack={rack} />
       <div className="studio-shell"><div className="studio-content">
       {banner && <Banner />}
       <div hidden={tool}>
+      {!rack ? <Play layout={L} /> : <>
       <div className="main" style={{ height: L.stageH + L.editH }}>
         {ui.sidebar && <Sidebar layout={L} />}
-        {ui.sidebar && !L.sideDocked && <div className="side-scrim" onPointerDown={() => setUi({ sidebar: false })} />}
+        {ui.sidebar && !L.sideDocked && <div className="side-scrim" onPointerDown={closeSidebar} />}
         <div className="work" style={{ width: L.mainW }}>
           <div className="stage-wrap" style={{ height: L.stageH }}>
             <Stage width={L.mainW} height={L.stageH} />
@@ -109,7 +113,8 @@ export default function App() {
         </div>
       </div>
       {ui.floor && <Floor layout={L} />}
-      <UtilityBar />
+      </>}
+      <UtilityBar rack={rack} />
       </div>
       <ReferenceWorkspace />
       <PracticeRoom />

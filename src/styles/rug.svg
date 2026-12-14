@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="-210 -210 420 420">
+  <defs>
+    <path id="vine" d="M-78-208h48l-18 15h18l-9 9 21 18v18l-12-8-6 8 20 24v23l-8-5-10 12-15-15 10-10-8-16-20-6 6-12-22-22 12-7z"/>
+    <g id="row">
+      <use href="#vine" fill="#303842" stroke="#bb8c58" stroke-width="3"/>
+      <use href="#vine" transform="scale(-1 1)" fill="#303842" stroke="#bb8c58" stroke-width="3"/>
+      <path d="M0-206l17 20-17 20-17-20zM-88-174l10 18 16 3-12 12-14-8-14 8-12-12 16-3z" fill="#caa879" />
+      <path d="M-120-210l-30 24h14l-13 10 15 11-14 19-26-5-11 15-25-19v-55z" fill="#6f392e" stroke="#cb9563" stroke-width="5"/>
+      <path d="M-180-210l-30 31v-31zM-92-210l7 7-7 7-7-7z" fill="#cfb88f"/>
+    </g>
+    <g id="flower">
+      <path d="M0-148l16 21-10 16 17 28h13L18-65l12 19L0-15l-30-31 12-19-18-18h13l17-28-10-16z" fill="#b57b49" stroke="#242934" stroke-width="5"/>
+      <path d="M0-94l16 21L0-48l-16-25z" fill="#873e38"/>
+    </g>
+  </defs>
+  <path fill="#743630" d="M-210-210h420v420h-420z"/>
+  <path d="M0-190L190 0 0 190-190 0z" fill="#232932" stroke="#c29366" stroke-width="6"/>
+  <use href="#row"/><use href="#row" transform="rotate(90)"/><use href="#row" transform="rotate(180)"/><use href="#row" transform="rotate(270)"/>
+  <use href="#flower"/><use href="#flower" transform="rotate(45)"/><use href="#flower" transform="rotate(90)"/><use href="#flower" transform="rotate(135)"/><use href="#flower" transform="rotate(180)"/><use href="#flower" transform="rotate(225)"/><use href="#flower" transform="rotate(270)"/><use href="#flower" transform="rotate(315)"/>
+  <path d="M0-38L38 0 0 38-38 0z" stroke="#ceb488" fill="#602d2a" stroke-width="8"/>
+</svg>

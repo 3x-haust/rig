@@ -202,10 +202,26 @@ export function gearTitle(b: Block) {
 }
 
 export function captionName(b: Block) {
+  if (b.caption) return b.caption
   const t = gearTitle(b)
   return shortName(t.name.replace(/^'\d\d\s/, ''), 16)
 }
 
 export function photoControlIds(p: CatalogPedal) {
   return controlIds(p)
+}
+
+export const pedalNames: Record<string, string> = {
+  'boss-bd2': '드라이브',
+  'boss-ce2w': '코러스',
+  'boss-dd8': '딜레이',
+  'boss-rv6': '리버브',
+  'strymon-bigsky': '앰비언스',
+  'mxr-m87': '컴프레서',
+  'darkglass-microtubes-b7k': '드라이브',
+  'boss-ceb3': '코러스',
+  LIFT: '부스트',
+  WARM: '웜',
+  PUNCH: '펀치',
+  BODY: '바디',
 }

@@ -123,7 +123,12 @@ export function ContextMenuLayer() {
     const down = (e: PointerEvent) => {
       if (!(e.target as Element).closest('.cmenu')) closeMenu()
     }
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && closeMenu()
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      closeMenu()
+    }
     window.addEventListener('pointerdown', down, true)
     window.addEventListener('keydown', key, true)
     window.addEventListener('blur', closeMenu)

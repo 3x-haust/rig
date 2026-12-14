@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as A from '../app/actions'
-import { getState, setUi, useApp } from '../app/store'
+import { currentPreset, getState, setUi, useApp } from '../app/store'
 import { frame } from '../engine/frames'
 import { call } from '../engine/bridge'
 import { isMac } from '../platform'
@@ -9,7 +9,7 @@ import { MetronomePopover } from './Metronome'
 
 const MODE_KO = { stomp: '스톰프', scene: '장면', preset: '프리셋' } as const
 
-export function UtilityBar() {
+export function UtilityBar({ rack }: { rack: boolean }) {
   const tuner = useApp((s) => s.ui.tuner)
   const floor = useApp((s) => s.ui.floor)
   const popover = useApp((s) => s.ui.popover)
@@ -19,6 +19,10 @@ export function UtilityBar() {
   const beat = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
+    if (!metroOn) {
+      beat.current?.classList.remove('on')
+      return
+    }
     let raf = 0
     let last: number | null = null
     let at = performance.now()
@@ -29,7 +33,7 @@ export function UtilityBar() {
       const now = performance.now()
       const b = frame.current.beat
       let flash: boolean
-      if (st.metronome.on && b !== null) {
+      if (b !== null) {
         if (b !== last) {
           last = b
           at = now
@@ -40,7 +44,7 @@ export function UtilityBar() {
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [])
+  }, [metroOn])
 
   return (
     <footer id="region-util" className="util" aria-label="도구 막대">
@@ -63,15 +67,41 @@ export function UtilityBar() {
         </button>
         {popover === 'metronome' && <MetronomePopover />}
       </div>
+      {rack && <>
       <span className="ub-sep" />
       <button className="ub" aria-pressed={floor} data-tip={floor ? '발판 숨기기' : '발판 보기'} data-key="F" onClick={() => setUi({ floor: !floor })}>
-        발판
+        <Icon name="pedal" />발판
         {floor && <span className="ub-dim">{MODE_KO[mode]}</span>}
       </button>
+      <DelaySync />
+      </>}
       <div className="ub-fill" />
+      <div className="tools">
+        <button className="ub" data-tip="악기 분리 · 연습실" onClick={() => setUi({ sheet: { kind: 'practice' }, popover: null })}>
+          <Icon name="wave" />연습실
+        </button>
+        <button className="ub" data-tip="레퍼런스 톤 맞추기" onClick={() => setUi({ sheet: { kind: 'referenceTone' }, popover: null })}>
+          <Icon name="tune" />톤 맞추기
+        </button>
+      </div>
+      {rack && <button className="ub" onClick={() => setUi({ sheet: { kind: 'shortcuts' }, popover: null })}>
+        <Icon name="keys" />단축키
+      </button>}
       <button className="ub" data-tip="오디오 · MIDI · 라이브러리" data-key={isMac ? '⌘,' : 'Ctrl+,'} onClick={() => void call('open_window', { kind: 'settings', tab: 'audio' })}>
-        설정
+        <Icon name="settings" />설정
       </button>
     </footer>
   )
+}
+
+function DelaySync() {
+  const preset = useApp(currentPreset)
+  const delay = preset.post.find(b => b.gear === 'boss-dd8' && b.sound?.type === 'circuit')
+  if (!delay) return null
+  return <>
+    <span className="ub-sep" />
+    <button className="ub delay-sync num" data-tip="DD-8 켜고 박자 전환 · 4분 → 점8분 → 8분" onClick={() => A.cycleDelay(delay.id)}>
+      {delay.beat && delay.values.mode === 2 ? (delay.beat === 1 ? '4분' : delay.beat === 0.75 ? '점8분' : '8분') + ' · ' + Math.round(60000 * delay.beat / preset.tempo) + ' ms' : '템포 연결'}{!delay.on && ' 꺼짐'}
+    </button>
+  </>
 }

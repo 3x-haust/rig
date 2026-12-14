@@ -342,7 +342,7 @@ function ScreenTab() {
           ))}
         </div>
       </Row>
-      <Row label="휠로 노브 돌리기">
+      <Row label="휠로 노브 돌리기" note="연주 화면에서는 노브를 먼저 클릭하세요">
         <button className="toggle" role="switch" aria-checked={s.wheelKnobs} aria-label="노브 위에서 휠로 돌리기" onClick={() => save({ wheelKnobs: !s.wheelKnobs })} />
       </Row>
       <Row label="끄는 동안 커서 숨기기" note="화면 끝에 닿아도 계속 돌아가요. 안 되는 컴퓨터에선 커서가 보여요">

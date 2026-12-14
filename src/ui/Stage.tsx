@@ -1,4 +1,4 @@
-import { memo, useRef } from 'react'
+import { memo, useLayoutEffect, useRef } from 'react'
 import * as A from '../app/actions'
 import { currentPreset, getState, selection, setUi, useApp } from '../app/store'
 import { captionName, gearInfo, gearTitle, soundLabel } from '../gear/model'
@@ -12,11 +12,11 @@ import { beginDrag, useDrag, type Target } from './drag'
 import { Icon } from './Icon'
 
 const PAD = 16
-const GAP = 16
+const GAP = 38
 const IO = 40
 const LABEL = 28
-const CAPTION = 30
-const MIN_W = 44
+const CAPTION = 38
+const MIN_W = 88
 const EMPTY_W = 132
 
 interface Item {
@@ -29,8 +29,6 @@ interface Item {
 
 export interface Row {
   items: Item[]
-  start: 'in' | 'wrap'
-  end: 'out' | 'wrap'
 }
 
 function sizeOf(b: Block, zone: Item['zone']): { w: number; h: number } {
@@ -43,30 +41,6 @@ function sizeOf(b: Block, zone: Item['zone']): { w: number; h: number } {
   return { w, h }
 }
 
-function fit(items: Item[], availW: number, availH: number) {
-  const maxH = Math.max(...items.map((i) => (i.kind === 'empty' ? 0 : i.h)), 1)
-  let ppi = Math.min(availH / maxH, 90)
-  const fixed = new Set<Item>()
-  for (let k = 0; k < 3; k++) {
-    let room = availW
-    let inches = 0
-    for (const it of items) {
-      if (it.kind === 'empty') room -= EMPTY_W
-      else if (fixed.has(it)) room -= MIN_W
-      else inches += it.w
-    }
-    const byW = inches > 0 ? room / inches : 90
-    ppi = Math.max(4, Math.min(byW, availH / maxH, 90))
-    let more = false
-    for (const it of items) if (it.kind === 'block' && !fixed.has(it) && it.w * ppi < MIN_W) {
-      fixed.add(it)
-      more = true
-    }
-    if (!more) break
-  }
-  return ppi
-}
-
 export function stageLayout(p: Preset, W: number, H: number) {
   const pre: Item[] = p.pre.length ? p.pre.map((b) => ({ kind: 'block', block: b, zone: 'pre', ...sizeOf(b, 'pre') })) : [{ kind: 'empty', zone: 'pre', w: 0, h: 0 }]
   const core: Item[] = [
@@ -75,14 +49,14 @@ export function stageLayout(p: Preset, W: number, H: number) {
     ...p.post.map((b): Item => ({ kind: 'block', block: b, zone: 'post', ...sizeOf(b, 'post') })),
   ]
   const all = [...pre, ...core]
-  const rowW = (n: number) => W - PAD * 2 - IO * 2 - GAP * (n + 1)
-  const one = fit(all, rowW(all.length), H - LABEL - CAPTION - 28)
-  if (p.pre.length >= 2) {
-    const half = (H - 28) / 2 - LABEL - CAPTION
-    const two = Math.min(fit(pre, rowW(pre.length), half), fit(core, rowW(core.length), half))
-    if (two > one * 1.04) return { ppi: two, rows: [{ items: pre, start: 'in', end: 'wrap' }, { items: core, start: 'wrap', end: 'out' }] as Row[] }
-  }
-  return { ppi: one, rows: [{ items: all, start: 'in', end: 'out' }] as Row[] }
+  const maxH = Math.max(...all.map((it) => it.h))
+  const room = W - PAD * 2 - IO * 2
+  const ppi = Math.min(26, Math.max(48, H - LABEL - CAPTION - 14) / maxH)
+  const occupied = (min: number) => all.reduce((sum, item) => sum + (item.kind === 'empty' ? EMPTY_W : Math.max(min, item.w * ppi + 16)), 0)
+  const gap = Math.max(26, Math.min(GAP, Math.floor((room - occupied(MIN_W)) / (all.length + 1))))
+  let minW = 112
+  while (minW > 68 && occupied(minW) + gap * (all.length + 1) > room) minW -= 2
+  return { ppi, gap, minW, rows: [{ items: all }] as Row[] }
 }
 
 const ZONE_LABEL: Record<Item['zone'], string> = { pre: '앰프 앞', amp: '앰프 · 캐비닛', cab: '', post: '앰프 뒤' }
@@ -94,10 +68,23 @@ export function Stage({ width, height }: { width: number; height: number }) {
   const linking = useApp((s) => s.ui.linking)
   const status = useApp((s) => s.engine.loading)
   const drag = useDrag()
-  const { ppi, rows } = stageLayout(p, width, height)
+  const { ppi, rows, minW, gap } = stageLayout(p, width, height)
   const preFull = p.pre.length >= MAX_PRE
   const postFull = p.post.length >= MAX_POST
   const listRef = useRef<HTMLDivElement>(null)
+
+  const primary = sel[0]
+  const geometry = rows[0].items.map((item) => item.w).join(',')
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const el = list?.querySelector<HTMLElement>('.blk.primary')
+    if (!list || !el) return
+    const box = el.getBoundingClientRect()
+    const bounds = list.getBoundingClientRect()
+    const pad = gap + 12
+    if (box.left < bounds.left + pad) list.scrollLeft += box.left - bounds.left - pad
+    else if (box.right > bounds.right - pad) list.scrollLeft += box.right - bounds.right + pad
+  }, [primary, width, height, gap, geometry])
 
   const target = drag?.target
   const gapActive = (zone: Zone, at: number) => target?.kind === 'gap' && target.zone === zone && target.at === at
@@ -132,10 +119,9 @@ export function Stage({ width, height }: { width: number; height: number }) {
           data-tip={full ? (zone === 'pre' ? '앰프 앞은 12개까지' : '앰프 뒤는 8개까지') : '여기에 넣기'}
           data-key={full ? undefined : 'I'}
           disabled={full}
-          tabIndex={-1}
           onClick={() => A.openSlot({ kind: 'insert', zone, at })}
         >
-          <Icon name="plus" size={12} />
+          <Icon name="plus" size={15} />
         </button>
       </div>
     )
@@ -161,16 +147,19 @@ export function Stage({ width, height }: { width: number; height: number }) {
           연결할 블록을 누르세요 · esc 취소
         </div>
       )}
-      <div ref={listRef} id="stage-list" className="stage-list" role="listbox" aria-label="체인" aria-multiselectable="true" style={{ gap: rows.length > 1 ? 28 : 0 }}>
+      <div ref={listRef} onWheel={(e) => {
+        const list = e.currentTarget
+        if (!e.deltaX && !e.ctrlKey && !e.shiftKey && list.scrollWidth > list.clientWidth) list.scrollLeft += e.deltaY
+      }} id="stage-list" className="stage-list" role="listbox" aria-label="체인" aria-multiselectable="true" style={{ '--gap': `${gap}px`, '--caption': `${CAPTION}px` } as React.CSSProperties}>
         {rows.map((row, ri) => {
-          const areaH = Math.max(...row.items.map((i) => (i.kind === 'block' ? i.h * ppi : 0)), 60)
+          const areaH = Math.max(...row.items.map((i) => (i.kind === 'block' ? i.h * ppi : 0)), 48)
           const jack = Math.max(12, Math.min(...row.items.filter((i) => i.kind === 'block').map((i) => i.h * ppi), areaH) * 0.42)
           let lastZone: Item['zone'] | null = null
           const parts: React.ReactNode[] = []
           parts.push(
             <div key="start" className="io" style={{ height: areaH }}>
               <span className="io-tag disp" style={{ bottom: jack - 12 }}>
-                {row.start === 'in' ? 'IN' : '↘'}
+                IN
               </span>
             </div>,
           )
@@ -182,9 +171,7 @@ export function Stage({ width, height }: { width: number; height: number }) {
             else if (it.zone === 'amp') at = p.pre.length
             else if (it.zone === 'post') at = p.post.indexOf(it.block!)
             const gz: Zone | null = it.zone === 'cab' ? null : gapZone
-            const showGap = !(it.zone === 'amp' && row.start === 'wrap' && false)
-            if (showGap && !(prev?.kind === 'empty' && it.zone === 'amp')) parts.push(renderGap(it.kind === 'empty' ? null : gz, at, `g${i}`, areaH))
-            else parts.push(renderGap(null, 0, `g${i}`, areaH))
+            parts.push(renderGap(it.kind === 'empty' || prev?.kind === 'empty' ? null : gz, at, `g${i}`, areaH))
             const label = it.zone !== lastZone && ZONE_LABEL[it.zone] ? ZONE_LABEL[it.zone] : null
             lastZone = it.zone === 'cab' ? 'amp' : it.zone
             if (it.kind === 'empty')
@@ -207,6 +194,7 @@ export function Stage({ width, height }: { width: number; height: number }) {
                   block={it.block!}
                   zone={it.zone}
                   ppi={ppi}
+                  width={Math.max(minW, it.w * ppi + 16)}
                   areaH={areaH}
                   label={label}
                   selected={sel.includes(it.block!.id)}
@@ -226,7 +214,7 @@ export function Stage({ width, height }: { width: number; height: number }) {
           parts.push(
             <div key="end" className="io" style={{ height: areaH }}>
               <span className="io-tag disp" style={{ bottom: jack - 12 }}>
-                {row.end === 'out' ? 'OUT' : '↘'}
+                OUT
               </span>
             </div>,
           )
@@ -258,6 +246,7 @@ interface BlockProps {
   block: Block
   zone: Item['zone']
   ppi: number
+  width: number
   areaH: number
   label: string | null
   selected: boolean
@@ -296,12 +285,16 @@ export function focusEditor() {
   requestAnimationFrame(() => document.querySelector<HTMLElement>('#region-editor [role="slider"], #region-editor button')?.focus())
 }
 
-const StageBlock = memo(function StageBlock({ block, zone, ppi, areaH, label, selected, primary, auditioning, loading, dropReplace, dragged, linking }: BlockProps) {
+const StageBlock = memo(function StageBlock({ block, zone, ppi, width, areaH, label, selected, primary, auditioning, loading, dropReplace, dragged, linking }: BlockProps) {
   const t = gearTitle(block)
   const g = gearInfo(block.gear)
   const color = g?.color ?? t.color
   const stomp = zone === 'pre' || zone === 'post'
   const name = captionName(block)
+  const words = name.replace(/…$/, '').split(' ')
+  const short = name.endsWith('…') && words.length > 1
+    ? (/\d/.test(words[0]) ? words[0] : words.slice(0, -1).join(' '))
+    : name
   const err = useApp((s) => s.engine.errors[block.id])
   const cabOff = zone === 'cab' && !block.on
   const sel = selected && !auditioning
@@ -326,7 +319,7 @@ const StageBlock = memo(function StageBlock({ block, zone, ppi, areaH, label, se
   }
 
   return (
-    <div className={`col${dragged ? ' dragged' : ''}`} style={{ width: Math.max(44, (g?.widthIn ?? 2.9) * (zone === 'amp' ? 4.2 / (g?.heightIn ?? 4.2) : zone === 'cab' ? 5.4 / (g?.heightIn ?? 5.4) : (g?.heightIn ?? 4.9) > 6 ? 6 / (g?.heightIn ?? 6) : 1) * ppi) }}>
+    <div className={`col${dragged ? ' dragged' : ''}`} style={{ width }}>
       <div className="zone-label">{label}</div>
       <div className="area" style={{ height: areaH }}>
         <div
@@ -378,7 +371,7 @@ const StageBlock = memo(function StageBlock({ block, zone, ppi, areaH, label, se
           {linking !== null && stomp && <span className="link-flash" />}
         </div>
       </div>
-      <div className={`caption${sel ? ' sel' : ''}${err ? ' err' : ''}`} onClick={(e) => e.target === e.currentTarget || (e.target as Element).classList.contains('cap-name') ? click(e) : undefined}>
+      <div data-tip={`${t.brand} ${t.name}`} className={`caption${sel ? ' sel' : ''}${err ? ' err' : ''}`} onClick={(e) => e.target === e.currentTarget || (e.target as Element).classList.contains('cap-name') ? click(e) : undefined}>
         <button
           className={`led small${block.on ? ' on' : ''}`}
           style={{ '--led': color } as React.CSSProperties}
@@ -391,7 +384,7 @@ const StageBlock = memo(function StageBlock({ block, zone, ppi, areaH, label, se
             못 불러옴 · 다시
           </button>
         ) : (
-          <span className="cap-name">{cabOff && kindOf(block.gear) === 'cab' ? `${name} · 꺼 둠` : name}</span>
+          <span className="cap-name">{cabOff && kindOf(block.gear) === 'cab' ? `${short} · 꺼 둠` : short}</span>
         )}
         {loading === 'loading' && <span className="cap-progress" />}
       </div>

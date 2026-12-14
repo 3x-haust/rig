@@ -4,11 +4,12 @@ import { commit } from '../app/edit'
 import { currentPreset, displayName, getState, isEmptySlot, presetAt, setUi, useApp, type FootMode } from '../app/store'
 import { frame } from '../engine/frames'
 import { captionName, gearInfo, gearTitle } from '../gear/model'
-import { BANK, findBlock, isFactory, keyIndex, presetNo, stompsOf, type Preset } from '../model/types'
+import { BANK, bankKey, findBlock, isFactory, keyIndex, presetNo, stompsOf, type Preset } from '../model/types'
 import { factorySync } from '../model/factory'
 import { menuFromEvent } from './ContextMenu'
 import type { Layout } from './App'
-import { MetronomePopover } from './Metronome'
+import { bassParts } from '../model/worshipBass'
+import { parts } from '../model/worship'
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
 const MODE_KO: Record<FootMode, string> = { stomp: '스톰프', scene: '장면', preset: '프리셋' }
@@ -50,6 +51,9 @@ function stompCell(p: Preset, i: number, linking: number | null): Omit<Cell, 'do
 export function Floor({ layout }: { layout: Layout }) {
   const s = useApp((x) => x)
   const p = currentPreset(s)
+  const bass = p.instrument === 'bass'
+  const sceneLabels = bass ? ['WARM', 'CLEAN', 'PUNCH', 'BODY', 'LIFT', 'AIR'] : ['CLEAN', 'DELAY', 'DRIVE', 'WIDE', 'BOOST', 'CLOUD']
+  const worship = (bass ? bassParts : parts).every((name,i) => p.sceneNames[i] === name)
   const mode = s.footMode
   const tapLed = useRef<HTMLSpanElement>(null)
   const short = layout.floor === 64
@@ -97,8 +101,8 @@ export function Floor({ layout }: { layout: Layout }) {
   const [naming, setNaming] = useState<number | null>(null)
 
   const cells: Cell[] = []
-  cells.push({ key: '', big: '뱅크 ▼', small: mode === 'preset' ? '이전 뱅크' : '이전 프리셋', on: false, down: () => A.bankStep(-1) })
-  cells.push({ key: '', big: '뱅크 ▲', small: mode === 'preset' ? '다음 뱅크' : '다음 프리셋', on: false, down: () => A.bankStep(1) })
+  cells.push({ key: '', big: '뱅크 ▼', small: mode === 'preset' ? factory ? '악기 전환' : '이전 뱅크' : '이전 프리셋', on: false, down: () => A.bankStep(-1) })
+  cells.push({ key: '', big: '뱅크 ▲', small: mode === 'preset' ? factory ? '악기 전환' : '다음 뱅크' : '다음 프리셋', on: false, down: () => A.bankStep(1) })
   for (let i = 0; i < 6; i++) {
     if (mode === 'stomp') {
       const c = stompCell(p, i, s.ui.linking)
@@ -119,9 +123,9 @@ export function Floor({ layout }: { layout: Layout }) {
         key: LETTERS[i],
         hint: String(i + 1),
         big: p.sceneNames[i] ?? `장면 ${i + 1}`,
-        small: sc ? '길게 누르면 저장' : '비어 있음 · 길게 눌러 저장',
+        small: sc && worship ? sceneLabels[i] : sc ? '길게 누르면 저장' : '비어 있음 · 길게 눌러 저장',
         on: p.scene === i,
-        color: '#eceae4',
+        color: worship ? ['#8ad5bc', '#94caff', '#ecb66e', '#ffa276', '#ffcb75', '#c3a5f3'][i] : '#eceae4',
         empty: !sc,
         down: () => {
           before = Object.fromEntries(stompsOf(currentPreset(getState())).map((b) => [b.id, b.on]))
@@ -137,7 +141,7 @@ export function Floor({ layout }: { layout: Layout }) {
         },
       })
     } else {
-      const key = factory ? `f:${i}` : `u:${bankIdx * BANK + i}`
+      const key = factory ? bankKey(s.instrument, i) : `u:${bankIdx * BANK + i}`
       const exists = factory ? i < factorySync().length : !isEmptySlot(s, key)
       const pp = presetAt(s, key)
       cells.push({
@@ -185,7 +189,6 @@ export function Floor({ layout }: { layout: Layout }) {
       }} />
       <div className="floor-sep" />
       <FootGroup cells={cells.slice(8)} short={short} />
-      {s.ui.popover === 'metronome' && <MetronomePopover />}
     </footer>
   )
 }
@@ -225,6 +228,7 @@ function Foot({ c, short, naming, onNamed }: { c: Cell; short: boolean; naming: 
   return (
     <div className={`foot${c.on ? ' on' : ''}${c.empty ? ' empty' : ''}`} style={style}>
       <button
+        title={c.long ? (c.key === 'T' ? '길게 누르면 튜너' : '길게 누르면 장면 저장') : undefined}
         className={`strip disp${c.blink ? ' blink' : ''}`}
         tabIndex={0}
         aria-label={label}

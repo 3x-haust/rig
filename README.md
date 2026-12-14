@@ -9,7 +9,8 @@
 - 소리는 러스트 엔진이 처리해요. 맥은 CoreAudio, 윈도우는 ASIO(없으면 WASAPI)를 써요. RIG가 더하는 지연은 몇 ms예요. 전체 지연은 오디오 인터페이스와 버퍼 크기에 따라 달라져요.
 - 앰프 캡처: NAM(.nam) · AIDA-X · Proteus를 네이티브로 돌려요([rig-engine](https://github.com/3x-haust/rig-engine)의 C++ 코어).
 - 장비: [rig-library](https://github.com/3x-haust/rig-library)의 실제 사진 페달·앰프·캐비닛이에요. 사진 위 노브를 그대로 돌려요. 실제 캡처가 있으면 캡처로, 없으면 회로 계열 DSP로 소리를 내요.
-- 화면: 창 하나가 기기 한 대예요. 사진 체인, 편집 패널, 발 스위치 10개로 이루어져요. 튜너, 메트로놈, DI 재생이 들어 있어요.
+- 연주 화면에서 기타·베이스를 고르면 왼쪽에 악기별 기본 프리셋 6개가 보여요. **← →**로 프리셋을 넘기고 왼쪽 아래 버튼이나 숫자 키 **1~6**으로 장면을 바꿔요. 저장한 톤은 **내 프리셋**에 있어요.
+- 보드에서 페달의 풋스위치를 눌러 켜고 끄고, 노브를 위아래로 끌어 조절해요. 조절값은 이름표에 잠깐 표시돼요. 휠을 쓰려면 먼저 노브를 클릭하세요. 이름표를 누르면 위쪽에서 해당 페달을 세밀하게 조절할 수 있어요. **Esc**로 앰프에 돌아와요. **장비 편집**에서는 페달 순서와 캐비닛, 발판을 설정해요.
 
 ## 구조
 
@@ -38,7 +39,7 @@ npx tauri build --features asio   # 윈도우 (CPAL_ASIO_DIR에 Steinberg ASIO S
 cargo build --release -p rig-cli
 node scripts/factory-chains.mjs                 # target/factory-chains.json
 target/release/rig noise --chains target/factory-chains.json          # 프리셋마다 잡음 바닥
-target/release/rig run --chain target/factory-chains.json --preset "RAT & MUFF" --buffer 128 --seconds 600   # 끊김 원인별 개수
+target/release/rig run --chain target/factory-chains.json --preset "GLASS CLEAN" --buffer 128 --seconds 600   # 끊김 원인별 개수
 node scripts/calibrate-captures.mjs             # 캡처 레벨 트림을 앱이 트는 그대로 재서 calibration.json에 써요
 ```
 
@@ -48,7 +49,9 @@ node scripts/calibrate-captures.mjs             # 캡처 레벨 트림을 앱이
 
 ### 레퍼런스 톤과 연주 지연
 
-**리그 → 레퍼런스 톤 맞추기**에서 WAV·MP3·FLAC·AAC(M4A/MP4)·Ogg Vorbis 파일 또는 유튜브 링크를 고르고 솔로 시작 시간을 초로 입력해요. 유튜브에는 로컬 `yt-dlp`와 `ffmpeg`가 필요해요. 현재 프리셋의 캡처와 IR이 준비되면 Rust가 최대 12초를 분석하고, 실제 체인에 세 가지 입력 게인을 시험해 7밴드 EQ와 출력 보정을 적용해요. 같은 프레이즈의 깨끗한 DI를 넣으면 내 기타로 비교해요. 여러 악기가 섞인 구간은 전체 믹스의 영향을 받아요. 실행 취소하거나 같은 메뉴에서 보정을 해제할 수 있어요.
+연주 화면 아래 **톤 맞추기**에서 WAV·MP3·FLAC·AAC(M4A/MP4)·Ogg Vorbis 파일이나 유튜브 링크를 고르고, 솔로 시작 시간을 초 또는 분과 초로 입력해요. 유튜브에는 로컬 `yt-dlp`와 `ffmpeg`가 필요해요. 최대 12초를 분석해 악기에 맞는 7밴드 EQ와 출력 보정을 제안해요. 같은 프레이즈의 깨끗한 DI를 넣으면 내 연주로 비교해요. 여러 악기가 섞인 구간은 전체 믹스의 영향을 받아요.
+
+상위 후보를 고르고 **A · 원래 톤**과 **B · 후보 톤**을 번갈아 연주해 보세요. **이 리그 적용**을 누르면 현재 프리셋에 반영돼요. 실행 취소하거나 같은 메뉴에서 보정을 해제할 수 있어요.
 
 명령줄에서도 `rig match-tone --chain chain.json --reference solo.wav --start 20 --di guitar.wav`으로 같은 엔진을 실행할 수 있어요.
 

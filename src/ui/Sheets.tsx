@@ -11,7 +11,7 @@ import { presetNo, USER_SLOTS } from '../model/types'
 import { isMac, isWin } from '../platform'
 import { placeDrop } from '../app/files'
 import { cancelT3k, reopenBrowser, applyT3k, openExternal } from '../app/t3k'
-import { playClip, DI_CLIPS } from './InputPopover'
+import { playClip, DI_CLIPS, switchToLiveInput } from './InputPopover'
 import { Knob } from './Knob'
 import type { ParamDef } from '../gear/types'
 import t3kLogo from '../t3k/logo/tone3000.svg'
@@ -95,7 +95,14 @@ function FirstRun({ step }: { step: number }) {
   const inst = useApp((s) => s.instrument)
   const [hosts, setHosts] = useState<HostInfo[]>([])
   const [devices, setDevices] = useState<DeviceInfo[]>([])
-  const go = (n: number) => setUi({ sheet: { kind: 'firstRun', step: n } })
+  const go = async (n: number) => {
+    if (step === 0 && n === 1) {
+      if (getState().player.source === 'player') await switchToLiveInput()
+      if (audio.noInput) await setAudio({ noInput: false })
+      if (getState().ui.sheet?.kind !== 'firstRun') return
+    }
+    setUi({ sheet: { kind: 'firstRun', step: n } })
+  }
 
   useEffect(() => {
     void call('engine_hosts').then(setHosts).catch(() => undefined)
@@ -164,7 +171,7 @@ function FirstRun({ step }: { step: number }) {
         </Field>
         <Field label="">
           <button className="btn" onClick={() => void call('engine_test_tone')}>
-            시험음
+            시험음 듣기
           </button>
           <span className="faint">1초 동안 440 Hz가 작게 나요</span>
         </Field>
@@ -217,8 +224,8 @@ function FirstRun({ step }: { step: number }) {
 
   return (
     <Sheet
-      title="처음 설정"
-      width={720}
+      title="RIG 오디오 설정"
+      width={584}
       foot={
         <>
           <button className="btn ghost" onClick={() => finish(true)}>
@@ -250,6 +257,7 @@ function FirstRun({ step }: { step: number }) {
           </li>
         ))}
       </ol>
+      <p className="step-guide">{['기타를 연결한 장치와 소리를 들을 장치를 골라 주세요.', '기타를 치면서 신호가 들어오는 단자를 고르세요.', '가장 세게 연주할 때의 입력 크기를 맞춰 주세요.', '사용할 악기를 고르고 소리를 확인하세요.'][step]}</p>
       {content}
     </Sheet>
   )
@@ -377,50 +385,59 @@ export function AutoTrim() {
 function SaveAs({ factory }: { factory: boolean }) {
   const s = useApp((x) => x)
   const p = currentPreset(s)
-  const [slot, setSlot] = useState(A.firstEmptySlot())
+  const [slot, setSlot] = useState(A.firstEmptySlot)
+  const [chooseSlot, setChooseSlot] = useState(slot < 0)
   const [name, setName] = useState(p.name)
-  const options = Array.from({ length: USER_SLOTS }, (_, i) => i)
+  const overwrite = slot >= 0 && !isEmptySlot(s, `u:${slot}`)
   return (
     <Sheet
       title={factory ? '내 프리셋에 저장' : '새 프리셋으로 저장'}
+      width={440}
       foot={
         <>
+          {!chooseSlot && <button className="btn ghost" onClick={() => setChooseSlot(true)}>저장 위치 변경</button>}
           <span className="grow" />
           <button className="btn big" onClick={() => setUi({ sheet: null })}>
             취소
           </button>
-          <button className="btn big primary" onClick={() => A.saveAs(slot, name)}>
-            저장
+          <button className="btn big primary" disabled={slot < 0} onClick={() => A.saveAs(slot, name)}>
+            {overwrite ? '덮어쓰기' : '저장'}
           </button>
         </>
       }
     >
-      {factory && <p className="dim">공장 프리셋은 바꿀 수 없어서 내 프리셋 칸에 저장해요.</p>}
       <div className="form">
         <Field label="이름">
           <input
             autoFocus
+            aria-label="프리셋 이름"
             className="field wide"
             value={name}
             maxLength={32}
+            onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
               e.stopPropagation()
-              if (e.key === 'Enter') A.saveAs(slot, name)
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return
+              if (e.key === 'Enter' && !overwrite && slot >= 0) A.saveAs(slot, name)
               if (e.key === 'Escape') setUi({ sheet: null })
             }}
           />
         </Field>
-        <Field label="칸">
-          <select className="select" value={slot} onChange={(e) => setSlot(Number(e.target.value))}>
-            {options.map((i) => (
-              <option key={i} value={i}>
-                {presetNo(`u:${i}`)} {isEmptySlot(s, `u:${i}`) ? '· 빈 칸' : `· ${s.user[i]?.name ?? ''} (덮어씀)`}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {(chooseSlot || overwrite) && (
+          <Field label="저장 위치">
+            <select className="select" aria-label="저장 위치" value={slot} onChange={(e) => setSlot(Number(e.target.value))}>
+              {slot < 0 && <option value={-1} disabled>덮어쓸 프리셋 선택</option>}
+              {Array.from({ length: USER_SLOTS }, (_, i) => {
+                const key = `u:${i}`
+                const existing = s.edits[key] ?? s.user[i]
+                return <option key={i} value={i}>{presetNo(key)} · {existing ? existing.name : '빈칸'}</option>
+              })}
+            </select>
+          </Field>
+        )}
       </div>
+      {overwrite && <p className="dim">선택한 프리셋의 기존 설정이 사라져요.</p>}
     </Sheet>
   )
 }
@@ -434,13 +451,16 @@ const SHORTCUTS: [string, [string, string][]][] = [
       ['저장', `${M}S`],
       ['새 프리셋으로 저장', `${SH}${M}S`],
       ['새 프리셋', `${M}N`],
+      ['연주 화면 · 프리셋 이동', '← →'],
+      ['연주 화면 · 장면 전환', '1–6'],
       ['이전/다음 프리셋', `${M}↑ / ${M}↓ · PgUp / PgDn`],
       ['가져오기 · 내보내기', `${M}O · ${M}E`],
     ],
   ],
   [
-    '블록',
+    '장비 편집',
     [
+      ['연주로 돌아가기', 'Esc'],
       ['켜기/끄기', 'B'],
       ['넣기 (고른 블록 뒤)', 'I'],
       ['장비 바꾸기', 'R'],
@@ -456,7 +476,7 @@ const SHORTCUTS: [string, [string, string][]][] = [
   [
     '연습',
     [
-      ['발 스위치 A–F', '1–6'],
+      ['편집 화면 · 발 스위치 A–F', '1–6'],
       ['장면 1–6', `${SH}1–6`],
       ['탭 템포 · 길게 = 튜너', 'T'],
       ['튜너', `${M}T`],

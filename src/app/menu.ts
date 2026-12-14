@@ -211,6 +211,7 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
     case 'file.save':
       return A.savePreset()
     case 'file.saveAs':
+      if (s.ui.audition) return A.toast('먼저 미리 듣는 장비를 적용하거나 취소하세요.')
       return setUi({ sheet: { kind: 'saveAs', factory: isFactory(s.cur) } })
     case 'file.revert':
       return A.revertPreset()
@@ -242,9 +243,9 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
       setUi({ sidebar: true, sideTab: 'gear' })
       return requestAnimationFrame(() => (document.getElementById('gear-search') as HTMLInputElement | null)?.select())
     case 'view.sidebar':
-      return setUi({ sidebar: !s.ui.sidebar })
+      return s.ui.sidebar ? A.closeSidebar() : setUi({ sidebar: true })
     case 'view.presets':
-      return setUi({ sidebar: true, sideTab: 'presets' })
+      return A.showPresets()
     case 'view.gear':
       return setUi({ sidebar: true, sideTab: 'gear' })
     case 'view.tuner':

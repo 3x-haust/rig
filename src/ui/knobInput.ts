@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ParamDef } from '../gear/types'
 import { fromT, isStepped, snap, toT } from '../gear/format'
 import { getState } from '../app/store'
@@ -19,10 +19,13 @@ export function useKnobInput({ def, value, onChange, axis = 'knob', disabled }: 
   const [dragging, setDragging] = useState(false)
   const [bubble, setBubble] = useState(false)
   const live = useRef({ def, value, onChange })
-  live.current = { def, value, onChange }
+  useLayoutEffect(() => {
+    live.current = { def, value, onChange }
+  }, [def, value, onChange])
   const hoverAt = useRef(0)
   const wheelGroup = useRef('')
   const bubbleTimer = useRef(0)
+  const cancelDrag = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     const el = ref.current
@@ -30,7 +33,8 @@ export function useKnobInput({ def, value, onChange, axis = 'knob', disabled }: 
     const onEnter = () => (hoverAt.current = performance.now())
     const onWheel = (e: WheelEvent) => {
       const s = getState().settings
-      if (!s.wheelKnobs) return
+      if (!s.wheelKnobs || e.ctrlKey || cancelDrag.current) return
+      if (el.closest('.play, .topbar.playing') && document.activeElement !== el) return
       if (performance.now() - hoverAt.current < 200) return
       e.preventDefault()
       e.stopPropagation()
@@ -50,6 +54,8 @@ export function useKnobInput({ def, value, onChange, axis = 'knob', disabled }: 
     el.addEventListener('pointerenter', onEnter)
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => {
+      cancelDrag.current?.()
+      clearTimeout(bubbleTimer.current)
       el.removeEventListener('pointerenter', onEnter)
       el.removeEventListener('wheel', onWheel)
     }
@@ -71,7 +77,7 @@ export function useKnobInput({ def, value, onChange, axis = 'knob', disabled }: 
   }
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (disabled || e.button !== 0) return
+    if (disabled || e.button !== 0 || !e.isPrimary || cancelDrag.current) return
     e.stopPropagation()
     if (e.altKey) {
       e.preventDefault()
@@ -88,49 +94,77 @@ export function useKnobInput({ def, value, onChange, axis = 'knob', disabled }: 
     let acc = 0
     let lastX = e.clientX
     let lastY = e.clientY
-    let moved = false
-    let locked = false
+    const pointer = e.pointerId
     const stepped = isStepped(d0)
-    if (s.pointerLock && el.requestPointerLock) {
+    let direction: 'horizontal' | 'vertical' | null = null
+    let locked = false
+    let finished = false
+    el.setPointerCapture(pointer)
+    const lock = () => {
+      if (!s.pointerLock || !el.requestPointerLock || e.pointerType !== 'mouse') return
       try {
-        const r = el.requestPointerLock() as unknown as Promise<void> | undefined
-        r?.catch?.(() => undefined)
+        const result = el.requestPointerLock() as Promise<void> | undefined
+        result?.then(
+          () => {
+            if (finished && document.pointerLockElement === el) document.exitPointerLock()
+          },
+          () => undefined,
+        )
       } catch {
-        locked = false
+        // Pointer capture still works on webviews without pointer lock.
       }
     }
-    const onLock = () => (locked = document.pointerLockElement === el)
-    document.addEventListener('pointerlockchange', onLock)
-    setDragging(true)
-    const move = (ev: PointerEvent | MouseEvent) => {
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointer) return
       const dx = locked ? ev.movementX : ev.clientX - lastX
       const dy = locked ? ev.movementY : ev.clientY - lastY
+      // Ignore small movements on click. Keep the first deliberate drag axis.
+      if (!direction) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 3) return
+        direction = axis === 'knob' ? (Math.abs(dy) >= Math.abs(dx) ? 'vertical' : 'horizontal') : axis
+        setDragging(true)
+        lock()
+      }
       lastX = ev.clientX
       lastY = ev.clientY
-      const delta = axis === 'horizontal' ? dx : axis === 'vertical' ? -dy : Math.abs(dy) >= Math.abs(dx) ? -dy : dx
+      const delta = direction === 'horizontal' ? dx : -dy
       if (!delta) return
-      moved = true
       acc += delta * (ev.shiftKey ? 0.1 : 1)
       const { def: d, onChange: f } = live.current
       const next = stepped ? snap(d, start + Math.trunc(acc / STEP_PX)) : fromT(d, toT(d, start) + acc / s.knobPixels)
       if (next !== live.current.value) f(next, group)
     }
-    const up = () => {
+    const cancel = () => {
+      finished = true
+      cancelDrag.current = null
+      window.removeEventListener('blur', cancel)
       document.removeEventListener('pointermove', move)
       document.removeEventListener('pointerup', up)
-      document.removeEventListener('pointercancel', up)
+      document.removeEventListener('pointercancel', cancel)
       document.removeEventListener('pointerlockchange', onLock)
-      if (document.pointerLockElement) document.exitPointerLock()
+      if (el.hasPointerCapture(pointer)) el.releasePointerCapture(pointer)
+      if (document.pointerLockElement === el) document.exitPointerLock()
       setDragging(false)
-      flash()
-      if (!moved && stepped && axis === 'knob' && d0.kind === 'switch') {
+    }
+    const onLock = () => {
+      if (document.pointerLockElement === el) locked = true
+      else if (locked) cancel()
+    }
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointer) return
+      cancel()
+      if (direction) flash()
+      if (!direction && stepped && axis === 'knob' && d0.kind === 'switch') {
         const { def: d, value: v, onChange: f } = live.current
         f(v >= d.max ? d.min : v + 1, newGesture())
       }
     }
+    cancelDrag.current = cancel
+    window.addEventListener('blur', cancel)
+    document.addEventListener('pointerlockchange', onLock)
     document.addEventListener('pointermove', move)
     document.addEventListener('pointerup', up)
-    document.addEventListener('pointercancel', up)
+    document.addEventListener('pointercancel', cancel)
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {

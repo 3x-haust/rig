@@ -113,3 +113,10 @@
 .src-fold.open .src-fold-btn svg { transform: rotate(180deg); }
 .src-fold-body .tool-row:first-child { border-top: 1px solid var(--line); }
 .src-go { display: flex; align-items: center; gap: 12px; padding: 16px; border-top: 1px solid var(--line); }
+
+.tone-compare, .tone-rank { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tone-compare { justify-content: space-between; margin-bottom: 18px; }
+.tone-rank button { cursor:pointer; border:0; display:flex; align-items:center; gap:8px; padding: 10px 12px; border-radius: 8px; font-size: 12px; color:var(--t2); background:var(--panel); }
+.tone-rank b { color: var(--sel); font-variant-numeric: tabular-nums; }
+.tone-rank button:hover, .tone-rank button[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--sel); color:var(--t1); }
+.tone-compare .seg button[aria-pressed=true] { color:var(--sel); background:var(--panel); }

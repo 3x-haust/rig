@@ -36,7 +36,7 @@ function slotKind(slot: Slot | null): 'pedal' | 'amp' | 'cab' | null {
 }
 
 function slotText(slot: Slot) {
-  const p = currentPreset(getState())
+  const p = getState().ui.audition?.base ?? currentPreset(getState())
   if (slot.kind === 'insert') return `+ 자리: ${slot.zone === 'pre' ? '앰프 앞' : '앰프 뒤'} ${slot.at + 1}번째`
   const b = findBlock(p, slot.id)
   return `바꾸기: ${b ? captionName(b) : ''}`
@@ -75,13 +75,19 @@ export function GearBrowser({ docked }: { docked: boolean }) {
   const [filterOpen, setFilterOpen] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const request = useRef(0)
   const kind = slotKind(slot)
 
   useEffect(() => {
-    if (slot) setUi({ browseSub: defaultSub(slot) })
-    setPreview(null)
-    listRef.current?.scrollTo({ top: 0 })
+    if (slot) {
+      setUi({ browseSub: defaultSub(slot) })
+      searchRef.current?.focus()
+    }
   }, [slot])
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: 0 })
+  }, [ui.browseSub, ui.search, inst, ui.browseInstrument, ui.chips, ui.brandFilter, ui.sort, slot])
 
   useEffect(() => {
     const el = listRef.current
@@ -123,26 +129,30 @@ export function GearBrowser({ docked }: { docked: boolean }) {
     return m
   }, [base])
 
-  const active = audition?.gear ?? preview
+  const active = slot ? audition?.gear ?? null : preview
   const activeRow = results.find((r) => r.id === active) ?? rows?.find((r) => r.id === active) ?? null
 
-  const go = async (gear: string) => {
-    await ensureGear([gear]).catch(() => undefined)
-    if (slot) {
-      if (audition?.gear === gear) A.confirmAudition()
-      else A.startAudition(slot, gear)
+  const go = async (gear: string, apply = false) => {
+    const ticket = ++request.current
+    const key = getState().cur
+    try {
+      await ensureGear([gear])
+    } catch {
+      if (ticket === request.current) A.toast('장비를 불러오지 못했어요. 다시 선택해 주세요.')
+      return
     }
-    setPreview(gear)
+    const s = getState()
+    if (!listRef.current?.isConnected || ticket !== request.current || s.cur !== key || s.ui.slot !== slot || !s.ui.sidebar || s.ui.sideTab !== 'gear') return
+    if (slot) {
+      if (s.ui.audition?.gear !== gear) A.startAudition(slot, gear)
+      if (apply) A.confirmAudition()
+    } else if (apply) {
+      insertAfterSelection(gear)
+      if (!docked) A.closeSidebar()
+    } else setPreview(gear)
   }
 
-  const commitNow = async (gear: string) => {
-    await ensureGear([gear]).catch(() => undefined)
-    if (slot) {
-      if (audition?.gear !== gear) A.startAudition(slot, gear)
-      A.confirmAudition()
-    } else insertAfterSelection(gear)
-    if (!docked) setUi({ sidebar: false })
-  }
+  const commitNow = (gear: string) => go(gear, true)
 
   const step = (d: number) => {
     const i = results.findIndex((r) => r.id === active)
@@ -156,14 +166,17 @@ export function GearBrowser({ docked }: { docked: boolean }) {
   }
 
   const onKey = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || (e.target as Element).closest('button')) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       e.stopPropagation()
       step(e.key === 'ArrowDown' ? 1 : -1)
-    } else if (e.key === 'Enter' && active) {
+    } else if (e.key === 'Enter' && results.length) {
       e.preventDefault()
       e.stopPropagation()
-      void commitNow(active)
+      if (active && results.some((r) => r.id === active)) void commitNow(active)
+      else if (slot) void go(results[0].id)
+      else void commitNow(results[0].id)
     }
   }
 
@@ -196,10 +209,7 @@ export function GearBrowser({ docked }: { docked: boolean }) {
           <button
             className="btn small ghost icon"
             aria-label="자리 풀기"
-            onClick={() => {
-              if (audition) A.cancelAudition()
-              setUi({ slot: null })
-            }}
+            onClick={A.clearSlot}
           >
             <Icon name="close" />
           </button>
@@ -213,21 +223,21 @@ export function GearBrowser({ docked }: { docked: boolean }) {
             ref={searchRef}
             id="gear-search" type="search" aria-label="장비 이름, 브랜드 또는 종류로 찾기"
             className="field"
-            placeholder="장비 찾기 (이름 · 초성 · 브랜드 · 종류)"
+            placeholder="장비 찾기 (이름 · 초성 · 브랜드)"
             value={ui.search}
             data-tip="장비 찾기"
             data-key={isMac ? '⌘F' : 'Ctrl+F'}
             onChange={(e) => {
-              setUi({ search: e.target.value })
+              setUi({ search: e.target.value, browseSub: null })
               listRef.current?.scrollTo({ top: 0 })
             }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.stopPropagation()
+                e.preventDefault()
                 if (ui.search) setUi({ search: '' })
                 else if (audition) A.cancelAudition()
-                else if (slot) setUi({ slot: null })
-                else (e.target as HTMLInputElement).blur()
+                else A.closeSidebar()
               }
             }}
           />
@@ -384,7 +394,7 @@ function Preview({ row, slot, auditioning, onCommit }: { row: GearRow | null; sl
   if (!row)
     return (
       <div className="gb-preview empty">
-        <p className="faint">{slot ? '목록에서 누르면 바로 들어 봐요' : '누르면 여기서 보고, 두 번 누르면 넣어요'}</p>
+        <p className="faint">{slot ? '선택해서 미리 듣고 Enter로 적용하세요' : '누르면 여기서 보고, 두 번 누르면 넣어요'}</p>
       </div>
     )
   const tags = row.tags.map((t) => (row.kind === 'cab' ? CAB_TAG_KO.get(t) : tagLabel(row.sub, t))).filter(Boolean)
@@ -393,13 +403,13 @@ function Preview({ row, slot, auditioning, onCommit }: { row: GearRow | null; sl
     <div className="gb-preview">
       <Thumb id={row.id} h={96} />
       <div className="gp-text">
-        <span className="gb-brand">{row.brand}</span>
+        <span className="gb-brand">{auditioning ? `미리 듣는 중 · ${row.brand}` : row.brand}</span>
         <span className="gp-name">{row.name}</span>
         <span className="faint">{[sub, ...tags].join(' · ')}</span>
         <span className="faint">{row.caps ? `실제 캡처 ${row.caps}개` : row.kind === 'pedal' ? '회로' : '가까운 캡처'}</span>
         <div className="gp-actions">
           <button className="btn small primary" onClick={onCommit}>
-            넣기 <span className="kbd">↵</span>
+            {slot ? '적용' : '넣기'} <span className="kbd">↵</span>
           </button>
           {slot && auditioning && (
             <button className="btn small" onClick={() => A.cancelAudition()}>

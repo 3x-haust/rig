@@ -102,7 +102,7 @@ function PhotoKnob({ g, c, d, value, set, name, hole = 0, top = false, live }: {
       className={`pk${k.dragging ? ' dragging' : ''}${live ? '' : ' passive'}`}
       style={{ left: cx - hit / 2, top: cy - hit / 2, width: hit, height: hit, zIndex: top ? 3 : 2 }}
       role={live ? 'slider' : undefined}
-      tabIndex={live ? -1 : undefined}
+      tabIndex={live ? 0 : undefined}
       aria-label={`${name} ${d.label}`}
       aria-valuemin={d.min}
       aria-valuemax={d.max}
@@ -111,8 +111,8 @@ function PhotoKnob({ g, c, d, value, set, name, hole = 0, top = false, live }: {
       {...(live ? k.handlers : {})}
     >
       {!rect && <span className="pk-cap" style={{ ...crop(g, cx, cy, D, D), left: (hit - D) / 2, top: (hit - D) / 2, transform: `rotate(${rot}deg)`, ...(mask ? { maskImage: mask, WebkitMaskImage: mask } : {}) }} />}
-      {k.bubble && (
-        <span className="pk-bubble num">
+      {live && (
+        <span className={`pk-bubble num${cy < hit / 2 + 28 ? ' below' : ''}${k.bubble ? ' visible' : ''}`}>
           {d.label} {fmt(d, value)}
         </span>
       )}
@@ -189,6 +189,10 @@ function PhotoSlider({ g, c, d, value, set, live, treadle }: { g: Geo; c: Contro
       <div
         ref={k.ref as React.RefObject<HTMLDivElement>}
         className="ptread"
+        tabIndex={live ? 0 : undefined}
+        aria-valuemin={d.min}
+        aria-valuemax={d.max}
+        aria-valuetext={fmt(d, value)}
         role={live ? 'slider' : undefined}
         aria-label={d.label}
         aria-valuenow={value}
@@ -202,7 +206,7 @@ function PhotoSlider({ g, c, d, value, set, live, treadle }: { g: Geo; c: Contro
   const off = (t - 0.5) * travel
   const patch = crop(g, cx, cy, capW, capH)
   return (
-    <div ref={k.ref as React.RefObject<HTMLDivElement>} className="psl" role={live ? 'slider' : undefined} aria-label={d.label} aria-valuenow={value} style={{ left: cx - tw / 2, top: cy - th / 2, width: tw, height: th }} {...(live ? k.handlers : {})}>
+    <div ref={k.ref as React.RefObject<HTMLDivElement>} className="psl" tabIndex={live ? 0 : undefined} aria-valuemin={d.min} aria-valuemax={d.max} aria-valuetext={fmt(d, value)} role={live ? 'slider' : undefined} aria-label={d.label} aria-valuenow={value} style={{ left: cx - tw / 2, top: cy - th / 2, width: tw, height: th }} {...(live ? k.handlers : {})}>
       <span className="psl-cap" style={{ ...patch, left: tw / 2 - capW / 2, top: th / 2 - capH / 2, transform: vertical ? `translateY(${-off}px)` : `translateX(${off}px)` }} />
     </div>
   )
@@ -225,13 +229,24 @@ export interface PhotoGearProps {
   onParam: Set
   onToggle: () => void
   live?: boolean
+  board?: boolean
   fit?: { w: number; h: number }
 }
 
-export function PhotoGear({ block, ppi, onParam, onToggle, live = true }: PhotoGearProps) {
+// The CEB-3 catalog has no photo controls. Only rate and depth are modeled.
+const bassChorusControls: Control[] = [
+  { type: 'knob', label: 'RATE', param: 'rate', x: .612, y: .155, d: .149, angle: -20 },
+  { type: 'knob', label: 'DEPTH', param: 'depth', x: .839, y: .154, d: .149, angle: 0 },
+  { type: 'led', label: 'CHECK', param: 'on', x: .504, y: .056, d: .043 },
+  { type: 'footswitch', label: 'BYPASS', param: 'bypass', x: .505, y: .766, w: .84, h: .304 },
+]
+
+export function PhotoGear({ block, ppi, onParam, onToggle, live = true, board = false }: PhotoGearProps) {
   const g = gearInfo(block.gear)
   const { src, dead, onError } = usePhoto(g?.kind === 'box' ? '' : block.gear)
-  const controls = g?.pedal?.controls ?? []
+  const pedal = g?.pedal
+  const annotated = pedal && !pedal.controls?.length && block.gear === 'boss-ceb3' ? { ...pedal, controls: bassChorusControls } : pedal
+  const controls = annotated?.controls ?? []
   const leds = controls.filter((c) => c.type === 'led')
   const ledCol = useLedColors(block.gear, g?.kind === 'box' || dead ? '' : src, leds)
   if (!g) return <div className="gear-missing" style={{ width: 2.9 * ppi, height: 5 * ppi }} />
@@ -247,8 +262,8 @@ export function PhotoGear({ block, ppi, onParam, onToggle, live = true }: PhotoG
   const geo: Geo = { W, H, src }
   const bp = blockParams(block)
   const defs = new Map(bp.defs.map((d) => [d.id, d]))
-  const ids = controlIds(g.pedal!)
-  const main = mainBypass(g.pedal!)
+  const ids = controlIds(annotated!)
+  const main = mainBypass(annotated!)
   const ring = new Map<Control, number>()
   const inner = new Set<Control>()
   for (const a of controls)
@@ -258,7 +273,7 @@ export function PhotoGear({ block, ppi, onParam, onToggle, live = true }: PhotoG
         inner.add(a)
       }
   const name = `${title.brand} ${title.name}`.trim()
-  const knobLive = (c: Control) => live && (c.d ?? 0.18) * W * 0.9 >= 14
+  const knobLive = (c: Control) => live && (c.d ?? 0.18) * W * 0.9 >= (board ? 10 : 14)
   return (
     <div className="pg" style={{ width: W, height: H }}>
       <img className="pg-photo" src={src} onError={onError} alt={name} width={W} height={H} draggable={false} decoding="async" />
@@ -271,11 +286,17 @@ export function PhotoGear({ block, ppi, onParam, onToggle, live = true }: PhotoG
         const value = id && d ? (block.values[id] ?? d.default) : 0
         switch (c.type) {
           case 'led': {
+            if (block.gear === 'strymon-bigsky') {
+              const typeLamp = leds.indexOf(c)
+              const lit = c.param?.startsWith('type_led') ? typeLamp === Math.round(block.values.type ?? 0) : c.param === 'on_a'
+              return <Led key={i} g={geo} c={c} lit={lit && block.on} color={c.param === 'on_a' ? '#aee75a' : '#83ed65'} />
+            }
             if (main.has(c) || !c.param) return main.has(c) ? <Led key={i} g={geo} c={c} lit={block.on} color={ledCol[leds.indexOf(c)]} /> : null
             return <Led key={i} g={geo} c={c} lit={block.on} color={ledCol[leds.indexOf(c)]} />
           }
           case 'footswitch':
             if (main.has(c) || !d) {
+              if (board) return null
               const round = !c.w && c.d
               const w = round ? Math.max(c.d! * W, 20) : (c.w ?? 0.4) * W
               const h = round ? w : (c.h ?? 0.2) * H

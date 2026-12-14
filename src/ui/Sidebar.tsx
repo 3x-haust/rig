@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import * as A from '../app/actions'
 import { displayName, getState, isEdited, isEmptySlot, presetAt, setUi, useApp } from '../app/store'
-import { BANK, isFactory, keyIndex, presetNo } from '../model/types'
+import { BANK, factoryKey, isStock, isFactory, keyIndex, presetNo } from '../model/types'
 import { factorySync } from '../model/factory'
 import { initials } from '../gear/search'
 import { isMac } from '../platform'
@@ -15,13 +15,16 @@ export function Sidebar({ layout }: { layout: Layout }) {
   const tab = useApp((s) => s.ui.sideTab)
   return (
     <aside id="region-side" className={`sidebar${layout.sideDocked ? '' : ' floating'}`} style={{ width: layout.side }} aria-label="라이브러리">
-      <div className="side-tabs seg wide" role="tablist">
-        <button role="tab" aria-selected={tab === 'presets'} onClick={() => setUi({ sideTab: 'presets' })} data-tip="프리셋" data-key={isMac ? '⌘1' : 'Ctrl+1'}>
-          프리셋
-        </button>
-        <button role="tab" aria-selected={tab === 'gear'} onClick={() => setUi({ sideTab: 'gear' })} data-tip="장비" data-key={isMac ? '⌘2' : 'Ctrl+2'}>
-          장비
-        </button>
+      <div className="side-heading">
+        <div className="side-tabs seg wide" role="tablist">
+          <button role="tab" aria-selected={tab === 'presets'} onClick={A.showPresets} data-tip="프리셋" data-key={isMac ? '⌘1' : 'Ctrl+1'}>
+            프리셋
+          </button>
+          <button role="tab" aria-selected={tab === 'gear'} onClick={() => setUi({ sideTab: 'gear' })} data-tip="장비" data-key={isMac ? '⌘2' : 'Ctrl+2'}>
+            장비
+          </button>
+        </div>
+        <button className="btn icon ghost" aria-label="목록 닫기" data-tip="목록 닫기" data-key="Esc" onClick={A.closeSidebar}><Icon name="close" /></button>
       </div>
       {tab === 'presets' ? <PresetBrowser /> : <GearBrowser docked={layout.sideDocked} />}
       <div
@@ -33,7 +36,7 @@ export function Sidebar({ layout }: { layout: Layout }) {
           e.preventDefault()
           const x0 = e.clientX
           const w0 = layout.side
-          const move = (ev: PointerEvent) => setUi({ sideWidth: Math.max(260, Math.min(420, Math.round(w0 + ev.clientX - x0))) })
+          const move = (ev: PointerEvent) => setUi({ sideWidth: Math.max(320, Math.min(420, Math.round(w0 + ev.clientX - x0))) })
           const up = () => {
             window.removeEventListener('pointermove', move)
             window.removeEventListener('pointerup', up)
@@ -64,10 +67,25 @@ export function PresetBrowser() {
       if (!q) return true
       const p = presetAt(s, k)
       const name = displayName(p).toLowerCase()
-      return name.includes(q) || presetNo(k).includes(q) || initials(name).replace(/\s/g, '').includes(q)
+      return name.includes(q) || presetNo(k).toLowerCase().includes(q) || initials(name).replace(/\s/g, '').includes(q)
     }
     const fav = filter === 'fav'
+    if (filter !== 'mine') {
+      for (const inst of ['guitar', 'bass'] as const) {
+        const keys = factorySync().map((p, i) => p.instrument === inst ? factoryKey(i) : '')
+          .filter(k => k && (!fav || s.favPresets.includes(k)) && match(k))
+        if (!keys.length) continue
+        out.push({ type: 'head', text: inst === 'bass' ? '베이스' : '일렉기타' })
+        keys.forEach(key => out.push({ type: 'preset', key }))
+      }
+    }
     if (filter !== 'factory') {
+      const older = [...new Set([...Object.keys(s.edits), ...s.favPresets])]
+        .filter(k => isFactory(k) && !isStock(k) && (!fav || s.favPresets.includes(k)) && match(k))
+      if (older.length) {
+        out.push({ type: 'head', text: '이전 버전' })
+        older.forEach(key => out.push({ type: 'preset', key }))
+      }
       let last = -1
       s.user.forEach((p, i) => (p || `u:${i}` in s.edits) && (last = i))
       const banks = Math.min(600 / BANK, Math.floor(last / BANK) + 2)
@@ -75,15 +93,6 @@ export function PresetBrowser() {
         const keys = Array.from({ length: BANK }, (_, j) => `u:${b * BANK + j}`).filter((k) => (fav ? s.favPresets.includes(k) : true) && (q ? !isEmptySlot(s, k) && match(k) : true))
         if (!keys.length) continue
         out.push({ type: 'head', text: `뱅크 ${String(b + 1).padStart(2, '0')}` })
-        keys.forEach((k) => out.push({ type: 'preset', key: k }))
-      }
-    }
-    if (filter === 'all' || filter === 'factory' || fav) {
-      const keys = factorySync()
-        .map((_, i) => `f:${i}`)
-        .filter((k) => (fav ? s.favPresets.includes(k) : true) && match(k))
-      if (keys.length) {
-        out.push({ type: 'head', text: '공장' })
         keys.forEach((k) => out.push({ type: 'preset', key: k }))
       }
     }
@@ -129,9 +138,9 @@ export function PresetBrowser() {
         <div className="seg" role="radiogroup" aria-label="프리셋 고르기">
           {(
             [
-              ['all', '전부'],
+              ['factory', '기본'],
               ['mine', '내 것'],
-              ['factory', '공장'],
+              ['all', '전부'],
               ['fav', '★'],
             ] as const
           ).map(([v, l]) => (
@@ -155,7 +164,8 @@ export function PresetBrowser() {
               empty={isEmptySlot(s, r.key)}
               edited={isEdited(s, r.key)}
               fav={s.favPresets.includes(r.key)}
-              name={displayName(presetAt(s, r.key))}
+              name={isStock(r.key) ? presetAt(s,r.key).name : displayName(presetAt(s, r.key))}
+              bpm={isStock(r.key) ? presetAt(s,r.key).tempo : undefined}
               renaming={renaming === r.key}
               onRenamed={(name) => {
                 setRenaming(null)
@@ -193,7 +203,7 @@ export function PresetBrowser() {
   )
 }
 
-function PresetRow(props: { k: string; cur: boolean; empty: boolean; edited: boolean; fav: boolean; name: string; renaming: boolean; onRenamed: (n: string | null) => void; dropHere: boolean; onMenu: (e: React.MouseEvent) => void; onKey: (e: React.KeyboardEvent) => void }) {
+function PresetRow(props: { bpm?: number; k: string; cur: boolean; empty: boolean; edited: boolean; fav: boolean; name: string; renaming: boolean; onRenamed: (n: string | null) => void; dropHere: boolean; onMenu: (e: React.MouseEvent) => void; onKey: (e: React.KeyboardEvent) => void }) {
   const { k, cur, empty, edited, fav, name } = props
   return (
     <div
@@ -201,7 +211,7 @@ function PresetRow(props: { k: string; cur: boolean; empty: boolean; edited: boo
       aria-selected={cur}
       tabIndex={cur ? 0 : -1}
       data-preset={k}
-      className={`pb-row${cur ? ' cur' : ''}${empty ? ' empty' : ''}${props.dropHere ? ' drop' : ''}`}
+      className={`pb-row${props.bpm ? ' stock' : ''}${cur ? ' cur' : ''}${empty ? ' empty' : ''}${props.dropHere ? ' drop' : ''}`}
       onPointerDown={(e) => {
         if (isFactory(k) || empty || props.renaming) return
         beginDrag(
@@ -238,6 +248,7 @@ function PresetRow(props: { k: string; cur: boolean; empty: boolean; edited: boo
       ) : (
         <span className="pb-name">{empty ? '빈 칸' : name}</span>
       )}
+      {props.bpm && <span className="pb-tempo num">{props.bpm} BPM</span>}
       {edited && <span className="edited-dot" aria-label="편집됨" />}
       {fav && !edited && <Icon name="star" size={12} fill className="pb-star" />}
     </div>

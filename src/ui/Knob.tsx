@@ -67,8 +67,12 @@ export function Knob({ def, value, onChange, name, size = 52, showLabel = true, 
       >
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
           <circle cx={r} cy={r} r={r - 1} className="knob-ring" />
-          <circle cx={r} cy={r} r={r - 4} className="knob-cap" />
-          <line x1={r} y1={r} x2={r} y2={5} className="knob-ptr" transform={`rotate(${angle} ${r} ${r})`} />
+          {size > 54 && Array.from({ length: 11 }, (_, i) => (
+            <line key={i} x1={r} y1={-2} x2={r} y2={i % 5 ? -5 : -8} className="knob-tick" transform={`rotate(${-135 + 27 * i} ${r} ${r})`} />
+          ))}
+          <circle cx={r} cy={r} r={r - 2} className="knob-level" pathLength="360" strokeDasharray={`${angle + SWEEP / 2} 360`} transform={`rotate(135 ${r} ${r})`} />
+          <circle cx={r} cy={r} r={r - 5} className="knob-cap" />
+          <line x1={r} y1={r * 0.75} x2={r} y2={6} className="knob-ptr" transform={`rotate(${angle} ${r} ${r})`} />
         </svg>
         {k.bubble && !showValue && <div className="knob-bubble num">{text}</div>}
         {k.bubble && showValue && k.dragging && <div className="knob-bubble num">{text}</div>}

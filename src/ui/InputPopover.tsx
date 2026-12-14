@@ -17,12 +17,18 @@ async function player(cmd: PlayerCommand) {
   setState((s) => ({ player: { ...s.player, ...st } }))
 }
 
+export async function switchToLiveInput() {
+  setState((s) => ({ player: { ...s.player, source: 'live', playing: false } }))
+  await player({ op: 'stop' })
+}
+
 export async function playClip(id: string) {
   const clip = DI_CLIPS.find((c) => c.id === id)
   if (!clip) return
   setState((s) => ({ player: { ...s.player, clip: id, source: 'player' } }))
   const got = fetchSound(`di:${id}`, [clip.url], `di/${id}.wav`)
   const path = 'path' in got ? got.path : await waitPath(`di:${id}`, clip.url, id)
+  if (getState().player.source !== 'player' || getState().player.clip !== id) return
   if (!path) return toast('샘플을 받지 못했어요')
   await player({ op: 'mode', mode: 'chainInput' })
   await player({ op: 'load', path })
@@ -64,10 +70,7 @@ export function InputPopover() {
         <button
           role="radio"
           aria-checked={live}
-          onClick={() => {
-            setState((s) => ({ player: { ...s.player, source: 'live', playing: false } }))
-            void player({ op: 'stop' })
-          }}
+          onClick={() => getState().settings.audio.noInput ? setUi({ sheet: { kind: 'firstRun', step: 0 }, popover: null }) : void switchToLiveInput()}
         >
           기타 입력
         </button>

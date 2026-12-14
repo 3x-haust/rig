@@ -24,6 +24,7 @@ import type { Layout } from './App'
 const isSwitch = (d: ParamDef) => d.kind === 'switch' || d.kind === 'button' || d.kind === 'mini'
 
 export function Editor({ layout }: { layout: Layout }) {
+  const [precision, setPrecision] = useState(false)
   const p = useApp((s) => currentPreset(s))
   const sel = useApp((s) => selection(s))
   const popover = useApp((s) => s.ui.popover)
@@ -35,32 +36,35 @@ export function Editor({ layout }: { layout: Layout }) {
 
   const t = gearTitle(block)
   const g = gearInfo(block.gear)
-  const color = g?.color ?? t.color
   const kind = g?.kind ?? 'pedal'
 
   return (
     <section id="region-editor" className="editor" style={{ height: layout.editH }} aria-label="편집 패널">
       <div className="ed-head">
-        <button className="toggle" role="switch" aria-checked={block.on} aria-label={`${t.name} ${block.on ? '켜짐' : '꺼짐'}`} data-tip="켜기/끄기" data-key="B" onClick={() => A.toggleBlocks([block.id])} />
-        <span className={`led${block.on ? ' on' : ''}`} style={{ '--led': color } as React.CSSProperties} />
-        <span className="ed-sub">{t.subKo}</span>
-        {t.brand && <span className="ed-brand">{t.brand}</span>}
-        <span className="ed-model">{t.name}</span>
-        <div className="chip-wrap">
-          <button className="chip disp" aria-haspopup="dialog" aria-expanded={popover === 'sound'} onClick={() => setUi({ popover: popover === 'sound' ? null : 'sound' })} disabled={kind === 'cab'}>
-            {soundLabel(block)}
-          </button>
-          {popover === 'sound' && kind !== 'cab' && <SoundPopover block={block} />}
+        <button className="power" role="switch" aria-checked={block.on} aria-label={`${t.name} ${block.on ? '켜짐' : '꺼짐'}`} data-tip="켜기/끄기" data-key="B" onClick={() => A.toggleBlocks([block.id])}>
+          <Icon name="power" size={18} />
+        </button>
+        <div className="ed-title" data-tip={`${t.brand} ${t.name}`}>
+          <div className="ed-model">{t.brand && <span className="ed-brand">{t.brand} </span>}{t.name}</div>
+          <div className="ed-sub">{block.on ? t.subKo : '꺼짐'}</div>
         </div>
-        <div className="ed-actions">
-          {zone === 'amp' && isTauri && <button className="btn" onClick={() => setUi({ sheet: { kind: 'referenceTone' } })}>톤 맞추기…</button>}
-          {kind !== 'cab' && (
-            <button className="btn" onClick={() => setUi({ popover: popover === 'sound' ? null : 'sound' })}>
-              소리 고르기
+        {kind !== 'cab' && (
+          <div className="chip-wrap">
+            <button className="chip disp" aria-label={`소리 고르기 · ${soundLabel(block)}`} data-tip={soundLabel(block)} aria-haspopup="dialog" aria-expanded={popover === 'sound'} onClick={() => setUi({ popover: popover === 'sound' ? null : 'sound' })}>
+              <Icon name="wave" /><span>{soundLabel(block).replace(' · 만든 사람 ', ' · ')}</span><Icon name="down" />
             </button>
+            {popover === 'sound' && <SoundPopover block={block} />}
+          </div>
+        )}
+        <div className="ed-actions">
+          {kind !== 'cab' && (
+            <div className="seg view-mode" role="group" aria-label="조절 방식">
+              <button aria-pressed={!precision} onClick={() => setPrecision(false)}>사진</button>
+              <button aria-pressed={precision} onClick={() => setPrecision(true)}>정밀 조절</button>
+            </div>
           )}
-          <button className="btn" data-key="R" data-tip="장비 바꾸기" onClick={() => A.openSlot({ kind: 'replace', id: block.id })}>
-            장비 바꾸기
+          <button className="btn replace-gear" data-key="R" data-tip="장비 바꾸기" onClick={() => A.openSlot({ kind: 'replace', id: block.id })}>
+            <Icon name="swap" />장비 바꾸기
           </button>
           <button className="btn icon" aria-label="더 보기" onClick={(e) => menuFromEvent(e, blockMenu(block, zone))}>
             <Icon name="more" />
@@ -69,6 +73,11 @@ export function Editor({ layout }: { layout: Layout }) {
       </div>
       {kind === 'cab' ? (
         <CabView block={block} layout={layout} />
+      ) : precision ? (
+        <div className="precision" key={block.id}>
+          <KnobArea block={block} layout={layout} only={stripParams(block, true)} expanded />
+          <p>위아래로 드래그 · Shift로 미세 조절 · 더블 클릭으로 초기화 · 숫자를 눌러 직접 입력</p>
+        </div>
       ) : (
         <DeviceView block={block} zone={zone} layout={layout} />
       )}
@@ -76,7 +85,11 @@ export function Editor({ layout }: { layout: Layout }) {
   )
 }
 
-const STRIP = 118
+function stripHeight(defs: ParamDef[]) {
+  if (!defs.length) return 0
+  return defs.length <= 3 && !defs.some(isSwitch) ? 74 : 118
+}
+
 const CAPTION = 26
 
 function photoIds(block: Block): Set<string> {
@@ -85,18 +98,18 @@ function photoIds(block: Block): Set<string> {
   return new Set(controlIds(g.pedal).filter((x): x is string => Boolean(x)))
 }
 
-function stripParams(block: Block): ParamDef[] {
+function stripParams(block: Block, all = false): ParamDef[] {
   const bp = blockParams(block, modelInfo(block.id))
   const on = photoIds(block)
-  return bp.defs.filter((d) => !inertReason(d.id, bp.roles[d.id] ?? d.id, d.options) && !on.has(d.id))
+  return bp.defs.filter((d) => !inertReason(d.id, bp.roles[d.id] ?? d.id, d.options) && (all || !on.has(d.id)))
 }
 
 function DeviceView({ block, zone, layout }: { block: Block; zone: string; layout: Layout }) {
   const p = useApp((s) => currentPreset(s))
-  const bodyH = layout.editH - 44
+  const bodyH = layout.editH - 60
   const W = layout.mainW - 48
   const rest = stripParams(block)
-  const stripH = rest.length ? STRIP : 0
+  const stripH = stripHeight(rest)
   const roomH = Math.max(80, bodyH - stripH - 24)
   const row = zone === 'pre' ? p.pre : zone === 'post' ? p.post : [block]
   const sized = row.map((b) => ({ b, g: gearInfo(b.gear) })).filter((x) => x.g)
@@ -155,15 +168,15 @@ function DevicePhoto({ block, ppi, selected, many }: { block: Block; ppi: number
 function AmpView({ block, layout, roomH, W, rest }: { block: Block; layout: Layout; roomH: number; W: number; rest: ParamDef[] }) {
   const g = gearInfo(block.gear)!
   const ctl = (g.pedal?.controls ?? []).filter((c) => c.type !== 'led')
-  const ppi = Math.min((W * 0.94) / g.widthIn, (roomH * 1.6) / g.heightIn, 110)
+  const ppi = Math.min((W * 0.92) / g.widthIn, (roomH * 1.65) / g.heightIn, 110)
   const H = g.heightIn * ppi
   const ys = ctl.map((c) => c.y)
   const mid = ys.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : 0.5
   const shift = H > roomH ? Math.max(0, Math.min(H - roomH, mid * H - roomH * 0.42)) : 0
   return (
-    <div className="device" style={{ height: layout.editH - 44 }}>
+    <div className="device" style={{ height: layout.editH - 60 }}>
       <div className="device-room amp" style={{ height: roomH }}>
-        <div className="amp-shot" style={{ transform: `translateY(${H > roomH ? -shift : (roomH - H) / 2}px)` }}>
+        <div className="amp-shot" style={{ transform: `translateY(${H > roomH ? (shift === 0 ? 18 : -shift) : (roomH - H) / 2}px)` }}>
           <PhotoGear block={block} ppi={ppi} onParam={(id, v, grp) => A.setParam(block.id, id, v, grp)} onToggle={() => A.toggleBlocks([block.id])} />
         </div>
         {H > roomH && <div className="amp-fade" />}
@@ -173,14 +186,19 @@ function AmpView({ block, layout, roomH, W, rest }: { block: Block; layout: Layo
   )
 }
 
-function KnobArea({ block, layout, only }: { block: Block; layout: Layout; only: ParamDef[] }) {
+function KnobArea({ block, layout, only, expanded = false }: { block: Block; layout: Layout; only: ParamDef[]; expanded?: boolean }) {
   const bp = blockParams(block, modelInfo(block.id))
-  const sound = only
+  const sound = only.map((def) => {
+    const matches = only.filter((d) => d.label === def.label)
+    if (matches.length < 2) return def
+    const number = matches.indexOf(def) + 1
+    return { ...def, label: `${def.label} ${number}` }
+  })
   const knobs = sound.filter((d) => !isSwitch(d))
   const switches = sound.filter(isSwitch)
-  const cell = layout.wide ? 112 : 88
-  const per = Math.max(3, Math.min(layout.wide ? 14 : 10, Math.floor((layout.mainW - 80) / cell)))
-  const dia = layout.wide ? 72 : 52
+  const cell = expanded ? (layout.narrow ? 108 : 126) : layout.wide ? 112 : 88
+  const per = expanded ? Math.max(1, knobs.length) : Math.max(3, Math.min(layout.wide ? 14 : 10, Math.floor((layout.mainW - 80) / cell)))
+  const dia = expanded ? (layout.short ? 62 : 80) : 52
   const extras = knobs.filter((d) => bp.extras.has(d.id))
   const main = knobs.filter((d) => !bp.extras.has(d.id))
   const pages: ParamDef[][] = []
@@ -207,7 +225,7 @@ function KnobArea({ block, layout, only }: { block: Block; layout: Layout; only:
   return (
     <div
       ref={ref}
-      className="knob-area"
+      className={`knob-area${!expanded && stripHeight(only) === 74 ? ' compact' : ''}`}
       onWheel={(e) => {
         if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 30 && !(e.target as Element).closest('[role="slider"]')) setPage(page + Math.sign(e.deltaX))
       }}
@@ -280,7 +298,7 @@ function cabIrs(block: Block): CatalogSound[] {
 function CabView({ block, layout }: { block: Block; layout: Layout }) {
   const [active, setActive] = useState<1 | 2>(1)
   const [irOpen, setIrOpen] = useState(false)
-  const bodyH = layout.editH - 44
+  const bodyH = layout.editH - 60
   const panelW = layout.wide ? 380 : 320
   const two = micState(block, 1, 2).on
   const n: 1 | 2 = two ? active : 1

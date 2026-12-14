@@ -1,4 +1,13 @@
 const P: Record<string, string> = {
+  save: 'M2.5 2.5h8l3 3v8h-11z M5.5 2.5v4h5v-4 M5.5 13v-4h5v4',
+  power: 'M8 1.8v6 M4.5 3.8a5.5 5.5 0 1 0 7 0',
+  wave: 'M1.5 7v2 M4.75 4v8 M8 2v12 M11.25 5v6 M14.5 6.5v3',
+  tune: 'M2 5h3m3 0h6 M2 11h6m3 0h3 M5 3v4h3V3z M8 9v4h3V9z',
+  swap: 'M2 5h11l-3-3 M14 11H3l3 3',
+  redo: 'M11.5 6.5h-5a3.5 3.5 0 0 0 0 7H10 M9.5 4l2.5 2.5L9.5 9',
+  pedal: 'M3 2h10v12H3z M6 5h.05 M10 5h.05 M6 9h4v2H6z',
+  keys: 'M1 3.5h14v9H1z M4 6.5h.2 M7.9 6.5h.2 M11.8 6.5h.2 M5.5 9.5h5',
+  settings: 'M2 5h12 M2 11h12 M5 3v4 M11 9v4',
   sidebar: 'M2.5 3.5h11v9h-11z M6.5 3.5v9',
   prev: 'M10 4L5.5 8 10 12z',
   next: 'M6 4l4.5 4L6 12z',

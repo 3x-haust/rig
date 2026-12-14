@@ -18,13 +18,15 @@ export function soundFromFile(f: ImportedFile): SoundRef | null {
   return null
 }
 
-export async function importPresetText(text: string, slot = firstEmptySlot()) {
+export async function importPresetText(text: string, target?: number) {
   const j = JSON.parse(text) as { kind?: string; preset?: Preset; patches?: unknown[] } & Record<string, unknown>
   let p: Preset | null = null
   if (j.kind === 'rig-preset' && j.preset) p = normalizePreset(j.preset)
   else if ('amp' in j && 'pre' in j && 'loop' in j) p = await migrateWebPatch(j as never)
   if (!p) throw new Error('RIG 프리셋 파일이 아니에요')
+  const slot = target ?? firstEmptySlot()
   const s = getState()
+  if (slot < 0 || slot >= s.user.length) throw new Error('내 프리셋에 빈칸이 없어요')
   const user = [...s.user]
   user[slot] = p
   setState({ user })

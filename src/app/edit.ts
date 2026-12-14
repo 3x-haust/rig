@@ -47,6 +47,10 @@ export function commit(label: string, f: (p: Preset) => Preset, opts: EditOpts =
   const before = currentPreset(s)
   const after = f(before)
   if (after === before) return
+  if (s.ui.audition) {
+    setState({ ui: { ...s.ui, audition: { ...s.ui.audition, preview: after } } })
+    return
+  }
   writePreset(key, after)
   if (opts.silent) return
   const st = stackOf(key)

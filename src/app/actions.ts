@@ -6,7 +6,8 @@ import type { Block, Preset, SoundRef, Zone } from '../model/types'
 import { BANK, USER_SLOTS, FACTORY_OFFSET, bankKey, isStock, chainOf, findBlock, isFactory, keyIndex, presetNo, slotOf, stompsOf } from '../model/types'
 import { bassParts } from '../model/worshipBass'
 import { syncedDelay } from '../model/worship'
-import { commit, moveHistory, redo as historyRedo, undo as historyUndo, writePreset } from './edit'
+import { commit, moveHistory, resetHistory, saveHistory, redo as historyRedo, undo as historyUndo, writePreset } from './edit'
+import { presetRows, presetTitle } from './presets'
 import { persist } from './persist'
 import { currentPreset, getState, presetAt, savedPreset, selection, setState, setUi, displayName, type FootMode, type Slot } from './store'
 import { isMac } from '../platform'
@@ -152,6 +153,7 @@ export function removeSelected(ids = selection(getState())) {
     return z === 'pre' || z === 'post'
   })
   if (!gone.length) return
+  clearSlot()
   const names = gone.map((id) => captionName(findBlock(p, id)!))
   commit(`${names.length > 1 ? `블록 ${names.length}개` : names[0]} 빼기`, (q) => removeBlocks(q, gone))
   toast(`${names.length > 1 ? `블록 ${names.length}개를` : `${names[0]}를`} 뺐어요`, true)
@@ -305,7 +307,7 @@ export async function loadPreset(key: string, keepList = false) {
   const s = getState()
   const p = presetAt(s, key)
   await ensureGear(chainOf(p).map((b) => b.gear)).catch(() => undefined)
-  if (request !== loadSequence || getState().cur !== s.cur) return
+  if (request !== loadSequence || getState().cur !== s.cur || presetAt(getState(), key) !== p) return
   clearSlot()
   setState({ cur: key, instrument: p.instrument })
   followTempo(p)
@@ -323,19 +325,35 @@ export function presetKeys(): string[] {
 
 export function stepPreset(d: -1 | 1) {
   const s = getState()
-  const list = isFactory(s.cur)
-    ? Array.from({ length: BANK }, (_, i) => bankKey(s.instrument, i))
-    : presetKeys().filter(key => presetAt(s,key).instrument === s.instrument)
+  const list = presetRows(s)
   if (!list.length) return
-  const i = list.indexOf(s.cur)
-  const j = i < 0 ? 0 : (i + d + list.length) % list.length
-  void loadPreset(list[j])
+  const i = list.findIndex(row => row.key === s.cur)
+  const j = i < 0 ? (d === 1 ? 0 : list.length - 1) : (i + d + list.length) % list.length
+  void loadPreset(list[j].key, true)
+}
+
+export function quickPreset(index: number) {
+  const row = presetRows(getState())[index]
+  if (row) void loadPreset(row.key, true)
+}
+
+function availableName(base: string) {
+  const s = getState()
+  const taken = new Set(presetKeys().map(k => presetAt(s, k).name))
+  let name = base
+  for (let i = 2; taken.has(name); i++) {
+    const suffix = ' ' + i
+    name = base.slice(0, 32 - suffix.length) + suffix
+  }
+  return name
 }
 
 export function savePreset() {
   const s = getState()
   if (isFactory(s.cur)) {
-    setUi({ sheet: { kind: 'saveAs', factory: true } })
+    const slot = firstEmptySlot()
+    if (slot < 0) return setUi({ sheet: { kind: 'saveAs', factory: true } })
+    saveAs(slot, availableName(presetTitle(s.cur, currentPreset(s))), true)
     return
   }
   const p = currentPreset(s)
@@ -346,7 +364,7 @@ export function savePreset() {
   setState({ user, edits })
   persist('presets', true)
   persist('edits', true)
-  toast(`${presetNo(s.cur)}에 저장했어요`, false, 1600)
+  toast(`‘${p.name}’ 저장`, false, 1600)
 }
 
 export function firstEmptySlot() {
@@ -354,23 +372,29 @@ export function firstEmptySlot() {
   return s.user.findIndex((p, k) => !p && !(`u:${k}` in s.edits))
 }
 
-export function saveAs(slot: number, name: string) {
+export function saveAs(slot: number, name: string, quick = false) {
   if (!Number.isInteger(slot) || slot < 0 || slot >= USER_SLOTS) return
   clearSlot()
   const s = getState()
-  const p = { ...structuredClone(currentPreset(s)), name: name.trim() || 'NEW PRESET', id: `u${Date.now().toString(36)}` }
+  const key = 'u:' + slot
+  const original = currentPreset(s)
+  const p = { ...original, name: name.trim() || '새 프리셋', id: key === s.cur ? original.id : `u${Date.now().toString(36)}` }
   const user = [...s.user]
   user[slot] = p
   const edits = { ...s.edits }
-  if (!isFactory(s.cur)) delete edits[s.cur]
-  delete edits[`u:${slot}`]
+  delete edits[key]
   if (isFactory(s.cur)) delete edits[s.cur]
-  setState({ user, edits, cur: `u:${slot}` })
+  saveHistory(s.cur, key, original, p, isFactory(s.cur) || key === s.cur)
+  const sel = { ...s.sel, [key]: selection(s) }
+  setState({ user, edits, sel, cur: key })
+  setUi({
+    sheet: quick ? s.ui.sheet : null, popover: null,
+    sideTab: 'presets', presetSearch: '', presetFilter: s.ui.presetFilter === 'mine' ? 'mine' : 'all',
+  })
   persist('presets', true)
   persist('edits', true)
   persist('session')
-  setUi({ sheet: null, presetFilter: 'mine' })
-  toast(`${presetNo(`u:${slot}`)}에 저장했어요`, false, 1600)
+  toast(`내 프리셋에 ‘${p.name}’ 저장`, false, 1800)
 }
 
 export function revertPreset(key = getState().cur) {
@@ -386,24 +410,28 @@ export function newPreset() {
   const slot = firstEmptySlot()
   if (slot < 0) return toast('내 프리셋에 빈칸이 없어요')
   clearSlot()
-  const p = blankPreset(s.instrument)
+  const p = { ...blankPreset(s.instrument), name: availableName('새 프리셋') }
+  resetHistory('u:' + slot)
   setState({ cur: `u:${slot}` })
-  setUi({ presetFilter: 'mine' })
+  setUi({ sideTab: 'presets', presetFilter: 'all', presetSearch: '', popover: null, details: false, linking: null })
   writePreset(`u:${slot}`, p)
   persist('session')
 }
 
 export function renamePreset(key: string, name: string) {
   const s = getState()
-  if (s.cur !== key) return
-  commit('프리셋 이름 바꾸기', (p) => ({ ...p, name: name.trim() || p.name }))
+  const next = name.trim().slice(0, 32)
+  if (!next || isFactory(key) || next === presetAt(s, key).name) return
+  commit('프리셋 이름 바꾸기', (p) => ({ ...p, name: next }), { key })
 }
 
 export function duplicatePreset(key: string) {
   const s = getState()
   const slot = firstEmptySlot()
   if (slot < 0) return toast('내 프리셋에 빈칸이 없어요')
-  const p = { ...structuredClone(presetAt(s, key)), id: `u${Date.now().toString(36)}` }
+  const source = presetAt(s, key)
+  const p = { ...structuredClone(source), name: availableName(presetTitle(key, source)), id: `u${Date.now().toString(36)}` }
+  resetHistory('u:' + slot)
   const user = [...s.user]
   user[slot] = p
   setState({ user })
@@ -414,14 +442,28 @@ export function duplicatePreset(key: string) {
 export function deletePreset(key: string) {
   if (isFactory(key)) return
   const s = getState()
+  const rows = presetRows(s)
+  const next = rows.filter(row => row.key !== key)
+  const position = rows.findIndex(row => row.key === key)
   const user = [...s.user]
-  const before = user[keyIndex(key)]
+  const before = s.edits[key] ?? user[keyIndex(key)]
+  if (!before) return
   user[keyIndex(key)] = null
   const edits = { ...s.edits }
+  const sel = { ...s.sel }
   delete edits[key]
-  setState({ user, edits })
+  delete sel[key]
+  resetHistory(key)
+  const cur = s.cur === key ? (next[position] ?? next.at(-1))?.key ?? bankKey(s.instrument, 0) : s.cur
+  setState({ user, edits, sel, cur, favPresets: s.favPresets.filter(k => k !== key) })
+  if (cur !== s.cur) {
+    if (!next.length) setUi({ presetFilter: 'all', presetSearch: '' })
+    followTempo(currentPreset(getState()))
+  }
   persist('presets', true)
   persist('edits')
+  persist('favorites')
+  persist('session')
   if (before) toast(`${presetNo(key)}를 지웠어요`)
 }
 
@@ -454,6 +496,8 @@ export function movePreset(from: string, to: number) {
 export function setInstrument(inst: 'guitar' | 'bass') {
   const s = getState()
   if (s.instrument === inst) return
+  ++loadSequence
+  setUi({ presetSearch: '', presetFilter: 'all', slot: null, popover: null, linking: null })
   setState({ instrument: inst })
   persist('session')
   const p = currentPreset(s)
@@ -600,17 +644,51 @@ export function clearSlot() {
 }
 
 export function closeSidebar() {
-  clearSlot()
-  setUi({ sidebar: false })
+  setUi({ sidebar: false, slot: null, popover: null })
 }
 
 export function showPresets() {
-  clearSlot()
-  setUi({ sidebar: true, sideTab: 'presets' })
+  setUi({ sidebar: true, sideTab: 'presets', slot: null, popover: null })
 }
 
 export function openSlot(slot: Slot | null) {
-  setUi({ slot, sidebar: true, sideTab: 'gear', browseSub: null, search: '', popover: null })
+  const ui = getState().ui
+  const returnTo = ui.slot?.returnTo ?? (ui.sidebar ? ui.sideTab : 'closed')
+  setUi({
+    slot: slot ? { ...slot, returnTo } : null, sidebar: true, sideTab: 'gear', popover: null,
+    ...(slot ? { browseSub: null, search: '', chips: [], brandFilter: [], browseInstrument: 'auto' } : {}),
+  })
+}
+
+// A position picked on the board is temporary. A player who already had
+// the gear list open should be able to keep adding pedals there.
+export function finishSlot() {
+  const { slot } = getState().ui
+  if (!slot) return
+  if (slot.returnTo === 'gear') return clearSlot()
+  setUi({ slot: null, sidebar: slot.returnTo !== 'closed', sideTab: 'presets', browseSub: null, search: '' })
+}
+
+export function focusSearch(tab = getState().ui.sideTab) {
+  const focus = (selector: string) => {
+    const input = document.querySelector<HTMLInputElement>(selector)
+    if (input) return input.select()
+    requestAnimationFrame(() => {
+      // A double click can already have opened the inline name editor.
+      if (!document.querySelector('.preset-rename')) document.querySelector<HTMLInputElement>(selector)?.select()
+    })
+  }
+  const sheet = getState().ui.sheet
+  if (sheet) {
+    if (sheet.kind === 'practice' || sheet.kind === 'referenceTone') {
+      setUi({ popover: 'presets' })
+      focus('#preset-popup-search')
+    }
+    return
+  }
+  if (tab === 'presets') showPresets()
+  else if (!getState().ui.sidebar || getState().ui.sideTab !== tab) openSlot(null)
+  focus(tab === 'gear' ? '#gear-search' : '#preset-search')
 }
 
 export function placeGear(gear: string, slot: Slot) {

@@ -3,7 +3,7 @@ import * as A from '../app/actions'
 import { currentPreset, getState, selection, setUi, useApp, type Slot } from '../app/store'
 import { ensureGear, loadRows, type GearRow } from '../gear/catalog'
 import { buildIndex, search, type Indexed } from '../gear/search'
-import { GROUPS, SUB_BY_ID, VOICING_BY_ID, colorOfSub, AMP_COLOR, CAB_COLOR } from '../gear/taxonomy'
+import { GROUPS, SUB_BY_ID, VOICING_BY_ID } from '../gear/taxonomy'
 import { usePhoto } from '../gear/photo'
 import { captionName, gearTitle } from '../gear/model'
 import { findBlock, slotOf } from '../model/types'
@@ -42,20 +42,9 @@ function slotText(slot: Slot) {
   return `바꾸기: ${b ? captionName(b) : ''}`
 }
 
-function defaultSub(slot: Slot | null) {
-  const k = slotKind(slot)
-  if (!slot || !k) return null
-  if (k === 'amp') return 'amp'
-  if (k === 'cab') return 'cab'
-  if (slot.kind === 'insert') return slot.zone === 'pre' ? 'group:drive' : 'group:ambience'
-  const b = findBlock(currentPreset(getState()), slot.id)
-  const sub = b ? gearTitle(b).sub : null
-  return sub ? sub : null
-}
-
 function inCategory(r: GearRow, cat: string | null) {
   if (!cat) return true
-  if (cat === 'amp' || cat === 'cab') return r.kind === cat
+  if (cat === 'amp' || cat === 'cab' || cat === 'pedal') return r.kind === cat
   if (r.kind !== 'pedal') return false
   if (cat.startsWith('group:')) return SUB_BY_ID.get(r.sub)?.group === cat.slice(6)
   return r.sub === cat
@@ -72,14 +61,14 @@ export function GearBrowser() {
   const [scroll, setScroll] = useState(0)
   const [viewH, setViewH] = useState(400)
   const [filterOpen, setFilterOpen] = useState(false)
+  const filterButton = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const request = useRef(0)
   const kind = slotKind(slot)
 
   useEffect(() => {
-    if (slot) setUi({ browseSub: defaultSub(slot) })
-    searchRef.current?.focus()
+    searchRef.current?.select()
   }, [slot])
 
   useEffect(() => {
@@ -117,11 +106,18 @@ export function GearBrowser() {
     [ix, ui.search, instrument, kind, ui.chips, fav, recents, ui.brandFilter, ui.sort],
   )
   const cat = ui.browseSub
-  const results = useMemo(() => base.filter((r) => inCategory(r, cat)), [base, cat])
+  const replacement = slot?.kind === 'replace' ? findBlock(currentPreset(getState()), slot.id) : null
+  const similar = kind === 'pedal' && replacement && !cat && !ui.search && ui.sort === 'pick'
+    ? gearTitle(replacement).sub : null
+  const results = useMemo(() => {
+    const list = base.filter(r => inCategory(r, cat))
+    // Suggest similar pedals without hiding any other category.
+    return similar ? list.sort((a, b) => Number(b.sub === similar) - Number(a.sub === similar)) : list
+  }, [base, cat, similar])
   const counts = useMemo(() => {
     const m = new Map<string, number>()
     for (const r of base) {
-      const keys = r.kind === 'pedal' ? [r.sub, `group:${SUB_BY_ID.get(r.sub)?.group}`] : [r.kind]
+      const keys = r.kind === 'pedal' ? ['pedal', r.sub, `group:${SUB_BY_ID.get(r.sub)?.group}`] : [r.kind]
       for (const k of keys) m.set(k, (m.get(k) ?? 0) + 1)
     }
     return m
@@ -142,12 +138,12 @@ export function GearBrowser() {
     }
     const s = getState()
     if (!listRef.current?.isConnected || ticket !== request.current || s.cur !== key || s.ui.slot !== slot || !s.ui.sidebar || s.ui.sideTab !== 'gear') return
-    if (A.placeGear(row.id, target) && slot) A.closeSidebar()
+    if (A.placeGear(row.id, target) && slot) A.finishSlot()
   }
 
   const step = (d: number) => {
     const i = results.findIndex((r) => r.id === active)
-    const next = results[Math.max(0, Math.min(results.length - 1, i + d))]
+    const next = results[i < 0 && d < 0 ? results.length - 1 : Math.max(0, Math.min(results.length - 1, i + d))]
     if (!next) return
     setActive(next.id)
     const top = results.indexOf(next) * ROW_H
@@ -157,7 +153,7 @@ export function GearBrowser() {
   }
 
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.nativeEvent.isComposing || (e.target as Element).closest('button')) return
+    if (e.nativeEvent.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest('button, select, .filter-pop')) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       e.stopPropagation()
@@ -171,24 +167,14 @@ export function GearBrowser() {
 
   const first = Math.max(0, Math.floor(scroll / ROW_H) - 10)
   const last = Math.min(results.length, Math.ceil((scroll + viewH) / ROW_H) + 10)
-  const nFilters = ui.brandFilter.length + (ui.sort !== 'pick' ? 1 : 0)
-  const chips: [string, string][] = [
-    ['fav', '★ 즐겨찾기'],
-    ['recent', '최근'],
-    ['caps', '실제 캡처'],
-    ['photo', '사진 노브'],
-  ]
-
-  const cats: { id: string | null; label: string; color?: string; group?: boolean }[] = [{ id: null, label: '전체' }]
-  if (kind !== 'pedal') {
-    if (kind !== 'cab') cats.push({ id: 'amp', label: '앰프', color: AMP_COLOR })
-    if (kind !== 'amp') cats.push({ id: 'cab', label: '캐비닛', color: CAB_COLOR })
+  const nFilters = ui.brandFilter.length + ui.chips.filter(c => c !== 'fav').length +
+    Number(ui.sort !== 'pick') + Number(ui.browseInstrument !== 'auto')
+  const favOnly = ui.chips.includes('fav')
+  const closeFilter = () => {
+    setFilterOpen(false)
+    filterButton.current?.focus({ preventScroll: true })
   }
-  if (!kind || kind === 'pedal')
-    for (const g of GROUPS) {
-      cats.push({ id: `group:${g.id}`, label: g.ko, group: true })
-      for (const sub of g.subs) cats.push({ id: sub, label: SUB_BY_ID.get(sub)?.ko ?? sub, color: colorOfSub(sub) })
-    }
+  const count = (id: string) => (counts.get(id) ?? 0).toLocaleString('ko-KR')
 
   return (
     <div className="gb" onKeyDown={onKey}>
@@ -197,88 +183,82 @@ export function GearBrowser() {
           <span>{slotText(slot)}</span>
           <button
             className="btn small ghost icon"
-            aria-label="자리 풀기"
-            onClick={A.clearSlot}
+            aria-label="위치 지정 취소" data-tip="위치 지정 취소" data-key="Esc"
+            onClick={A.finishSlot}
           >
             <Icon name="close" />
           </button>
         </div>
       )}
       {ui.offline && <div className="offline-band">오프라인이에요 · 받아 둔 장비만 보여요</div>}
-      <div className="side-pad">
+      <div className="library-search">
         <label className="search">
           <Icon name="search" />
           <input
             ref={searchRef}
             id="gear-search" type="search" aria-label="장비 이름, 브랜드 또는 종류로 찾기"
             className="field"
-            placeholder="장비 찾기 (이름 · 초성 · 브랜드)"
+            placeholder="장비 · 브랜드 찾기"
             value={ui.search}
             data-tip="장비 찾기"
             data-key={isMac ? '⌘F' : 'Ctrl+F'}
             onChange={(e) => {
-              setUi({ search: e.target.value, browseSub: null })
+              setUi({ search: e.target.value })
               listRef.current?.scrollTo({ top: 0 })
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') {
+              if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                 e.stopPropagation()
                 e.preventDefault()
                 if (ui.search) setUi({ search: '' })
-                else A.closeSidebar()
+                else if (slot) A.finishSlot()
+                else A.showPresets()
               }
             }}
           />
         </label>
-        <div className="gb-tools">
-          <div className="seg" role="radiogroup" aria-label="악기">
-            {(
-              [
-                ['guitar', '기타'],
-                ['bass', '베이스'],
-                ['all', '전체'],
-              ] as const
-            ).map(([v, l]) => (
-              <button key={v} role="radio" aria-checked={instrument === v} onClick={() => setUi({ browseInstrument: v === inst ? 'auto' : v })}>
-                {l}
-              </button>
-            ))}
-          </div>
-          <div className="filter-wrap">
-            <button className="btn small" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
-              필터{nFilters ? ` ${nFilters}` : ''} <Icon name="down" size={12} />
-            </button>
-            {filterOpen && rows && <FilterPopover rows={rows} onClose={() => setFilterOpen(false)} />}
-          </div>
-        </div>
-        <div className="chips">
-          {chips.map(([id, label]) => (
-            <button key={id} className="chip-btn" aria-pressed={ui.chips.includes(id)} onClick={() => setUi({ chips: ui.chips.includes(id) ? ui.chips.filter((c) => c !== id) : [...ui.chips, id] })}>
-              {label}
-            </button>
-          ))}
+        <button className="btn icon ghost" aria-pressed={favOnly} aria-label="즐겨찾는 장비만 보기" data-tip="즐겨찾는 장비만 보기"
+          onClick={() => setUi({ chips: favOnly ? ui.chips.filter(c => c !== 'fav') : [...ui.chips, 'fav'] })}>
+          <Icon name="star" fill={favOnly} />
+        </button>
+      </div>
+      <div className="gb-tools">
+        {kind === 'amp' || kind === 'cab' ? (
+          <span className="gb-kind">{kind === 'amp' ? '앰프' : '캐비닛'} · {base.length.toLocaleString('ko-KR')}</span>
+        ) : (
+          <select aria-label="장비 종류" className="field gb-kind" value={cat ?? ''} onChange={e => setUi({ browseSub: e.target.value || null })}>
+            <option value="">{kind === 'pedal' ? '모든 페달' : '모든 장비'} · {base.length.toLocaleString('ko-KR')}</option>
+            {!kind && <>
+              <option value="pedal">페달 · {count('pedal')}</option>
+              <option value="amp">앰프 · {count('amp')}</option>
+              <option value="cab">캐비닛 · {count('cab')}</option>
+            </>}
+            {GROUPS.map(g => <optgroup label={g.ko} key={g.id}>
+              <option value={'group:' + g.id}>{g.ko} 전체 · {count('group:' + g.id)}</option>
+              {g.subs.map(id => <option value={id} key={id}>{SUB_BY_ID.get(id)?.ko ?? id} · {count(id)}</option>)}
+            </optgroup>)}
+          </select>
+        )}
+        <div className="filter-wrap" onKeyDown={e => {
+          if (!filterOpen || e.key !== 'Escape' || e.nativeEvent.isComposing || e.keyCode === 229) return
+          e.preventDefault()
+          e.stopPropagation()
+          closeFilter()
+        }}>
+          <button ref={filterButton} className="btn small" aria-haspopup="dialog" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
+            <Icon name="tune" size={13} />필터{nFilters ? ' ' + nFilters : ''}
+          </button>
+          {filterOpen && rows && <FilterPopover rows={rows} onDismiss={setFilterOpen} onClose={closeFilter} />}
         </div>
       </div>
       <div className="gb-cols">
-        <div className="gb-cats" role="listbox" aria-label="종류">
-          {cats.map((c) => {
-            const n = c.id ? (counts.get(c.id) ?? 0) : base.length
-            return (
-              <button key={c.id ?? 'all'} role="option" aria-selected={cat === c.id} className={`cat${c.group ? ' group' : ''}${n ? '' : ' zero'}`} onClick={() => setUi({ browseSub: c.id })}>
-                {c.color && <span className="dot" style={{ background: c.color }} />}
-                <span className="cat-name">{c.label}</span>
-                <span className="cat-n num">{n}</span>
-              </button>
-            )
-          })}
-        </div>
         <div ref={listRef} className="gb-list" role="listbox" aria-label="장비" onScroll={(e) => setScroll(e.currentTarget.scrollTop)}>
           {!rows && <p className="side-empty faint">장비 목록을 여는 중…</p>}
           {rows && !results.length && (
             <div className="side-empty">
               <p>{ui.search ? `'${ui.search}' 없음` : '맞는 장비가 없어요'}</p>
               {ui.search && <button className="btn small" onClick={() => setUi({ search: '' })}>검색어 지우기</button>}
-              <button className="btn small" onClick={() => setUi({ chips: [], brandFilter: [], browseSub: null, browseInstrument: 'all', sort: 'pick' })}>
+              <button className="btn small" onClick={() => setUi({ chips: [], brandFilter: [], browseSub: null, browseInstrument: 'auto', sort: 'pick' })}>
                 필터 모두 끄기
               </button>
             </div>
@@ -290,6 +270,7 @@ export function GearBrowser() {
                 row={r}
                 top={(first + i) * ROW_H}
                 active={r.id === active}
+                tabStop={r.id === (active ?? results[0]?.id)}
                 fav={fav.has(r.id)}
                 onPick={(t) => void apply(r, t)}
               />
@@ -325,14 +306,14 @@ function Thumb({ id, h = 36 }: { id: string; h?: number }) {
   return <img className="thumb" src={src} onError={onError} alt="" loading="lazy" decoding="async" draggable={false} style={{ height: h }} />
 }
 
-function GearRowView({ row, top, active, fav, onPick }: { row: GearRow; top: number; active: boolean; fav: boolean; onPick: (t?: Target) => void }) {
+function GearRowView({ row, top, active, tabStop, fav, onPick }: { row: GearRow; top: number; active: boolean; tabStop: boolean; fav: boolean; onPick: (t?: Target) => void }) {
   const tapped = useRef(false)
   const sub = row.kind === 'amp' ? (VOICING_BY_ID.get(row.sub)?.ko ?? '앰프') : row.kind === 'cab' ? `캐비닛 ${row.sub}` : (SUB_BY_ID.get(row.sub)?.ko ?? '')
   return (
     <div
       role="option"
       aria-selected={active}
-      tabIndex={active || top === 0 ? 0 : -1}
+      tabIndex={tabStop ? 0 : -1}
       data-gear={row.id}
       className={`gb-row${active ? ' active' : ''}`}
       style={{ top }}
@@ -355,13 +336,10 @@ function GearRowView({ row, top, active, fav, onPick }: { row: GearRow; top: num
     >
       <Thumb id={row.id} />
       <span className="gb-text">
-        <span className="gb-brand">{row.brand}</span>
         <span className="gb-model">{row.name}</span>
+        <span className="gb-brand">{[row.brand, sub].filter(Boolean).join(' · ')}</span>
       </span>
-      <span className="gb-meta">
-        <span className="faint">{sub}</span>
-        {row.caps > 0 && <span className="faint num">캡처 {row.caps}</span>}
-      </span>
+
       <button className={`fav-btn${fav ? ' on' : ''}`} aria-label={fav ? '즐겨찾기 빼기' : '즐겨찾기'} aria-pressed={fav} tabIndex={-1} onClick={() => A.toggleFavorite(row.id)}>
         <Icon name="star" size={12} fill={fav} />
       </button>
@@ -369,17 +347,23 @@ function GearRowView({ row, top, active, fav, onPick }: { row: GearRow; top: num
   )
 }
 
-function FilterPopover({ rows, onClose }: { rows: GearRow[]; onClose: () => void }) {
+function FilterPopover({ rows, onDismiss, onClose }: {
+  rows: GearRow[]; onDismiss: (v: boolean) => void; onClose: () => void
+}) {
   const ui = useApp((s) => s.ui)
+  const inst = useApp(s => s.instrument)
+  const instrument = ui.browseInstrument === 'auto' ? inst : ui.browseInstrument
+  const chips = [['recent', '최근 사용'], ['caps', '실제 캡처'], ['photo', '사진 노브']]
   const [q, setQ] = useState('')
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    ref.current?.querySelector<HTMLInputElement>('.field')?.focus({ preventScroll: true })
     const down = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest('.filter-wrap')) onClose()
+      if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest('.filter-wrap')) onDismiss(false)
     }
     window.addEventListener('pointerdown', down, true)
     return () => window.removeEventListener('pointerdown', down, true)
-  }, [onClose])
+  }, [onDismiss])
   const brands = useMemo(() => {
     const m = new Map<string, number>()
     for (const r of rows) m.set(r.brand, (m.get(r.brand) ?? 0) + 1)
@@ -388,15 +372,31 @@ function FilterPopover({ rows, onClose }: { rows: GearRow[]; onClose: () => void
   const shown = brands.filter(([b]) => b.toLowerCase().includes(q.toLowerCase())).slice(0, 60)
   return (
     <div ref={ref} className="popover filter-pop" role="dialog" aria-label="필터">
-      <div className="pop-label">브랜드</div>
-      <input className="field" placeholder="브랜드 찾기" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
-      <div className="brand-list">
-        {shown.map(([b, n]) => (
-          <label key={b} className="check">
-            <input type="checkbox" checked={ui.brandFilter.includes(b)} onChange={() => setUi({ brandFilter: ui.brandFilter.includes(b) ? ui.brandFilter.filter((x) => x !== b) : [...ui.brandFilter, b] })} />
-            <span>{b}</span>
-            <span className="faint num">{n}</span>
-          </label>
+      <div className="filter-head">
+        <strong>필터</strong>
+        <button className="btn small ghost" onClick={() => { setQ(''); setUi({ chips: [], brandFilter: [], browseInstrument: 'auto', sort: 'pick', browseSub: null }) }}>
+          모두 끄기
+        </button>
+        <button className="btn icon small ghost" aria-label="필터 닫기" onClick={onClose}><Icon name="close" /></button>
+      </div>
+      <div className="pop-label">악기</div>
+      <div className="seg" role="radiogroup" aria-label="악기">
+        {(
+          [
+            ['guitar', '기타'],
+            ['bass', '베이스'],
+            ['all', '전체'],
+          ] as const
+        ).map(([v, l]) => (
+          <button key={v} role="radio" aria-checked={instrument === v} onClick={() => setUi({ browseInstrument: v === inst ? 'auto' : v })}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <div className="chips">
+        {chips.map(([id, label]) => (
+          <button key={id} className="chip-btn" aria-pressed={ui.chips.includes(id)}
+            onClick={() => setUi({ chips: ui.chips.includes(id) ? ui.chips.filter(c => c !== id) : [...ui.chips, id] })}>{label}</button>
         ))}
       </div>
       <div className="pop-label">정렬</div>
@@ -413,10 +413,16 @@ function FilterPopover({ rows, onClose }: { rows: GearRow[]; onClose: () => void
           </button>
         ))}
       </div>
-      <div className="pop-foot">
-        <button className="btn small ghost" onClick={() => setUi({ brandFilter: [], sort: 'pick' })}>
-          필터 모두 끄기
-        </button>
+      <div className="pop-label">브랜드</div>
+      <input className="field" aria-label="브랜드 찾기" placeholder="브랜드 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="brand-list">
+        {shown.map(([b, n]) => (
+          <label key={b} className="check">
+            <input type="checkbox" checked={ui.brandFilter.includes(b)} onChange={() => setUi({ brandFilter: ui.brandFilter.includes(b) ? ui.brandFilter.filter((x) => x !== b) : [...ui.brandFilter, b] })} />
+            <span>{b}</span>
+            <span className="faint num">{n}</span>
+          </label>
+        ))}
       </div>
     </div>
   )

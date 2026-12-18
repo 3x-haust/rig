@@ -92,7 +92,7 @@ export interface UiState {
   popover: null | 'presets' | 'metronome' | 'input' | 'sound' | 'filter' | 'foot-mode'
   sheet: Sheet
   toast: Toast | null
-  slot: Slot | null
+  slot: (Slot & { returnTo: SideTab | 'closed' }) | null
   linking: number | null
   bankView: number | null
   page: Record<string, number>
@@ -103,7 +103,7 @@ export interface UiState {
   brandFilter: string[]
   formatFilter: string[]
   sort: 'pick' | 'name' | 'brand'
-  presetFilter: 'all' | 'mine' | 'factory' | 'fav'
+  presetFilter: 'all' | 'mine' | 'fav'
   presetSearch: string
   clipNoticeShown: boolean
   dragging: string | null
@@ -143,12 +143,12 @@ export interface AppState {
 }
 
 const initialUi: UiState = {
-  sidebar: false,
+  sidebar: true,
   floor: false,
-  layoutV: 2,
+  layoutV: 3,
   details: false,
   sideTab: 'presets',
-  sideWidth: 300,
+  sideWidth: 276,
   tuner: false,
   popover: null,
   sheet: null,
@@ -164,7 +164,7 @@ const initialUi: UiState = {
   brandFilter: [],
   formatFilter: [],
   sort: 'pick',
-  presetFilter: 'factory',
+  presetFilter: 'all',
   presetSearch: '',
   clipNoticeShown: false,
   dragging: null,
@@ -245,14 +245,14 @@ export function useApp<T>(sel: (s: AppState) => T): T {
   return useSyncExternalStore(subscribe, get)
 }
 
-export function savedPreset(s: AppState, key: string): Preset | null {
+export function savedPreset(s: Pick<AppState, 'user'>, key: string): Preset | null {
   const i = keyIndex(key)
   return isFactory(key) ? (factoryAt(i) ?? null) : (s.user[i] ?? null)
 }
 
 const blanks = new Map<string, Preset>()
 
-export function presetAt(s: AppState, key: string): Preset {
+export function presetAt(s: Pick<AppState, 'user' | 'edits' | 'instrument'>, key: string): Preset {
   const p = s.edits[key] ?? savedPreset(s, key)
   if (p) return p
   let b = blanks.get(key)
@@ -279,7 +279,7 @@ export function playingPreset(s: AppState) {
   return live
 }
 
-export const isEdited = (s: AppState, key: string) => key in s.edits
+export const isEdited = (s: Pick<AppState, 'edits'>, key: string) => key in s.edits
 export const isEmptySlot = (s: AppState, key: string) => !isFactory(key) && !s.user[keyIndex(key)] && !(key in s.edits)
 
 export function selection(s: AppState, p = currentPreset(s)): string[] {

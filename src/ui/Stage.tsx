@@ -49,7 +49,7 @@ function stepPedal(block: Block, d: -1 | 1) {
   } else if (d > 0 && index === p[zone].length - 1) {
     if (zone === 'pre') A.moveTo(block.id, 'post', 0)
   } else A.moveTo(block.id, zone, index + (d < 0 ? -1 : 2))
-  requestAnimationFrame(() => document.querySelector<HTMLElement>('#stage-list [aria-pressed="true"]')?.focus({ preventScroll: true }))
+  requestAnimationFrame(() => document.querySelector<HTMLElement>('#stage-list .signal-block.primary .signal-select')?.focus({ preventScroll: true }))
 }
 
 export function Stage({ height }: { height: number }) {
@@ -93,31 +93,39 @@ export function Stage({ height }: { height: number }) {
     const active = target?.kind === 'block' && target.id === b.id
     const replacing = slot?.kind === 'replace' && slot.id === b.id
     return (
-      <button className={'signal-block' + (sel[0] === b.id ? ' primary' : '')}
+      <div className={'signal-block' + (sel[0] === b.id ? ' primary' : '')}
         data-block={b.id} data-slot={zone} data-drop={'block:' + b.id} data-on={b.on} data-replace={active || replacing}
         data-dragging={drag?.payload.kind === 'block' && drag.payload.id === b.id}
         data-loading={loading[b.id] === 'loading'} data-error={!!error}
-        aria-pressed={sel.includes(b.id)} aria-label={label + ' · ' + t.name + (b.on ? ' 켜짐' : ' 꺼짐')}
-        data-tip={error ? '소리를 다시 불러오기 · ' + t.name : [t.brand, t.name, '·', soundLabel(b)].join(' ')}
-        onPointerDown={e => { if (stomp) dragBlock(e, b) }}
-        onClick={e => {
-          e.currentTarget.focus({ preventScroll: true })
-          if (!stomp || e.detail === 0) chooseBlock(b, e)
-          if (error) { retrySound(b); resetSync() }
-        }}
-        onKeyDown={e => {
-          if (e.altKey && stomp && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-            e.preventDefault()
-            stepPedal(b, e.key === 'ArrowLeft' ? -1 : 1)
-          }
-        }}
+        data-selected={sel.includes(b.id)}
         onContextMenu={e => {
           if (!sel.includes(b.id)) A.select(b.id)
           menuFromEvent(e, blockMenu(b, zone))
         }}>
-        <span className="signal-led" aria-hidden="true" />
-        <span>{error ? '다시 받기' : label}</span>
-      </button>
+        <button className="signal-switch" role="switch" aria-checked={b.on}
+          aria-label={label + ' · ' + t.name + ' 전원'} data-tip={label + (b.on ? ' 끄기' : ' 켜기')}
+          onClick={() => A.toggleBlocks([b.id])}>
+          <span className="signal-led" aria-hidden="true" />
+          <Icon name="power" size={14} />
+        </button>
+        <button className="signal-select"
+          aria-pressed={sel.includes(b.id)} aria-label={label + ' · ' + t.name + (b.on ? ' 켜짐' : ' 꺼짐')}
+          data-tip={error ? '소리를 다시 불러오기 · ' + t.name : [t.brand, t.name, '·', soundLabel(b)].join(' ')}
+          onPointerDown={e => { if (stomp) dragBlock(e, b) }}
+          onClick={e => {
+            e.currentTarget.focus({ preventScroll: true })
+            if (!stomp || e.detail === 0) chooseBlock(b, e)
+            if (error) { retrySound(b); resetSync() }
+          }}
+          onKeyDown={e => {
+            if (e.altKey && stomp && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+              e.preventDefault()
+              stepPedal(b, e.key === 'ArrowLeft' ? -1 : 1)
+            }
+          }}>
+          {error ? '다시 받기' : label}
+        </button>
+      </div>
     )
   }
   const chain = (zone: Zone) => (

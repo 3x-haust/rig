@@ -113,6 +113,8 @@ export function ValueEntry({ def, value, onDone }: { def: ParamDef; value: numbe
       onChange={(e) => setText(e.target.value)}
       aria-label={`${def.label} 값`}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return
+        if ((e.metaKey || e.ctrlKey) && e.code === 'KeyS') return
         e.stopPropagation()
         if (e.key === 'Enter') finish(true)
         if (e.key === 'Escape') finish(false)

@@ -67,7 +67,7 @@ function watchPersist() {
     if (s.settings !== prev.settings) persist('settings')
     if (s.favorites !== prev.favorites || s.favPresets !== prev.favPresets) persist('favorites')
     if (s.recents !== prev.recents) persist('recents')
-    if (s.cur !== prev.cur || s.sel !== prev.sel || s.instrument !== prev.instrument || s.footMode !== prev.footMode || s.metronome !== prev.metronome || s.ui.sidebar !== prev.ui.sidebar || s.ui.sideTab !== prev.ui.sideTab || s.ui.sideWidth !== prev.ui.sideWidth || s.ui.browseSub !== prev.ui.browseSub || s.ui.presetFilter !== prev.ui.presetFilter) persist('session')
+    if (s.cur !== prev.cur || s.sel !== prev.sel || s.instrument !== prev.instrument || s.footMode !== prev.footMode || s.metronome !== prev.metronome || s.ui.sidebar !== prev.ui.sidebar || s.ui.floor !== prev.ui.floor || s.ui.sideWidth !== prev.ui.sideWidth || s.ui.presetFilter !== prev.ui.presetFilter) persist('session')
     prev = s
   })
   window.addEventListener('beforeunload', flushAll)

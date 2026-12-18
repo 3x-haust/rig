@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { currentPreset, getState, setUi, useApp } from '../app/store'
-import { commit } from '../app/edit'
-import { chooseTone, compareTone, toneSession, validSession, type ToneSession } from '../app/toneMatch'
+import { commit, onPresetCopy } from '../app/edit'
+import { chooseTone, compareTone, copyToneSession, toneSession, validSession, type ToneSession } from '../app/toneMatch'
 import { youtubeVideo } from '../app/youtube'
 import { type MatchMode } from '../engine/rigChoices'
 import { ToneResult } from './ToneResult'
@@ -45,6 +45,14 @@ function ReferenceToneSheet({ initial, onClose }: { initial: Source; onClose: ()
   const proposal = match?.results[index]
   const stale = !!match && !validSession(match, preset, key)
   const applied = match?.results.findIndex(r => r.rig === preset) ?? -1
+
+  useEffect(() => onPresetCopy(event => {
+    if (!session.current || busy) return
+    const moved = copyToneSession(session.current, event)
+    if (!moved) return
+    session.current = moved
+    setMatch(moved)
+  }), [busy])
 
   const changeSource = (url: string, path: string | null) => {
     session.current = null

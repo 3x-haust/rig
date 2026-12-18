@@ -27,7 +27,7 @@ function serialize(name: Persisted, s: AppState): string {
         sel: s.sel,
         instrument: s.instrument,
         footMode: s.footMode,
-        ui: { layoutV: 2, floor: s.ui.floor, sidebar: s.ui.sidebar, sideTab: s.ui.sideTab, sideWidth: s.ui.sideWidth, search: s.ui.search, browseSub: s.ui.browseSub, chips: s.ui.chips, browseInstrument: s.ui.browseInstrument, sort: s.ui.sort, presetFilter: s.ui.presetFilter },
+        ui: { layoutV: 3, floor: s.ui.floor, sidebar: s.ui.sidebar, sideWidth: s.ui.sideWidth, presetFilter: s.ui.presetFilter },
         metronome: s.metronome,
       })
     case 'settings':
@@ -108,16 +108,19 @@ export async function loadAll(factory: Preset[]) {
     cur,
     sel: session?.sel ?? {},
     instrument: current?.instrument ?? initial,
-    footMode: session?.footMode ?? 'scene',
+    footMode: session?.footMode ?? 'stomp',
     favorites: favorites?.gear ?? [],
     favPresets: favorites?.presets ?? [],
     recents: recents ?? [],
     settings: st,
     ui: {
-      ...s.ui, ...savedUi,
-      details: false, sidebar: false,
-      ...(savedUi?.layoutV === 2 ? {} : { sidebar: false, layoutV: 2 }),
-      presetFilter: session?.factoryVersion === 2 ? savedUi?.presetFilter ?? 'factory' : 'factory',
+      ...s.ui, layoutV: 3, details: false, sideTab: 'presets',
+      floor: savedUi?.floor ?? false,
+      sidebar: savedUi?.layoutV === 3 ? savedUi.sidebar ?? true : true,
+      sideWidth: savedUi?.layoutV === 3 ? savedUi.sideWidth ?? 276 : 276,
+      presetFilter: savedUi?.layoutV === 3 && (savedUi.presetFilter === 'mine' || savedUi.presetFilter === 'fav')
+        ? savedUi.presetFilter : 'all',
+      presetSearch: '',
     },
     metronome: { ...metro, bpm: synced && current ? current.tempo : metro.bpm, on: false },
   })

@@ -8,7 +8,8 @@ import type { Preset, SoundRef, Zone } from '../model/types'
 import { findBlock, presetNo } from '../model/types'
 import { persist } from './persist'
 import { currentPreset, getState, setState, setUi, displayName } from './store'
-import { firstEmptySlot, insertGear, replaceBlock, select, setSound, toast } from './actions'
+import { firstEmptySlot, insertGear, loadPreset, replaceBlock, select, setSound, toast } from './actions'
+import { resetHistory } from './edit'
 import { isTauri } from '../platform'
 
 const FORMAT: Record<string, string> = { nam: 'NAM', aidax: 'AIDA-X', proteus: 'Proteus' }
@@ -29,8 +30,11 @@ export async function importPresetText(text: string, target?: number) {
   if (slot < 0 || slot >= s.user.length) throw new Error('내 프리셋에 빈칸이 없어요')
   const user = [...s.user]
   user[slot] = p
+  resetHistory('u:' + slot)
   setState({ user })
   persist('presets', true)
+  setUi({ sidebar: true, sideTab: 'presets', presetSearch: '', presetFilter: 'all' })
+  await loadPreset('u:' + slot)
   toast(`${presetNo(`u:${slot}`)}에 가져왔어요 · ${displayName(p)}`)
 }
 
@@ -49,8 +53,7 @@ export function presetFileText(p = currentPreset(getState())) {
   return JSON.stringify({ kind: 'rig-preset', version: 1, preset: p }, null, 2)
 }
 
-export async function exportPresetDialog() {
-  const p = currentPreset(getState())
+export async function exportPresetDialog(p = currentPreset(getState())) {
   if (!isTauri) return
   const path = await save({ defaultPath: `${p.name.replace(/[\\/:*?"<>|]/g, '_')}.rigpreset`, filters: [{ name: 'RIG 프리셋', extensions: ['rigpreset'] }] })
   if (!path) return

@@ -114,6 +114,7 @@ export function SourceDrop({ id, title, hint, link, file, busy, onLink, onFile, 
               }}
               onBlur={e => e.currentTarget.value.trim() ? accept(e.currentTarget.value) : setTyping(false)}
               onKeyDown={e => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return
                 if (e.key === 'Enter') { e.preventDefault(); accept(e.currentTarget.value) }
                 if (e.key === 'Escape') { e.stopPropagation(); setTyping(false) }
               }}

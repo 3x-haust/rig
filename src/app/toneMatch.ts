@@ -1,6 +1,6 @@
 import { currentPreset, getState, selection } from './store'
 import { newGesture, select } from './actions'
-import { commit } from './edit'
+import { commit, type PresetCopy } from './edit'
 import { call } from '../engine/bridge'
 import { rigChoices, type MatchMode } from '../engine/rigChoices'
 import { waitForSounds } from '../engine/sync'
@@ -36,6 +36,15 @@ export type ToneSession = ReturnType<typeof toneSession>
 
 export function validSession(session: ToneSession, preset: Preset, key: string) {
   return session.key === key && (preset === session.source || session.results.some(r => r.rig === preset))
+}
+
+export function copyToneSession(session: ToneSession, event: PresetCopy): ToneSession | null {
+  if (!validSession(session, event.original, event.from)) return null
+  const source = event.copyOf(session.source)
+  return {
+    ...session, key: event.to, group: newGesture(), source,
+    results: session.results.map(result => ({ ...result, source, rig: event.copyOf(result.rig) })),
+  }
 }
 
 // All A/B choices for one comparison are a single undo step. Comparing a

@@ -16,7 +16,6 @@ export function UtilityBar() {
   const bpm = useApp((s) => s.metronome.bpm)
   const metroOn = useApp((s) => s.metronome.on)
   const mode = useApp((s) => s.footMode)
-  const matched = useApp(s => !!currentPreset(s).referenceTone)
   const beat = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
@@ -59,10 +58,10 @@ export function UtilityBar() {
           <span ref={beat} className="ub-beat" aria-hidden="true" />
           탭
         </button>
-        <button className="ub num ub-bpm" aria-haspopup="dialog" aria-expanded={popover === 'metronome'} data-tip="템포 · 메트로놈 설정" data-key="M" onClick={() => setUi({ popover: popover === 'metronome' ? null : 'metronome' })}>
+        <button className="ub num ub-bpm" aria-haspopup="dialog" aria-expanded={popover === 'metronome'} data-tip="템포 · 메트로놈 설정" onClick={() => setUi({ popover: popover === 'metronome' ? null : 'metronome' })}>
           {bpm} BPM
         </button>
-        <button className="ub" aria-pressed={metroOn} aria-label={metroOn ? '메트로놈 멈추기' : '메트로놈 틀기'} data-tip="메트로놈" data-key="Space" onClick={() => A.setMetronome({ on: !metroOn })}>
+        <button className="ub" aria-pressed={metroOn} aria-label={metroOn ? '메트로놈 멈추기' : '메트로놈 틀기'} data-tip="메트로놈" data-key="M · Space" onClick={() => A.setMetronome({ on: !metroOn })}>
           메트로놈
           <Icon name={metroOn ? 'stop' : 'play'} size={12} fill />
         </button>
@@ -79,9 +78,6 @@ export function UtilityBar() {
         <button className="ub" data-tip="악기 분리 · 연습실" onClick={() => setUi({ sheet: { kind: 'practice' }, popover: null })}>
           <Icon name="wave" />연습실
         </button>
-        <button className="ub" data-matched={matched} data-tip={matched ? '레퍼런스 EQ 적용 중 · 톤 맞추기' : '유튜브 링크나 음원으로 톤 맞추기'} onClick={() => setUi({ sheet: { kind: 'referenceTone' }, popover: null })}>
-          <Icon name="tune" />톤 맞추기
-        </button>
       </div>
       <button className="ub" onClick={() => setUi({ sheet: { kind: 'shortcuts' }, popover: null })}>
         <Icon name="keys" />단축키
@@ -96,11 +92,11 @@ export function UtilityBar() {
 function DelaySync() {
   const preset = useApp(currentPreset)
   const delay = preset.post.find(b => b.gear === 'boss-dd8' && b.sound?.type === 'circuit')
-  if (!delay) return null
+  if (!delay?.on) return null
   return <>
     <span className="ub-sep" />
-    <button className="ub delay-sync num" data-tip="DD-8 켜고 박자 전환 · 4분 → 점8분 → 8분" onClick={() => A.cycleDelay(delay.id)}>
-      {delay.beat && delay.values.mode === 2 ? (delay.beat === 1 ? '4분' : delay.beat === 0.75 ? '점8분' : '8분') + ' · ' + Math.round(60000 * delay.beat / preset.tempo) + ' ms' : '템포 연결'}{!delay.on && ' 꺼짐'}
+    <button className="ub delay-sync num" data-tip="DD-8 박자 전환 · 4분 → 점8분 → 8분" onClick={() => A.cycleDelay(delay.id)}>
+      딜레이 · {delay.beat && delay.values.mode === 2 ? (delay.beat === 1 ? '4분' : delay.beat === 0.75 ? '점8분' : '8분') + ' · ' + Math.round(60000 * delay.beat / preset.tempo) + ' ms' : '템포 연결'}
     </button>
   </>
 }

@@ -28,6 +28,10 @@ export function useDrag() {
   return useSyncExternalStore(subscribe, () => state)
 }
 
+export function usePresetDrop() {
+  return useSyncExternalStore(subscribe, () => state?.target?.kind === 'preset' ? state.target.key : null)
+}
+
 export const dragging = () => state
 
 function nearestGap(list: HTMLElement, x: number): Target {
@@ -110,9 +114,9 @@ export function beginDrag(e: React.PointerEvent, payload: Payload, onDrop: (t: T
     emit()
   }
   const scroll = (now: number) => {
-    if (!state || payload.kind === 'preset') return
+    if (!state) return
     const { x, y, copy } = state
-    const area = document.elementFromPoint(x, y)?.closest<HTMLElement>('#stage-list, .board-room')
+    const area = document.elementFromPoint(x, y)?.closest<HTMLElement>(payload.kind === 'preset' ? '.preset-list' : '#stage-list, .board-room')
     const dt = Math.min(32, now - last)
     last = now
     if (area) {

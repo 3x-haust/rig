@@ -11,6 +11,11 @@ const textTarget = (t: EventTarget | null) => {
   return el instanceof HTMLTextAreaElement || el.isContentEditable
 }
 
+// The two search fields are where focus lands on opening the library.
+// Accept a video link there, but always leave text edits and renaming alone.
+const librarySearch = (t: EventTarget | null) =>
+  t instanceof HTMLInputElement && (t.id === 'gear-search' || t.id === 'preset-search')
+
 const onKnob = (t: EventTarget | null) => Boolean((t as HTMLElement | null)?.closest?.('[role="slider"]'))
 
 let tDown: number | null = null
@@ -31,7 +36,10 @@ export function escape() {
   if (s.ui.popover) return setUi({ popover: null })
   if (s.ui.sheet && s.ui.sheet.kind !== 'firstRun') return setUi({ sheet: null })
   if (s.ui.linking !== null) return setUi({ linking: null })
-  if (s.ui.sidebar) return A.closeSidebar()
+  if (s.ui.slot) return A.finishSlot()
+  if (s.ui.sidebar && s.ui.sideTab === 'gear') return A.showPresets()
+  if (s.ui.presetSearch) return setUi({ presetSearch: '' })
+  if (s.ui.sidebar && s.ui.presetFilter !== 'all') return setUi({ presetFilter: 'all' })
   if (s.ui.tuner) return A.setTuner(false)
   if (selection(s).length > 1) return A.select(selection(s)[0])
   if (s.ui.details) return setUi({ details: false })
@@ -49,7 +57,7 @@ export function onKeyDown(e: KeyboardEvent) {
     runAction(id, 'key')
   }
 
-  if (e.defaultPrevented || e.isComposing) return
+  if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
   if (code === 'Space' && (e.target as HTMLElement)?.closest?.('button:focus-visible')) return
   if (k === 'F6') {
     e.preventDefault()
@@ -137,14 +145,16 @@ export function onKeyDown(e: KeyboardEvent) {
   if (getState().ui.sheet) return
 
   const knob = onKnob(e.target)
+  const popup = getState().ui.popover
+  if (popup && (popup !== 'metronome' || (code !== 'KeyM' && code !== 'Space'))) return
   if (e.shiftKey && /^Digit[1-6]$/.test(code)) return act(`rig.scene.${code.slice(5)}`)
   if (e.shiftKey) return
-  if (/^Digit[1-6]$/.test(code)) {
+  if (/^(Digit|Numpad)[1-6]$/.test(code)) {
     e.preventDefault()
     if (e.repeat) return
     const s = getState()
-    const index = Number(code.slice(5)) - 1
-    if (!s.ui.floor && currentPreset(s).scenes.some(Boolean)) return A.loadScene(index)
+    const index = Number(code.at(-1)) - 1
+    if (!s.ui.floor) return A.quickPreset(index)
     const release = A.pressFoot(index)
     if (release) {
       const up = (event: KeyboardEvent | Event) => {
@@ -160,9 +170,14 @@ export function onKeyDown(e: KeyboardEvent) {
   }
   const target = e.target as HTMLElement
   const inChain = target.closest?.('#stage-list')
-  const inList = target.closest?.('[role="listbox"], [role="menu"], [role="radiogroup"]')
-  if (getState().ui.popover) return
+  const inList = target.closest?.('[role="listbox"], [role="menu"], [role="radiogroup"], [role="grid"]')
   switch (k) {
+    case 'ArrowUp':
+    case 'ArrowDown':
+      // A pointer pick leaves no grid cell focused. Keep the two vertical
+      // directions available without taking keys from sliders or inputs.
+      if (target !== document.body) return
+      return act(k === 'ArrowUp' ? 'rig.prevPreset' : 'rig.nextPreset')
     case 'PageUp':
     case 'PageDown':
       if (knob || inList) return
@@ -178,7 +193,7 @@ export function onKeyDown(e: KeyboardEvent) {
       }
       e.preventDefault()
       A.stepBlock(k === 'Home' ? 'first' : k === 'End' ? 'last' : k === 'ArrowLeft' ? -1 : 1)
-      requestAnimationFrame(() => inChain.querySelector<HTMLElement>('.signal-block.primary')?.focus({ preventScroll: true }))
+      requestAnimationFrame(() => inChain.querySelector<HTMLElement>('.signal-block.primary .signal-select')?.focus({ preventScroll: true }))
       return
     case 'Delete':
     case 'Backspace':
@@ -193,6 +208,7 @@ export function onKeyDown(e: KeyboardEvent) {
     case 'KeyR':
       return act('rig.replace')
     case 'KeyM':
+      if (e.repeat) return
       return act('view.metronome')
     case 'KeyF':
       if (!e.repeat) setUi({ floor: !getState().ui.floor, linking: null })
@@ -243,7 +259,7 @@ export function installKeys() {
     A.copyBlocks(e, true)
   })
   document.addEventListener('paste', (e) => {
-    if (getState().ui.sheet || textTarget(document.activeElement)) return
+    if (getState().ui.sheet || (textTarget(document.activeElement) && !librarySearch(document.activeElement))) return
     const link = e.clipboardData?.getData('text/plain').trim()
     if (link && youtubeVideo(link)) {
       e.preventDefault()
@@ -251,17 +267,17 @@ export function installKeys() {
       setUi({ sheet: { kind: 'referenceTone', link }, popover: null })
       return
     }
-    A.pasteBlocks(e)
+    if (!textTarget(document.activeElement)) A.pasteBlocks(e)
   })
   document.addEventListener('dragover', e => {
-    if (getState().ui.sheet || textTarget(e.target)) return
+    if (getState().ui.sheet || (textTarget(e.target) && !librarySearch(e.target))) return
     if (e.dataTransfer?.types.some(t => t === 'text/plain' || t === 'text/uri-list')) e.preventDefault()
   })
   document.addEventListener('drop', e => {
-    if (getState().ui.sheet || textTarget(e.target) || !e.dataTransfer) return
+    if (getState().ui.sheet || (textTarget(e.target) && !librarySearch(e.target)) || !e.dataTransfer) return
     const link = e.dataTransfer.getData('text/uri-list').split(/\r?\n/).find(line => line && !line.startsWith('#'))
       ?? e.dataTransfer.getData('text/plain')
-    if (!link) return
+    if (!link || (librarySearch(e.target) && !youtubeVideo(link))) return
     e.preventDefault()
     if (youtubeVideo(link)) setUi({ sheet: { kind: 'referenceTone', link: link.trim() }, popover: null })
   })

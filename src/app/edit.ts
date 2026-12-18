@@ -31,6 +31,49 @@ export function moveHistory(keyMap: (key: string) => string) {
   bump()
 }
 
+export function resetHistory(key: string) {
+  if (stacks.delete(key)) bump()
+}
+
+export interface PresetCopy {
+  from: string
+  to: string
+  original: Preset
+  copyOf: (p: Preset) => Preset
+}
+
+const copies = new Set<(event: PresetCopy) => void>()
+
+export function onPresetCopy(listener: (event: PresetCopy) => void) {
+  copies.add(listener)
+  return () => { copies.delete(listener) }
+}
+
+// Undo and a running tone comparison share the same immutable snapshots.
+// Keep their identity intact when a factory sound becomes a user preset.
+export function saveHistory(from: string, to: string, original: Preset, copy: Preset, move: boolean) {
+  const snapshots = new Map([[original, copy]])
+  const copyOf = (p: Preset) => {
+    let converted = snapshots.get(p)
+    if (!converted) {
+      converted = { ...p, id: copy.id, name: copy.name }
+      snapshots.set(p, converted)
+    }
+    return converted
+  }
+  if (move) {
+    const edits = stacks.get(from)
+    stacks.delete(to)
+    stacks.delete(from)
+    if (edits) {
+      const adjust = (e: Entry) => ({ ...e, before: copyOf(e.before), after: copyOf(e.after) })
+      stacks.set(to, { undo: edits.undo.map(adjust), redo: edits.redo.map(adjust) })
+    }
+    bump()
+  } else resetHistory(to)
+  copies.forEach(listener => listener({ from, to, original, copyOf }))
+}
+
 const same = (a: Preset | null, b: Preset | null) => JSON.stringify(a) === JSON.stringify(b)
 
 export function writePreset(key: string, p: Preset) {

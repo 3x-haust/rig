@@ -23,11 +23,13 @@ const server = await createServer({
 try {
   const load = (name) => server.ssrLoadModule('/src/' + name + '.ts')
   globalThis.document = { getElementById: () => null }
+  globalThis.window = { setTimeout: () => 0 }
   globalThis.requestAnimationFrame = () => 0
   const { currentPreset, getState, setState, setUi } = await load('app/store')
   const { factoryPresets } = await load('model/factory')
-  const { toneSession, chooseTone, validSession } = await load('app/toneMatch')
-  const { loadPreset, loadScene, setParam, setTempo, cycleDelay, undo } = await load('app/actions')
+  const { onPresetCopy } = await load('app/edit')
+  const { toneSession, chooseTone, validSession, copyToneSession } = await load('app/toneMatch')
+  const { loadPreset, loadScene, setParam, setTempo, cycleDelay, undo, savePreset } = await load('app/actions')
   const { factoryKey, presetNo } = await load('model/types')
   const factory = await factoryPresets()
   assert.equal(factory.length, 12)
@@ -121,6 +123,28 @@ try {
   assert(!chooseTone(session, one))
   assert.equal(current(), group[1])
   assert(!validSession(session, source, 'u:1'))
+  setState({ cur: factoryKey(0), user: [null, null], edits: {} })
+  const comparison = { ...toneSession(), results: [one, two] }
+  assert(chooseTone(comparison, two))
+  let savedSession
+  const stop = onPresetCopy(event => {
+    savedSession = copyToneSession(comparison, event)
+    assert.equal(copyToneSession(session, event), null)
+  })
+  savePreset()
+  stop()
+  const saved = current()
+  assert.equal(savedSession.key, 'u:0')
+  assert.equal(savedSession.results[1].rig, saved)
+  assert(!chooseTone(comparison, one))
+  assert(chooseTone(savedSession, savedSession.results[0]))
+  assert.equal(current().id, saved.id)
+  assert.equal(current().name, saved.name)
+  undo()
+  assert.equal(current(), saved)
+  assert(chooseTone(savedSession))
+  assert.equal(current().id, saved.id)
+  assert.deepEqual(current().pre, group[0].pre)
   console.log('All worship scenes, tempo divisions, manual override, direct A/B sound changes and stale results passed.')
 } finally {
   await server.close()

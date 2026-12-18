@@ -270,6 +270,8 @@ function Foot({ c, short, naming, onNamed }: { c: Cell; short: boolean; naming: 
             defaultValue={c.big}
             maxLength={12}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return
+              if ((e.metaKey || e.ctrlKey) && e.code === 'KeyS') return
               e.stopPropagation()
               if (e.key === 'Enter') onNamed((e.target as HTMLInputElement).value.trim())
               if (e.key === 'Escape') onNamed(null)

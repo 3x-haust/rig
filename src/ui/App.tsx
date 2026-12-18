@@ -60,9 +60,7 @@ export function computeLayout(W: number, H: number, ui: { sidebar: boolean; side
   const available = H - title - top - util - ban
   const floor = !ui.floor ? 0 : available >= 880 ? 168 : available >= 690 ? 140 : 64
   const playH = available - floor
-  const side = ui.sidebar
-    ? Math.max(320, Math.min(420, W - 640, ui.sideWidth === 300 ? 360 : ui.sideWidth))
-    : Math.round(Math.min(268, Math.max(218, W * 0.205)))
+  const side = ui.sidebar ? Math.round(Math.max(232, Math.min(420, W - 720, ui.sideWidth))) : 0
   const mainW = W - side
   const stageH = 48
   const editH = Math.round(Math.max(240, Math.min(470, (playH - stageH) * 0.53)))

@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { playingPreset, isEdited, presetAt, savedPreset, selection, setUi, useApp } from '../app/store'
+import { useRef } from 'react'
+import { playingPreset, isEdited, savedPreset, selection, setUi, useApp } from '../app/store'
 import * as A from '../app/actions'
 import { blockParams, gearTitle, pedalNames, valueOf } from '../gear/model'
-import { BANK, bankKey, findBlock, isStock, presetNo, slotOf, stompsOf, type Block, type Preset } from '../model/types'
+import { findBlock, slotOf, stompsOf, type Block } from '../model/types'
 import { inertReason } from '../gear/params'
 import { Stage, blockMenu } from './Stage'
 import { Sidebar } from './Sidebar'
@@ -16,105 +16,9 @@ import { Icon } from './Icon'
 import type { Layout } from './App'
 import '../styles/play.css'
 
-const sounds = {
-  guitar: ['맑은 클린', '점8분 딜레이', '가벼운 크런치', '두꺼운 오버드라이브', '선명한 리드', '긴 잔향의 스웰'],
-  bass: ['둥글고 깊은 저음', '부드러운 핑거 톤', '또렷한 8비트', '거친 드라이브', '앞으로 나오는 필인', '공간감 있는 코러스'],
-}
-
-function ToneList() {
-  const instrument = useApp((s) => s.instrument)
-  const cur = useApp((s) => s.cur)
-  const list = useRef<HTMLDivElement>(null)
-  const { user, edits } = useApp((s) => ({ user: s.user, edits: s.edits }))
-  const mine = useMemo(() => {
-    const keys = user.flatMap((p, i) => {
-      const key = 'u:' + i
-      return (edits[key] ?? p)?.instrument === instrument ? [key] : []
-    })
-    if (!isStock(cur) && !keys.includes(cur)) keys.unshift(cur)
-    return keys
-  }, [user, edits, instrument, cur])
-  useEffect(() => {
-    list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [cur])
-  return (
-    <nav className="tones" aria-label="프리셋" ref={list}>
-      <h2>기본 프리셋</h2>
-      {Array.from({ length: BANK }, (_, i) => {
-        const key = bankKey(instrument, i)
-        return <ToneRow key={key} id={key} hint={sounds[instrument][i]} />
-      })}
-      {mine.length > 0 && (
-        <>
-          <h2>내 프리셋</h2>
-          {mine.map((k) => (
-            <ToneRow key={k} id={k} />
-          ))}
-        </>
-      )}
-    </nav>
-  )
-}
-
-function ToneRow({ id, hint }: { id: string; hint?: string }) {
-  const preset = useApp((s) => presetAt(s, id))
-  const selected = useApp((s) => s.cur === id)
-  const changed = useApp((s) => isEdited(s, id))
-  return (
-    <button
-      className="tone-row"
-      aria-current={selected}
-      onKeyDown={(e) => {
-        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-        e.preventDefault()
-        const rows = Array.from(e.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('.tone-row'))
-        const index = rows.indexOf(e.currentTarget)
-        const row = rows[(index + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]
-        row.focus()
-        row.click()
-      }}
-      onClick={() => void A.loadPreset(id)}
-    >
-      <span className="tone-number">{presetNo(id)}</span>
-      <span className="tone-info">
-        <strong>{preset.name}</strong>
-        {hint && <small>{hint}</small>}
-      </span>
-      {changed && <i aria-label="수정됨" />}
-    </button>
-  )
-}
-
 function inspect(b: Block) {
   A.select(b.id)
   setUi({ details: true, popover: null })
-}
-
-function SceneKeys({ p }: { p: Preset }) {
-  const i = p.scene
-  const scene = i == null ? null : p.scenes[i]
-  const match = scene && stompsOf(p).every((b) => !(b.id in scene) || b.on === scene[b.id])
-  if (!p.scenes.some(Boolean)) return null
-  return (
-    <section className="scene-keys" aria-label="연주 장면">
-      <h2>장면{!match && <small>직접 설정</small>}</h2>
-      <div>
-        {p.scenes.map((sc, n) => (
-          <button
-            key={n}
-            disabled={!sc}
-            data-index={n}
-            aria-pressed={!!match && i === n}
-            aria-keyshortcuts={String(n + 1)}
-            onClick={() => A.loadScene(n)}
-          >
-            <span>{n + 1}</span>
-            <strong>{sc ? p.sceneNames[n] || '장면 ' + (n + 1) : '비어 있음'}</strong>
-          </button>
-        ))}
-      </div>
-    </section>
-  )
 }
 
 function Dial({ block, role, label, size }: { block: Block; role: string; label: string; size: number }) {
@@ -206,6 +110,7 @@ export function Play({ layout }: { layout: Layout }) {
   const p = useApp(playingPreset)
   const sel = useApp(selection)
   const sidebar = useApp(s => s.ui.sidebar)
+  const pickingSlot = useApp(s => s.ui.slot !== null)
   const details = useApp(s => s.ui.details) || sel.length > 1
   const tuner = useApp(s => s.ui.tuner)
   const { amp } = p
@@ -222,34 +127,26 @@ export function Play({ layout }: { layout: Layout }) {
   const title = gearTitle(device)
   const label = zone === 'amp' ? '앰프' : zone === 'cab' ? '캐비닛' : pedalNames[device.caption ?? device.gear] ?? device.caption ?? title.subKo
   const canRestore = useApp(s => isEdited(s, s.cur) && !!savedPreset(s, s.cur))
-  // A slot pick closes the library immediately. The second click of a double
-  // click can land on a completely different preset at the same coordinates.
+  // Inserting a pedal can uncover another gear row or a preset under the
+  // pointer. The second half of a double click still belongs to the first one.
   const lastPick = useRef<{ x: number; y: number; at: number } | null>(null)
   const guardPick = (e: React.MouseEvent) => {
     if (e.button !== 0 || (e.type === 'click' && !e.detail)) return
     const hit = e.target as Element
-    if (sidebar && e.type === 'click' && hit.closest('[data-gear]') && !hit.closest('.fav-btn')) {
-      lastPick.current = { x: e.clientX, y: e.clientY, at: e.timeStamp }
-      return
-    }
     const pick = lastPick.current
-    if (!pick || sidebar) return
-    if (e.timeStamp - pick.at > 450 || Math.hypot(e.clientX - pick.x, e.clientY - pick.y) > 6) {
-      lastPick.current = null
+    if (pick && e.timeStamp - pick.at <= 450 && Math.hypot(e.clientX - pick.x, e.clientY - pick.y) <= 6) {
+      e.preventDefault()
+      e.stopPropagation()
       return
     }
-    e.preventDefault()
-    e.stopPropagation()
+    lastPick.current = pickingSlot && e.type === 'click' && hit.closest('[data-gear]') && !hit.closest('.fav-btn')
+      ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null
   }
   return (
     <main className="play" aria-label="페달보드와 장비" onPointerDownCapture={guardPick} onClickCapture={guardPick}
-      style={{ height: layout.playH, gridTemplateColumns: layout.side + 'px minmax(0, 1fr)' }}>
-      {sidebar ? <Sidebar layout={layout} /> : (
-        <aside id="region-side" className="play-library">
-          <ToneList />
-          <SceneKeys p={p} />
-        </aside>
-      )}
+      onPointerLeave={() => { lastPick.current = null }}
+      style={{ height: layout.playH, gridTemplateColumns: sidebar ? layout.side + 'px minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
+      {sidebar && <Sidebar layout={layout} />}
       <div className="console" data-compact={layout.mainW < 850} data-narrow={layout.mainW < 970}>
         <Stage height={layout.stageH} />
         {details ? <Editor layout={layout} /> : (

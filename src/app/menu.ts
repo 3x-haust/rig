@@ -67,7 +67,7 @@ export function buildMenu(s: AppState): Node[] {
         it('edit.delete', '빼기', undefined, { hint: isMac ? '⌫' : 'Delete', enabled: stomp }),
         it('edit.selectAll', '모두 고르기', 'CmdOrCtrl+A', { enabled: stompsOf(p).length > 0 }),
         'sep',
-        it('edit.find', '장비 찾기', 'CmdOrCtrl+F'),
+        it('edit.find', '목록에서 찾기', 'CmdOrCtrl+F'),
       ],
     },
     {
@@ -194,6 +194,8 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
   const now = performance.now()
   if (lastRun.id === id && lastRun.from !== from && now - lastRun.at < 80) return
   lastRun = { id, at: now, from }
+  if ((id === 'file.save' || id === 'file.saveAs') && document.activeElement instanceof HTMLInputElement &&
+    document.activeElement.matches('.knob-entry, .preset-rename, .strip-name')) document.activeElement.blur()
   const s = getState()
   const p = currentPreset(s)
   const sel = selection(s, p)
@@ -247,14 +249,13 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
     case 'edit.selectAll':
       return A.selectAll()
     case 'edit.find':
-      setUi({ sidebar: true, sideTab: 'gear' })
-      return requestAnimationFrame(() => (document.getElementById('gear-search') as HTMLInputElement | null)?.select())
+      return A.focusSearch()
     case 'view.sidebar':
       return s.ui.sidebar ? A.closeSidebar() : setUi({ sidebar: true })
     case 'view.presets':
       return A.showPresets()
     case 'view.gear':
-      return setUi({ sidebar: true, sideTab: 'gear' })
+      return A.focusSearch('gear')
     case 'view.tuner':
       return A.setTuner(!s.ui.tuner)
     case 'view.metronome':

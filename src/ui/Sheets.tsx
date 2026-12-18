@@ -419,7 +419,7 @@ function SaveAs({ factory }: { factory: boolean }) {
             onKeyDown={(e) => {
               e.stopPropagation()
               if (e.nativeEvent.isComposing || e.keyCode === 229) return
-              if (e.key === 'Enter' && !overwrite && slot >= 0) A.saveAs(slot, name)
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229 && !overwrite && slot >= 0) A.saveAs(slot, name)
               if (e.key === 'Escape') setUi({ sheet: null })
             }}
           />
@@ -452,7 +452,9 @@ const SHORTCUTS: [string, [string, string][]][] = [
       ['새 프리셋으로 저장', `${SH}${M}S`],
       ['새 프리셋', `${M}N`],
       ['프리셋 이동', '← →'],
-      ['장면 전환', '1–6'],
+      ['목록에 표시된 프리셋 바로 선택', '1–6'],
+      ['프리셋 목록에서 이동', '↑ ↓'],
+      ['내 프리셋 이름 바꾸기', '두 번 클릭 · F2'],
       ['이전/다음 프리셋', `${M}↑ / ${M}↓ · PgUp / PgDn`],
       ['가져오기 · 내보내기', `${M}O · ${M}E`],
     ],
@@ -491,7 +493,7 @@ const SHORTCUTS: [string, [string, string][]][] = [
     [
       ['사이드바', isMac ? '⌃⌘S' : 'Ctrl+B'],
       ['프리셋 · 장비', `${M}1 · ${M}2`],
-      ['장비 찾기', `${M}F`],
+      ['열린 목록에서 찾기', `${M}F`],
       ['크게 · 작게 · 원래 크기', `${M}= · ${M}− · ${M}0`],
       ['구역 돌기', 'F6 · Shift+F6'],
       ['설정', `${M},`],

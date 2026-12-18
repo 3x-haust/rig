@@ -4,12 +4,12 @@ import levels from './worship-bass-levels.json'
 import { WORSHIP } from './worship'
 
 export const BASS_WORSHIP = [
-  { name: 'VELVET LOW', eq: [-1.5, 0.8, -1.5, -0.7, 0.6, -1.4, -3], cutoff: 3600, low: 34, drive: 1.7, blend: 1.8, mid: 4.9, attack: 3.4 },
-  { name: 'SILK POCKET', eq: [-1, 0.4, -1.8, -0.5, 1.2, 0.5, -2], cutoff: 4600, low: 36, drive: 2.1, blend: 2.2, mid: 5.2, attack: 4.2 },
-  { name: 'PULSE 8', eq: [-1.8, 0, -1.2, 0.4, 1.4, 1, -1.5], cutoff: 5900, low: 42, drive: 2.8, blend: 2.4, mid: 5.5, attack: 5.4 },
-  { name: 'AMBER GRIT', eq: [-1.5, 0.6, -1.5, -0.6, 1, -0.8, -2.5], cutoff: 5300, low: 38, drive: 3.2, blend: 3.1, mid: 5.1, attack: 4.6 },
-  { name: 'NOVA FILL', eq: [-1.2, 0, -1.4, 0.3, 1.6, 0.5, -1.5], cutoff: 6200, low: 38, drive: 2.6, blend: 2.5, mid: 5.4, attack: 4.8 },
-  { name: 'TIDAL AIR', eq: [-1.5, 0.5, -1.3, -0.7, 0.3, -1.8, -3], cutoff: 3900, low: 33, drive: 1.5, blend: 1.7, mid: 4.8, attack: 3.2 },
+  { name: 'VELVET LOW', eq: [-1.5, 1.1, 0, -0.1, 0.6, -1.4, -3], cutoff: 3600, low: 34, drive: 1.7, blend: 1.8, mid: 4.9, attack: 3.4 },
+  { name: 'SILK POCKET', eq: [-1, 0.7, -0.3, 0.1, 1.2, 0.5, -2], cutoff: 4600, low: 36, drive: 2.1, blend: 2.2, mid: 5.2, attack: 4.2 },
+  { name: 'PULSE 8', eq: [-1.8, 0.3, 0.3, 1, 1.4, 1, -1.5], cutoff: 5900, low: 42, drive: 2.8, blend: 2.4, mid: 5.5, attack: 5.4 },
+  { name: 'AMBER GRIT', eq: [-1.5, 0.9, 0, 0, 1, -0.8, -2.5], cutoff: 5300, low: 38, drive: 3.2, blend: 3.1, mid: 5.1, attack: 4.6 },
+  { name: 'NOVA FILL', eq: [-1.2, 0.3, 0.1, 0.9, 1.6, 0.5, -1.5], cutoff: 6200, low: 38, drive: 2.6, blend: 2.5, mid: 5.4, attack: 4.8 },
+  { name: 'TIDAL AIR', eq: [-1.5, 0.8, 0.2, -0.1, 0.3, -1.8, -3], cutoff: 3900, low: 33, drive: 1.5, blend: 1.7, mid: 4.8, attack: 3.2 },
 ]
 export const bassGear = ['mxr-m87','darkglass-microtubes-b7k','boss-geb7','boss-ceb3','amp:ampeg-svt-cl','cab:ampeg-svt-810e']
 export const bassParts = ['전주', '벌스', '리듬', '후렴', '필인', '기도']

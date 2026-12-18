@@ -8,7 +8,7 @@ import type { Preset, SoundRef, Zone } from '../model/types'
 import { findBlock, presetNo } from '../model/types'
 import { persist } from './persist'
 import { currentPreset, getState, setState, setUi, displayName } from './store'
-import { firstEmptySlot, insertGear, replaceBlock, setSound, toast } from './actions'
+import { firstEmptySlot, insertGear, replaceBlock, select, setSound, toast } from './actions'
 import { isTauri } from '../platform'
 
 const FORMAT: Record<string, string> = { nam: 'NAM', aidax: 'AIDA-X', proteus: 'Proteus' }
@@ -62,12 +62,18 @@ export async function loadGearDialog() {
   if (!isTauri) return
   const paths = await open({ multiple: true, filters: [{ name: '캡처·IR', extensions: ['nam', 'json', 'aidax', 'wav'] }] })
   if (!paths) return
-  await dropFiles((Array.isArray(paths) ? paths : [paths]).map(String), null)
+  await dropFiles((Array.isArray(paths) ? paths : [paths]).map(String), { kind: 'side' })
 }
 
 export type DropTarget = { kind: 'block'; id: string } | { kind: 'gap'; zone: Zone; at: number } | { kind: 'side' } | null
 
 export async function dropFiles(paths: string[], target: DropTarget) {
+  const key = getState().cur
+  if (paths.length === 1 && /\.(mp3|flac|ogg|m4a|mp4)$/i.test(paths[0])) {
+    setUi({ sheet: { kind: 'referenceTone', file: paths[0] }, popover: null })
+    return
+  }
+  let offset = 0
   for (const path of paths) {
     const ext = path.split('.').pop()?.toLowerCase() ?? ''
     if (ext === 'txp') {
@@ -86,9 +92,15 @@ export async function dropFiles(paths: string[], target: DropTarget) {
       toast('읽을 수 없는 파일이에요')
       continue
     }
-    let f: ImportedFile
+    let f: ImportedFile | null
     try {
-      f = await call('library_import', { path })
+      const cab = target?.kind === 'block' && target.id === currentPreset(getState()).cab.id
+      const skipAudio = ext === 'wav' && paths.length === 1 && !cab && target?.kind !== 'side'
+      f = await call('library_import', { path, skipAudio })
+      if (!f) {
+        if (getState().cur === key) setUi({ sheet: { kind: 'referenceTone', file: path }, popover: null })
+        return
+      }
     } catch (e) {
       toast(`가져오지 못했어요 · ${String(e)}`)
       continue
@@ -101,6 +113,7 @@ export async function dropFiles(paths: string[], target: DropTarget) {
       }
       continue
     }
+    if (getState().cur !== key) return
     const p = currentPreset(getState())
     if (f.kind === 'ir' || f.kind === 'audio') {
       setSound(p.cab.id, undefined, `file:${f.path}|${f.name.replace(/\.wav$/i, '')}`)
@@ -114,11 +127,16 @@ export async function dropFiles(paths: string[], target: DropTarget) {
     }
     if (target?.kind === 'block') {
       const b = findBlock(p, target.id)
-      if (b) setSound(b.id, sound)
+      if (b === p.cab) {
+        toast('캐비닛에는 WAV 형식의 IR을 놓아 주세요')
+      } else if (b) {
+        setSound(b.id, sound)
+        select(b.id)
+      }
       continue
     }
     if (target?.kind === 'gap') {
-      insertGear(BOX_PEDAL, target.zone, target.at, sound)
+      insertGear(BOX_PEDAL, target.zone, target.at + offset++, sound)
       continue
     }
     setUi({ sheet: { kind: 'dropWhere', paths: [f.path] } })

@@ -1,273 +1,174 @@
-import { memo, useLayoutEffect, useRef } from 'react'
+import { Fragment, useLayoutEffect, useRef } from 'react'
 import * as A from '../app/actions'
-import { currentPreset, getState, selection, setUi, useApp } from '../app/store'
-import { captionName, gearInfo, gearTitle, soundLabel } from '../gear/model'
+import { currentPreset, getState, playingPreset, selection, setUi, useApp } from '../app/store'
+import { captionName, gearTitle, pedalNames, soundLabel } from '../gear/model'
 import { retrySound } from '../engine/resolve'
-import { MAX_POST, MAX_PRE, type Block, type Preset, type Zone } from '../model/types'
-import { kindOf } from '../gear/catalog'
+import { resetSync } from '../engine/sync'
+import { zoneMax } from '../model/ops'
+import { slotOf, type Block, type Slot, type Zone } from '../model/types'
 import { isMac } from '../platform'
-import { PhotoGear } from './PhotoGear'
 import { menuFromEvent, type MenuItem } from './ContextMenu'
-import { beginDrag, useDrag, type Target } from './drag'
+import { beginDrag, useDrag } from './drag'
 import { Icon } from './Icon'
 
-const PAD = 16
-const GAP = 38
-const IO = 40
-const LABEL = 28
-const CAPTION = 38
-const MIN_W = 88
-const EMPTY_W = 132
-
-interface Item {
-  kind: 'block' | 'empty'
-  block?: Block
-  zone: 'pre' | 'amp' | 'cab' | 'post'
-  w: number
-  h: number
+export function chooseBlock(block: Block, e?: React.MouseEvent | React.PointerEvent) {
+  const s = getState()
+  const p = currentPreset(s)
+  const add = isMac ? e?.metaKey : e?.ctrlKey
+  const zone = slotOf(p, block.id)
+  if (s.ui.linking !== null) {
+    if (zone !== 'pre' && zone !== 'post') return
+    const cur = p.stomps[s.ui.linking] ?? []
+    const ids = cur.includes(block.id) ? cur.filter(x => x !== block.id) : [...cur, block.id]
+    return A.linkFoot(s.ui.linking, e?.shiftKey || add ? ids : [block.id])
+  }
+  A.clearSlot()
+  A.select(block.id, e?.shiftKey ? 'range' : add ? 'add' : 'set')
+  setUi({ popover: null, ...(zone === 'cab' ? { details: true } : {}) })
 }
 
-export interface Row {
-  items: Item[]
+export function dragBlock(e: React.PointerEvent, block: Block) {
+  const choose = () => chooseBlock(block, e)
+  if (getState().ui.linking !== null) {
+    if (e.button === 0) choose()
+    return
+  }
+  beginDrag(e, { kind: 'block', id: block.id, gear: block.gear, label: captionName(block) }, (target, copy) => {
+    if (target?.kind === 'remove') A.removeSelected([block.id])
+    if (target?.kind === 'gap') A.moveTo(block.id, target.zone, target.at, copy)
+  }, choose)
 }
 
-function sizeOf(b: Block, zone: Item['zone']): { w: number; h: number } {
-  const g = gearInfo(b.gear)
-  const w = g?.widthIn ?? 2.9
-  const h = g?.heightIn ?? 4.9
-  if (zone === 'amp') return { w: (w * 4.2) / h, h: 4.2 }
-  if (zone === 'cab') return { w: (w * 5.4) / h, h: 5.4 }
-  if (h > 6) return { w: (w * 6) / h, h: 6 }
-  return { w, h }
+function stepPedal(block: Block, d: -1 | 1) {
+  const p = currentPreset(getState())
+  const zone = slotOf(p, block.id)
+  if (zone !== 'pre' && zone !== 'post') return
+  const index = p[zone].findIndex(b => b.id === block.id)
+  if (d < 0 && index === 0) {
+    if (zone === 'post') A.moveTo(block.id, 'pre', p.pre.length)
+  } else if (d > 0 && index === p[zone].length - 1) {
+    if (zone === 'pre') A.moveTo(block.id, 'post', 0)
+  } else A.moveTo(block.id, zone, index + (d < 0 ? -1 : 2))
+  requestAnimationFrame(() => document.querySelector<HTMLElement>('#stage-list [aria-pressed="true"]')?.focus({ preventScroll: true }))
 }
 
-export function stageLayout(p: Preset, W: number, H: number) {
-  const pre: Item[] = p.pre.length ? p.pre.map((b) => ({ kind: 'block', block: b, zone: 'pre', ...sizeOf(b, 'pre') })) : [{ kind: 'empty', zone: 'pre', w: 0, h: 0 }]
-  const core: Item[] = [
-    { kind: 'block', block: p.amp, zone: 'amp', ...sizeOf(p.amp, 'amp') },
-    { kind: 'block', block: p.cab, zone: 'cab', ...sizeOf(p.cab, 'cab') },
-    ...p.post.map((b): Item => ({ kind: 'block', block: b, zone: 'post', ...sizeOf(b, 'post') })),
-  ]
-  const all = [...pre, ...core]
-  const maxH = Math.max(...all.map((it) => it.h))
-  const room = W - PAD * 2 - IO * 2
-  const ppi = Math.min(26, Math.max(48, H - LABEL - CAPTION - 14) / maxH)
-  const occupied = (min: number) => all.reduce((sum, item) => sum + (item.kind === 'empty' ? EMPTY_W : Math.max(min, item.w * ppi + 16)), 0)
-  const gap = Math.max(26, Math.min(GAP, Math.floor((room - occupied(MIN_W)) / (all.length + 1))))
-  let minW = 112
-  while (minW > 68 && occupied(minW) + gap * (all.length + 1) > room) minW -= 2
-  return { ppi, gap, minW, rows: [{ items: all }] as Row[] }
-}
-
-const ZONE_LABEL: Record<Item['zone'], string> = { pre: '앰프 앞', amp: '앰프 · 캐비닛', cab: '', post: '앰프 뒤' }
-
-export function Stage({ width, height }: { width: number; height: number }) {
-  const p = useApp((s) => currentPreset(s))
-  const sel = useApp((s) => selection(s))
-  const audition = useApp((s) => s.ui.audition)
-  const linking = useApp((s) => s.ui.linking)
-  const status = useApp((s) => s.engine.loading)
+export function Stage({ height }: { height: number }) {
+  const preset = useApp(playingPreset)
+  const sel = useApp(selection)
+  const linking = useApp(s => s.ui.linking)
+  const errors = useApp(s => s.engine.errors)
+  const loading = useApp(s => s.engine.loading)
+  const slot = useApp(s => s.ui.slot)
   const drag = useDrag()
-  const { ppi, rows, minW, gap } = stageLayout(p, width, height)
-  const preFull = p.pre.length >= MAX_PRE
-  const postFull = p.post.length >= MAX_POST
-  const listRef = useRef<HTMLDivElement>(null)
-
-  const primary = sel[0]
-  const geometry = rows[0].items.map((item) => item.w).join(',')
-  useLayoutEffect(() => {
-    const list = listRef.current
-    const el = list?.querySelector<HTMLElement>('.blk.primary')
-    if (!list || !el) return
-    const box = el.getBoundingClientRect()
-    const bounds = list.getBoundingClientRect()
-    const pad = gap + 12
-    if (box.left < bounds.left + pad) list.scrollLeft += box.left - bounds.left - pad
-    else if (box.right > bounds.right - pad) list.scrollLeft += box.right - bounds.right + pad
-  }, [primary, width, height, gap, geometry])
-
   const target = drag?.target
-  const gapActive = (zone: Zone, at: number) => target?.kind === 'gap' && target.zone === zone && target.at === at
+  const list = useRef<HTMLDivElement>(null)
+  const order = [...preset.pre, ...preset.post].map(b => b.id).join(',')
+  useLayoutEffect(() => {
+    list.current?.querySelector('.signal-block.primary')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [sel, order])
 
-  const renderGap = (zone: Zone | null, at: number, key: string, h: number) => {
-    const full = zone === 'pre' ? preFull : zone === 'post' ? postFull : true
-    if (!zone)
-      return (
-        <div key={key} className="gap fixed" style={{ height: h }}>
-          <span className="cable" />
-        </div>
-      )
+  const gap = (zone: Zone, at: number) => {
+    const full = preset[zone].length >= zoneMax(zone)
+    const active = target?.kind === 'gap' && target.zone === zone && target.at === at
+    const open = slot?.kind === 'insert' && slot.zone === zone && slot.at === at
+    const label = (zone === 'pre' ? '앰프 앞 ' : '앰프 뒤 ') + (at + 1) + '번째에 넣기'
+    const insert = () => A.openSlot({ kind: 'insert', zone, at })
     return (
-      <div
-        key={key}
-        className={`gap${gapActive(zone, at) ? ' drop' : ''}${full ? ' full' : ''}`}
-        style={{ height: h }}
-        data-gap={`${zone}:${at}`}
-        data-drop={`gap:${zone}:${at}`}
-        data-full={full}
-        onContextMenu={(e) =>
-          menuFromEvent(e, [
-            { label: '여기에 넣기…', disabled: full, run: () => A.openSlot({ kind: 'insert', zone, at }) },
-            { label: '붙여넣기', disabled: !A.hasClip() || full, run: () => A.pasteAt(zone, at) },
-          ])
-        }
-      >
-        <span className="cable" />
-        <button
-          className="gap-add"
-          aria-label={`${zone === 'pre' ? '앰프 앞' : '앰프 뒤'} ${at + 1}번째에 넣기`}
-          data-tip={full ? (zone === 'pre' ? '앰프 앞은 12개까지' : '앰프 뒤는 8개까지') : '여기에 넣기'}
-          data-key={full ? undefined : 'I'}
-          disabled={full}
-          onClick={() => A.openSlot({ kind: 'insert', zone, at })}
-        >
-          <Icon name="plus" size={15} />
-        </button>
-      </div>
+      <button className="signal-gap" data-gap={zone + ':' + at} data-drop={'gap:' + zone + ':' + at}
+        data-active={active || open} aria-label={label} data-tip={full ? '자리가 가득 찼어요' : label}
+        disabled={full} onClick={insert} onContextMenu={e => menuFromEvent(e, [
+          { label: '여기에 넣기…', disabled: full, run: insert },
+          { label: '붙여넣기', disabled: full || !A.hasClip(), run: () => A.pasteAt(zone, at) },
+        ])}>
+        <Icon name="plus" size={13} />
+      </button>
     )
   }
 
+  const chip = (b: Block, zone: Slot) => {
+    const stomp = zone === 'pre' || zone === 'post'
+    const t = gearTitle(b)
+    const label = zone === 'amp' ? '앰프' : zone === 'cab' ? '캐비닛' : pedalNames[b.caption ?? b.gear] ?? captionName(b)
+    const error = errors[b.id] || loading[b.id] === 'error'
+    const active = target?.kind === 'block' && target.id === b.id
+    const replacing = slot?.kind === 'replace' && slot.id === b.id
+    return (
+      <button className={'signal-block' + (sel[0] === b.id ? ' primary' : '')}
+        data-block={b.id} data-slot={zone} data-drop={'block:' + b.id} data-on={b.on} data-replace={active || replacing}
+        data-dragging={drag?.payload.kind === 'block' && drag.payload.id === b.id}
+        data-loading={loading[b.id] === 'loading'} data-error={!!error}
+        aria-pressed={sel.includes(b.id)} aria-label={label + ' · ' + t.name + (b.on ? ' 켜짐' : ' 꺼짐')}
+        data-tip={error ? '소리를 다시 불러오기 · ' + t.name : [t.brand, t.name, '·', soundLabel(b)].join(' ')}
+        onPointerDown={e => { if (stomp) dragBlock(e, b) }}
+        onClick={e => {
+          e.currentTarget.focus({ preventScroll: true })
+          if (!stomp || e.detail === 0) chooseBlock(b, e)
+          if (error) { retrySound(b); resetSync() }
+        }}
+        onKeyDown={e => {
+          if (e.altKey && stomp && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+            e.preventDefault()
+            stepPedal(b, e.key === 'ArrowLeft' ? -1 : 1)
+          }
+        }}
+        onContextMenu={e => {
+          if (!sel.includes(b.id)) A.select(b.id)
+          menuFromEvent(e, blockMenu(b, zone))
+        }}>
+        <span className="signal-led" aria-hidden="true" />
+        <span>{error ? '다시 받기' : label}</span>
+      </button>
+    )
+  }
+  const chain = (zone: Zone) => (
+    <>
+      {preset[zone].map((b, i) => <Fragment key={b.id}>{gap(zone, i)}{chip(b, zone)}</Fragment>)}
+      {gap(zone, preset[zone].length)}
+    </>
+  )
   return (
-    <div
-      id="region-stage"
-      className={`stage${linking !== null ? ' linking' : ''}`}
-      onContextMenu={(e) =>
-        menuFromEvent(e, [
-          { label: '붙여넣기', disabled: !A.hasClip(), run: () => A.pasteBlocks() },
-          { label: '페달 넣기…', disabled: preFull, run: () => A.openSlot({ kind: 'insert', zone: 'pre', at: p.pre.length }) },
-          { label: '모두 고르기', run: () => A.selectAll() },
-        ])
-      }
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget && getState().ui.audition) A.cancelAudition()
-      }}
-    >
-      {linking !== null && (
-        <div className="link-hint" role="status">
-          연결할 블록을 누르세요 · esc 취소
+    <section id="region-stage" className="signal" style={{ height }} aria-label="신호 순서">
+      <div id="stage-list" ref={list} className="signal-list" role="group" aria-label="체인"
+        onWheel={e => {
+          if (!e.deltaX && !e.ctrlKey && !e.shiftKey) e.currentTarget.scrollLeft += e.deltaY
+        }}>
+        <span className="signal-end">IN</span>
+        {chain('pre')}
+        {chip(preset.amp, 'amp')}
+        <span className="signal-wire" />
+        {chip(preset.cab, 'cab')}
+        {chain('post')}
+        <span className="signal-end">OUT</span>
+      </div>
+      {linking !== null && <span className="link-hint" role="status">발판에 연결할 페달을 누르세요 · Esc 취소</span>}
+      {drag && drag.payload.kind !== 'preset' && (
+        <div className={'drag-ghost' + (target?.kind === 'remove' ? ' remove' : '')} style={{ left: drag.x + 12, top: drag.y + 12 }}>
+          {drag.payload.label}
+          {target?.kind === 'remove' ? ' · 빼기' : target?.kind === 'block' ? ' · 교체' : target?.kind === 'gap' ?
+            ' · 앰프 ' + (target.zone === 'pre' ? '앞' : '뒤') + (drag.copy && drag.payload.kind === 'block' ? ' 복사' : ' 넣기') : ''}
         </div>
       )}
-      <div ref={listRef} onWheel={(e) => {
-        const list = e.currentTarget
-        if (!e.deltaX && !e.ctrlKey && !e.shiftKey && list.scrollWidth > list.clientWidth) list.scrollLeft += e.deltaY
-      }} id="stage-list" className="stage-list" role="listbox" aria-label="체인" aria-multiselectable="true" style={{ '--gap': `${gap}px`, '--caption': `${CAPTION}px` } as React.CSSProperties}>
-        {rows.map((row, ri) => {
-          const areaH = Math.max(...row.items.map((i) => (i.kind === 'block' ? i.h * ppi : 0)), 48)
-          const jack = Math.max(12, Math.min(...row.items.filter((i) => i.kind === 'block').map((i) => i.h * ppi), areaH) * 0.42)
-          let lastZone: Item['zone'] | null = null
-          const parts: React.ReactNode[] = []
-          parts.push(
-            <div key="start" className="io" style={{ height: areaH }}>
-              <span className="io-tag disp" style={{ bottom: jack - 12 }}>
-                IN
-              </span>
-            </div>,
-          )
-          row.items.forEach((it, i) => {
-            const prev = row.items[i - 1]
-            const gapZone: Zone | null = it.zone === 'pre' ? 'pre' : it.zone === 'post' ? 'post' : it.zone === 'amp' ? 'pre' : it.zone === 'cab' ? null : 'post'
-            let at = 0
-            if (it.zone === 'pre') at = it.kind === 'empty' ? 0 : p.pre.indexOf(it.block!)
-            else if (it.zone === 'amp') at = p.pre.length
-            else if (it.zone === 'post') at = p.post.indexOf(it.block!)
-            const gz: Zone | null = it.zone === 'cab' ? null : gapZone
-            parts.push(renderGap(it.kind === 'empty' || prev?.kind === 'empty' ? null : gz, at, `g${i}`, areaH))
-            const label = it.zone !== lastZone && ZONE_LABEL[it.zone] ? ZONE_LABEL[it.zone] : null
-            lastZone = it.zone === 'cab' ? 'amp' : it.zone
-            if (it.kind === 'empty')
-              parts.push(
-                <div key="empty" className="col" style={{ width: EMPTY_W }}>
-                  <div className="zone-label">{label}</div>
-                  <div className="area" style={{ height: areaH }}>
-                    <button className="empty-slot" data-drop="gap:pre:0" data-gap="pre:0" style={{ height: Math.min(areaH, 2.9 * ppi * 1.4) }} onClick={() => A.openSlot({ kind: 'insert', zone: 'pre', at: 0 })}>
-                      <span>+ 페달 넣기</span>
-                      <span className="faint">또는 장비를 끌어 놓기</span>
-                    </button>
-                  </div>
-                  <div className="caption" />
-                </div>,
-              )
-            else
-              parts.push(
-                <StageBlock
-                  key={it.block!.id}
-                  block={it.block!}
-                  zone={it.zone}
-                  ppi={ppi}
-                  width={Math.max(minW, it.w * ppi + 16)}
-                  areaH={areaH}
-                  label={label}
-                  selected={sel.includes(it.block!.id)}
-                  primary={sel[0] === it.block!.id}
-                  auditioning={audition?.temp === it.block!.id}
-                  loading={status[it.block!.id]}
-                  dropReplace={target?.kind === 'block' && target.id === it.block!.id}
-                  dragged={drag?.payload.kind === 'block' && drag.payload.id === it.block!.id}
-                  linking={linking}
-                />,
-              )
-          })
-          const last = row.items[row.items.length - 1]
-          const endZone: Zone | null = last.zone === 'pre' ? 'pre' : last.zone === 'post' || last.zone === 'cab' ? 'post' : null
-          const endAt = endZone === 'pre' ? (last.kind === 'empty' ? 0 : p.pre.length) : endZone === 'post' ? p.post.length : 0
-          parts.push(renderGap(last.kind === 'empty' ? null : endZone, endAt, 'gend', areaH))
-          parts.push(
-            <div key="end" className="io" style={{ height: areaH }}>
-              <span className="io-tag disp" style={{ bottom: jack - 12 }}>
-                OUT
-              </span>
-            </div>,
-          )
-          return (
-            <div key={ri} className="stage-row" style={{ '--jack': `${jack}px` } as React.CSSProperties}>
-              {parts}
-            </div>
-          )
-        })}
-      </div>
-      <DragGhost />
-    </div>
+    </section>
   )
 }
 
-function DragGhost() {
-  const d = useDrag()
-  if (!d || d.payload.kind === 'preset') return null
-  const remove = d.target?.kind === 'remove'
-  return (
-    <div className={`drag-ghost${remove ? ' remove' : ''}`} style={{ left: d.x + 12, top: d.y + 12 }}>
-      {d.payload.label}
-      {remove ? ' · 놓으면 빼요' : d.copy ? ' · 복사' : d.target?.kind === 'block' ? ' · 바꾸기' : ''}
-    </div>
-  )
+function focusEditor() {
+  setUi({ details: true })
+  requestAnimationFrame(() => document.querySelector<HTMLElement>('#region-editor [role="slider"], #region-editor button')?.focus())
 }
 
-interface BlockProps {
-  block: Block
-  zone: Item['zone']
-  ppi: number
-  width: number
-  areaH: number
-  label: string | null
-  selected: boolean
-  primary: boolean
-  auditioning: boolean
-  loading?: 'loading' | 'error'
-  dropReplace: boolean
-  dragged: boolean
-  linking: number | null
-}
-
-export function blockMenu(b: Block, zone: Item['zone']): MenuItem[] {
+export function blockMenu(b: Block, zone: Slot): MenuItem[] {
   const stomp = zone === 'pre' || zone === 'post'
   const p = currentPreset(getState())
   return [
     { label: b.on ? '끄기' : '켜기', hint: 'B', run: () => A.toggleBlocks([b.id]) },
-    { label: '편집', run: () => focusEditor() },
+    { label: '상세 조절', run: () => focusEditor() },
     { label: '장비 바꾸기…', hint: 'R', run: () => A.openSlot({ kind: 'replace', id: b.id }) },
-    { label: '소리 고르기…', disabled: zone === 'cab', run: () => setUi({ popover: 'sound' }) },
+    { label: '소리 고르기…', disabled: zone === 'cab', run: () => setUi({ details: true, popover: 'sound' }) },
     { label: 'TONE3000에서 고르기…', disabled: getState().ui.offline, run: () => void import('../app/t3k').then((m) => m.pickFromT3k(b.id)) },
     '-',
+    { label: '앞으로 이동', hint: 'Alt+←', disabled: !stomp || p.pre[0]?.id === b.id, run: () => stepPedal(b, -1) },
+    { label: '뒤로 이동', hint: 'Alt+→', disabled: !stomp || p.post.at(-1)?.id === b.id, run: () => stepPedal(b, 1) },
     { label: '잘라내기', hint: `${isMac ? '⌘' : 'Ctrl+'}X`, disabled: !stomp, run: () => A.copyBlocks(undefined, true) },
     { label: '복사', hint: `${isMac ? '⌘' : 'Ctrl+'}C`, run: () => A.copyBlocks() },
     { label: '붙여넣기', hint: `${isMac ? '⌘' : 'Ctrl+'}V`, disabled: !A.hasClip(), run: () => A.pasteBlocks() },
@@ -280,114 +181,3 @@ export function blockMenu(b: Block, zone: Item['zone']): MenuItem[] {
     { label: '빼기', hint: isMac ? '⌫' : 'Delete', disabled: !stomp, run: () => A.removeSelected() },
   ]
 }
-
-export function focusEditor() {
-  requestAnimationFrame(() => document.querySelector<HTMLElement>('#region-editor [role="slider"], #region-editor button')?.focus())
-}
-
-const StageBlock = memo(function StageBlock({ block, zone, ppi, width, areaH, label, selected, primary, auditioning, loading, dropReplace, dragged, linking }: BlockProps) {
-  const t = gearTitle(block)
-  const g = gearInfo(block.gear)
-  const color = g?.color ?? t.color
-  const stomp = zone === 'pre' || zone === 'post'
-  const name = captionName(block)
-  const words = name.replace(/…$/, '').split(' ')
-  const short = name.endsWith('…') && words.length > 1
-    ? (/\d/.test(words[0]) ? words[0] : words.slice(0, -1).join(' '))
-    : name
-  const err = useApp((s) => s.engine.errors[block.id])
-  const cabOff = zone === 'cab' && !block.on
-  const sel = selected && !auditioning
-
-  const onDrop = (tg: Target, copy: boolean) => {
-    if (!tg) return
-    if (tg.kind === 'remove') return A.removeSelected([block.id])
-    if (tg.kind === 'gap') A.moveTo(block.id, tg.zone, tg.at, copy)
-  }
-
-  const click = (e: React.PointerEvent | React.MouseEvent) => {
-    const s = getState()
-    if (s.ui.linking !== null) {
-      if (!stomp) return
-      const cur = currentPreset(s).stomps[s.ui.linking] ?? []
-      const add = e.shiftKey || (isMac ? e.metaKey : e.ctrlKey)
-      A.linkFoot(s.ui.linking, add ? (cur.includes(block.id) ? cur.filter((x) => x !== block.id) : [...cur, block.id]) : [block.id])
-      return
-    }
-    if (s.ui.audition && !auditioning) A.cancelAudition()
-    A.select(block.id, e.shiftKey ? 'range' : (isMac ? e.metaKey : e.ctrlKey) ? 'add' : 'set')
-  }
-
-  return (
-    <div className={`col${dragged ? ' dragged' : ''}`} style={{ width }}>
-      <div className="zone-label">{label}</div>
-      <div className="area" style={{ height: areaH }}>
-        <div
-          className={`blk${sel ? ' sel' : ''}${primary ? ' primary' : ''}${block.on ? '' : ' off'}${auditioning ? ' audition' : ''}${loading === 'loading' ? ' loading' : ''}${dropReplace ? ' replace' : ''}`}
-          role="option"
-          aria-selected={selected}
-          aria-label={`${t.brand} ${t.name}, ${block.on ? '켜짐' : '꺼짐'}`}
-          tabIndex={primary ? 0 : -1}
-          data-block={block.id}
-          data-slot={zone}
-          data-drop={`block:${block.id}`}
-          data-tip={`${t.brand} ${t.name} · ${soundLabel(block)}`}
-          onPointerDown={(e) => {
-            if (e.button !== 0) return
-            if (!stomp) return
-            if (getState().ui.linking !== null) return
-            beginDrag(e, { kind: 'block', id: block.id, label: name, gear: block.gear }, onDrop)
-          }}
-          onClick={click}
-          onDoubleClick={() => A.toggleBlocks([block.id])}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              focusEditor()
-            }
-          }}
-          onContextMenu={(e) => {
-            if (!selected) A.select(block.id)
-            menuFromEvent(e, blockMenu(block, zone))
-          }}
-        >
-          <PhotoGear block={block} ppi={zone === 'amp' ? (ppi * 4.2) / (g?.heightIn ?? 4.2) : zone === 'cab' ? (ppi * 5.4) / (g?.heightIn ?? 5.4) : (g?.heightIn ?? 0) > 6 ? (ppi * 6) / g!.heightIn : ppi} onParam={(id, v, grp) => A.setParam(block.id, id, v, grp)} onToggle={() => A.toggleBlocks([block.id])} live={false} />
-          {auditioning && <span className="audition-tag">들어 보는 중</span>}
-          {dropReplace && <span className="replace-tag">바꾸기</span>}
-          {stomp && (
-            <button
-              className="blk-x"
-              aria-label={`${name} 빼기`}
-              tabIndex={-1}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation()
-                A.removeSelected([block.id])
-              }}
-            >
-              <Icon name="close" size={12} />
-            </button>
-          )}
-          {linking !== null && stomp && <span className="link-flash" />}
-        </div>
-      </div>
-      <div data-tip={`${t.brand} ${t.name}`} className={`caption${sel ? ' sel' : ''}${err ? ' err' : ''}`} onClick={(e) => e.target === e.currentTarget || (e.target as Element).classList.contains('cap-name') ? click(e) : undefined}>
-        <button
-          className={`led small${block.on ? ' on' : ''}`}
-          style={{ '--led': color } as React.CSSProperties}
-          aria-label={`${name} ${block.on ? '끄기' : '켜기'}`}
-          tabIndex={-1}
-          onClick={() => A.toggleBlocks([block.id])}
-        />
-        {err || loading === 'error' ? (
-          <button className="cap-err" onClick={() => retrySound(`b:${block.id}`)} onContextMenu={(e) => menuFromEvent(e, [{ label: '소리 고르기…', run: () => (A.select(block.id), setUi({ popover: 'sound' })) }])}>
-            못 불러옴 · 다시
-          </button>
-        ) : (
-          <span className="cap-name">{cabOff && kindOf(block.gear) === 'cab' ? `${short} · 꺼 둠` : short}</span>
-        )}
-        {loading === 'loading' && <span className="cap-progress" />}
-      </div>
-    </div>
-  )
-})

@@ -342,10 +342,10 @@ function ScreenTab() {
           ))}
         </div>
       </Row>
-      <Row label="휠로 노브 돌리기" note="연주 화면에서는 노브를 먼저 클릭하세요">
+      <Row label="휠로 노브 돌리기" note="선택한 노브 위에서 휠을 돌리세요">
         <button className="toggle" role="switch" aria-checked={s.wheelKnobs} aria-label="노브 위에서 휠로 돌리기" onClick={() => save({ wheelKnobs: !s.wheelKnobs })} />
       </Row>
-      <Row label="끄는 동안 커서 숨기기" note="화면 끝에 닿아도 계속 돌아가요. 안 되는 컴퓨터에선 커서가 보여요">
+      <Row label="끄는 동안 커서 숨기기" note="위로 또는 오른쪽으로 끌면 값이 올라가요. Shift를 누르면 조금씩 움직여요">
         <button className="toggle" role="switch" aria-checked={s.pointerLock} aria-label="끄는 동안 커서 숨기기" onClick={() => save({ pointerLock: !s.pointerLock })} />
       </Row>
       <Row label="켤 때 마지막 프리셋 열기">

@@ -1,9 +1,12 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import * as A from '../app/actions'
-import { setUi, useApp } from '../app/store'
+import { playingPreset, selection, useApp } from '../app/store'
 import { blockParams, captionName, gearInfo, pedalNames } from '../gear/model'
 import { fmt } from '../gear/format'
 import type { Block } from '../model/types'
+import { blockMenu, chooseBlock, dragBlock } from './Stage'
+import { menuFromEvent } from './ContextMenu'
+import { useDrag } from './drag'
 import { PhotoGear } from './PhotoGear'
 import { Icon } from './Icon'
 import { mainBypass } from '../gear/params'
@@ -25,14 +28,16 @@ function boardLayout(blocks: Block[], width: number, height: number) {
     return { b, w: (g?.widthIn || 3) * scale, h: (g?.heightIn || 5) * scale, scale }
   })
   const count = sizes.length
-  const rowCount = count <= 3 || (count <= 6 && width / height > 2.56) ? 1 : Math.max(2, Math.ceil(count / 5))
+  const rowCount = count <= 3 || (count <= 7 && width / height > 2.49) || height < 320 ? 1 : Math.max(2, Math.ceil(count / 5))
   const per = Math.ceil(count / rowCount)
   const rows = Array.from({ length: rowCount }, (_, i) => sizes.slice(i * per, (i + 1) * per))
   const widths = rows.map((row) => row.reduce((sum, item) => sum + item.w, 0))
-  const span = Math.max(8, ...rows.map((row, i) => widths[i] + (row.length + 1) * 1.38))
+  const tight = height < 420 || width < 850
+  const span = Math.max(8, ...rows.map((row, i) => widths[i] + (row.length + 1) * (tight ? 1.03 : 1.38)))
   const depth = rowCount * 6.42 + 0.56
-  const unit = Math.max(27, Math.min((width - 62) / span, (height - 48) / depth, 84))
-  const W = Math.round(Math.min((span + 1.6) * unit, Math.max(span * unit, width - 62)))
+  const margin = tight ? 32 : 62
+  const unit = Math.max(21, Math.min((width - margin) / span, (height - (tight ? 28 : 48)) / depth, 84))
+  const W = Math.round(Math.min((span + 1.6) * unit, Math.max(span * unit, width - margin)))
   const H = Math.round(depth * unit)
   const items: Place[] = []
   rows.forEach((row, r) => {
@@ -155,7 +160,17 @@ function Leads({ plan }: { plan: ReturnType<typeof boardLayout> }) {
 }
 
 export function Pedalboard({ blocks, width, height }: { blocks: Block[]; width: number; height: number }) {
-  const focus = useApp((s) => s.ui.playPedal)
+  const preset = useApp(playingPreset)
+  const sel = useApp(selection)
+  const drag = useDrag()
+  const target = drag?.target
+  const room = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = room.current
+    if (!el || (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)) return
+    const selected = el.querySelector<HTMLElement>('.stomp[data-focus="true"]')
+    selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [sel, width, height, blocks.length])
   const [reading, setReading] = useState<{ id: string; text: string } | null>(null)
   const timer = useRef(0)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -173,11 +188,12 @@ export function Pedalboard({ blocks, width, height }: { blocks: Block[]; width: 
   const { W, H, unit, rowCount, items } = plan
   return (
     <section
+      ref={room}
       className="board-room"
       style={{ height }}
       aria-label="페달보드"
       onClick={(e) => {
-        if (focus && !(e.target as Element).closest('.stomp,button')) setUi({ playPedal: null })
+        if (!(e.target as Element).closest('.stomp,button')) A.select(preset.amp.id)
       }}
     >
       <div className="pedal-bank" style={{ width: W, height: H }}>
@@ -187,7 +203,11 @@ export function Pedalboard({ blocks, width, height }: { blocks: Block[]; width: 
         <Leads plan={plan} />
         {items.map(({ b, x, y, w, h, ppi }, i) => {
           const label = pedalNames[b.caption ?? b.gear] || b.caption || captionName(b)
-          const choose = () => setUi({ playPedal: focus === b.id ? null : b.id })
+          const zone = preset.pre.includes(b) ? 'pre' : 'post'
+          const index = preset[zone].indexOf(b)
+          const replacing = target?.kind === 'block' && target.id === b.id
+          const gap = target?.kind === 'gap' && target.zone === zone ? target.at : -1
+          const mark = gap === index ? 'before' : gap === index + 1 && !items.some(item => item.b === preset[zone][gap]) ? 'after' : undefined
           const toggle = () => A.toggleBlocks([b.id])
           const pedal = gearInfo(b.gear)?.pedal
           const foot = pedal && [...mainBypass(pedal)].find((c) => c.type === 'footswitch')
@@ -196,11 +216,14 @@ export function Pedalboard({ blocks, width, height }: { blocks: Block[]; width: 
           const switchX = Math.max(0, Math.min(w - switchWidth, (foot?.x ?? 0.5) * w - switchWidth / 2))
           const switchY = Math.max(0, Math.min(h - switchHeight, (foot?.y ?? 0.76) * h - switchHeight / 2))
           return (
-            <div key={b.id} className="stomp" style={{ left: x, top: y, width: w, height: h }} data-focus={focus === b.id} data-on={b.on}>
+            <div key={b.id} className="stomp" style={{ left: x, top: y, width: w, height: h }} data-focus={sel.includes(b.id)} data-on={b.on}
+              data-slot={zone} data-block={b.id} data-index={index} data-drop={'block:' + b.id}
+              data-replace={replacing} data-gap-mark={mark} data-dragging={drag?.payload.kind === 'block' && drag.payload.id === b.id}
+              onContextMenu={e => { A.select(b.id); menuFromEvent(e, blockMenu(b, zone)) }}>
               <div
                 className="pedal-photo"
-                onClick={(e) => {
-                  if ((e.target as Element).matches('.pg,.pg-photo,.gear-missing')) choose()
+                onPointerDown={e => {
+                  if (!(e.target as Element).closest('button,[role="slider"]')) dragBlock(e, b)
                 }}
               >
                 <PhotoGear block={b} board ppi={ppi} onParam={(id, v, g) => adjust(b, id, v, g)} onToggle={toggle} />
@@ -216,14 +239,16 @@ export function Pedalboard({ blocks, width, height }: { blocks: Block[]; width: 
               <button
                 className="tape"
                 aria-label={label + ' 조절'}
-                aria-pressed={focus === b.id}
+                aria-pressed={sel.includes(b.id)}
+                data-tip={label + ' 조절 · 끌어서 순서 바꾸기'}
                 data-reading={reading?.id === b.id}
                 style={{
                   top: h + unit * 0.04,
                   fontSize: Math.max(11, Math.min(15, unit * 0.34)),
                   transform: `translateX(-50%) rotate(${[-2, 1, -1.5, 1.5, -1, 2][i % 6]}deg)`,
                 }}
-                onClick={choose}
+                onPointerDown={e => dragBlock(e, b)}
+                onClick={e => { if (e.detail === 0) chooseBlock(b, e) }}
               >
                 {reading?.id === b.id ? reading.text : label}
               </button>

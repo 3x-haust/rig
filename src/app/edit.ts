@@ -1,5 +1,5 @@
 import type { Preset } from '../model/types'
-import { getState, savedPreset, setState, currentPreset } from './store'
+import { getState, savedPreset, setState, presetAt } from './store'
 import { persist } from './persist'
 
 interface Entry {
@@ -24,6 +24,13 @@ const stackOf = (key: string) => {
   return st
 }
 
+export function moveHistory(keyMap: (key: string) => string) {
+  const saved = [...stacks]
+  stacks.clear()
+  for (const [key, history] of saved) stacks.set(keyMap(key), history)
+  bump()
+}
+
 const same = (a: Preset | null, b: Preset | null) => JSON.stringify(a) === JSON.stringify(b)
 
 export function writePreset(key: string, p: Preset) {
@@ -39,18 +46,15 @@ export function writePreset(key: string, p: Preset) {
 export interface EditOpts {
   group?: string
   silent?: boolean
+  key?: string
 }
 
 export function commit(label: string, f: (p: Preset) => Preset, opts: EditOpts = {}) {
   const s = getState()
-  const key = s.cur
-  const before = currentPreset(s)
+  const key = opts.key ?? s.cur
+  const before = presetAt(s, key)
   const after = f(before)
   if (after === before) return
-  if (s.ui.audition) {
-    setState({ ui: { ...s.ui, audition: { ...s.ui.audition, preview: after } } })
-    return
-  }
   writePreset(key, after)
   if (opts.silent) return
   const st = stackOf(key)
@@ -59,18 +63,11 @@ export function commit(label: string, f: (p: Preset) => Preset, opts: EditOpts =
   if (opts.group && last && last.group === opts.group && now - last.at < (opts.group.startsWith('drag:') ? Infinity : 500)) {
     last.after = after
     last.at = now
+    if (last.before === after) st.undo.pop()
   } else {
     st.undo.push({ label, before, after, at: now, group: opts.group })
     if (st.undo.length > LIMIT) st.undo.shift()
   }
-  st.redo = []
-  bump()
-}
-
-export function record(label: string, before: Preset, after: Preset) {
-  const st = stackOf(getState().cur)
-  st.undo.push({ label, before, after, at: performance.now() })
-  if (st.undo.length > LIMIT) st.undo.shift()
   st.redo = []
   bump()
 }

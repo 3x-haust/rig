@@ -9,13 +9,14 @@ import { MetronomePopover } from './Metronome'
 
 const MODE_KO = { stomp: '스톰프', scene: '장면', preset: '프리셋' } as const
 
-export function UtilityBar({ rack }: { rack: boolean }) {
+export function UtilityBar() {
   const tuner = useApp((s) => s.ui.tuner)
   const floor = useApp((s) => s.ui.floor)
   const popover = useApp((s) => s.ui.popover)
   const bpm = useApp((s) => s.metronome.bpm)
   const metroOn = useApp((s) => s.metronome.on)
   const mode = useApp((s) => s.footMode)
+  const matched = useApp(s => !!currentPreset(s).referenceTone)
   const beat = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
@@ -67,26 +68,24 @@ export function UtilityBar({ rack }: { rack: boolean }) {
         </button>
         {popover === 'metronome' && <MetronomePopover />}
       </div>
-      {rack && <>
       <span className="ub-sep" />
-      <button className="ub" aria-pressed={floor} data-tip={floor ? '발판 숨기기' : '발판 보기'} data-key="F" onClick={() => setUi({ floor: !floor })}>
+      <button className="ub" aria-pressed={floor} data-tip={floor ? '발판 숨기기' : '발판 보기'} data-key="F" onClick={() => setUi({ floor: !floor, linking: null })}>
         <Icon name="pedal" />발판
         {floor && <span className="ub-dim">{MODE_KO[mode]}</span>}
       </button>
       <DelaySync />
-      </>}
       <div className="ub-fill" />
       <div className="tools">
         <button className="ub" data-tip="악기 분리 · 연습실" onClick={() => setUi({ sheet: { kind: 'practice' }, popover: null })}>
           <Icon name="wave" />연습실
         </button>
-        <button className="ub" data-tip="레퍼런스 톤 맞추기" onClick={() => setUi({ sheet: { kind: 'referenceTone' }, popover: null })}>
+        <button className="ub" data-matched={matched} data-tip={matched ? '레퍼런스 EQ 적용 중 · 톤 맞추기' : '유튜브 링크나 음원으로 톤 맞추기'} onClick={() => setUi({ sheet: { kind: 'referenceTone' }, popover: null })}>
           <Icon name="tune" />톤 맞추기
         </button>
       </div>
-      {rack && <button className="ub" onClick={() => setUi({ sheet: { kind: 'shortcuts' }, popover: null })}>
+      <button className="ub" onClick={() => setUi({ sheet: { kind: 'shortcuts' }, popover: null })}>
         <Icon name="keys" />단축키
-      </button>}
+      </button>
       <button className="ub" data-tip="오디오 · MIDI · 라이브러리" data-key={isMac ? '⌘,' : 'Ctrl+,'} onClick={() => void call('open_window', { kind: 'settings', tab: 'audio' })}>
         <Icon name="settings" />설정
       </button>

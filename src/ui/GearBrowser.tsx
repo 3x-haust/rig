@@ -3,7 +3,7 @@ import * as A from '../app/actions'
 import { currentPreset, getState, selection, setUi, useApp, type Slot } from '../app/store'
 import { ensureGear, loadRows, type GearRow } from '../gear/catalog'
 import { buildIndex, search, type Indexed } from '../gear/search'
-import { GROUPS, SUB_BY_ID, VOICING_BY_ID, CAB_TAG_KO, colorOfSub, tagLabel, AMP_COLOR, CAB_COLOR } from '../gear/taxonomy'
+import { GROUPS, SUB_BY_ID, VOICING_BY_ID, colorOfSub, AMP_COLOR, CAB_COLOR } from '../gear/taxonomy'
 import { usePhoto } from '../gear/photo'
 import { captionName, gearTitle } from '../gear/model'
 import { findBlock, slotOf } from '../model/types'
@@ -36,7 +36,7 @@ function slotKind(slot: Slot | null): 'pedal' | 'amp' | 'cab' | null {
 }
 
 function slotText(slot: Slot) {
-  const p = getState().ui.audition?.base ?? currentPreset(getState())
+  const p = currentPreset(getState())
   if (slot.kind === 'insert') return `+ 자리: ${slot.zone === 'pre' ? '앰프 앞' : '앰프 뒤'} ${slot.at + 1}번째`
   const b = findBlock(p, slot.id)
   return `바꾸기: ${b ? captionName(b) : ''}`
@@ -61,15 +61,14 @@ function inCategory(r: GearRow, cat: string | null) {
   return r.sub === cat
 }
 
-export function GearBrowser({ docked }: { docked: boolean }) {
+export function GearBrowser() {
   const rows = useRows()
   const ui = useApp((s) => s.ui)
   const inst = useApp((s) => s.instrument)
   const favorites = useApp((s) => s.favorites)
   const recents = useApp((s) => s.recents)
   const slot = ui.slot
-  const audition = ui.audition
-  const [preview, setPreview] = useState<string | null>(null)
+  const [active, setActive] = useState<string | null>(null)
   const [scroll, setScroll] = useState(0)
   const [viewH, setViewH] = useState(400)
   const [filterOpen, setFilterOpen] = useState(false)
@@ -79,13 +78,12 @@ export function GearBrowser({ docked }: { docked: boolean }) {
   const kind = slotKind(slot)
 
   useEffect(() => {
-    if (slot) {
-      setUi({ browseSub: defaultSub(slot) })
-      searchRef.current?.focus()
-    }
+    if (slot) setUi({ browseSub: defaultSub(slot) })
+    searchRef.current?.focus()
   }, [slot])
 
   useEffect(() => {
+    setActive(null)
     listRef.current?.scrollTo({ top: 0 })
   }, [ui.browseSub, ui.search, inst, ui.browseInstrument, ui.chips, ui.brandFilter, ui.sort, slot])
 
@@ -129,36 +127,29 @@ export function GearBrowser({ docked }: { docked: boolean }) {
     return m
   }, [base])
 
-  const active = slot ? audition?.gear ?? null : preview
-  const activeRow = results.find((r) => r.id === active) ?? rows?.find((r) => r.id === active) ?? null
-
-  const go = async (gear: string, apply = false) => {
+  const apply = async (row: GearRow, drop?: Target) => {
+    const target: Slot = drop?.kind === 'gap' ? { kind: 'insert', zone: drop.zone, at: drop.at }
+      : drop?.kind === 'block' ? { kind: 'replace', id: drop.id }
+      : slot ?? defaultSlot(row)
     const ticket = ++request.current
     const key = getState().cur
+    setActive(row.id)
     try {
-      await ensureGear([gear])
+      await ensureGear([row.id])
     } catch {
-      if (ticket === request.current) A.toast('장비를 불러오지 못했어요. 다시 선택해 주세요.')
+      if (ticket === request.current && listRef.current) A.toast('장비를 불러오지 못했어요. 다시 선택해 주세요.')
       return
     }
     const s = getState()
     if (!listRef.current?.isConnected || ticket !== request.current || s.cur !== key || s.ui.slot !== slot || !s.ui.sidebar || s.ui.sideTab !== 'gear') return
-    if (slot) {
-      if (s.ui.audition?.gear !== gear) A.startAudition(slot, gear)
-      if (apply) A.confirmAudition()
-    } else if (apply) {
-      insertAfterSelection(gear)
-      if (!docked) A.closeSidebar()
-    } else setPreview(gear)
+    if (A.placeGear(row.id, target) && slot) A.closeSidebar()
   }
-
-  const commitNow = (gear: string) => go(gear, true)
 
   const step = (d: number) => {
     const i = results.findIndex((r) => r.id === active)
     const next = results[Math.max(0, Math.min(results.length - 1, i + d))]
     if (!next) return
-    void go(next.id)
+    setActive(next.id)
     const top = results.indexOf(next) * ROW_H
     const el = listRef.current
     if (el && (top < el.scrollTop || top + ROW_H > el.scrollTop + el.clientHeight)) el.scrollTop = top - el.clientHeight / 2
@@ -171,12 +162,10 @@ export function GearBrowser({ docked }: { docked: boolean }) {
       e.preventDefault()
       e.stopPropagation()
       step(e.key === 'ArrowDown' ? 1 : -1)
-    } else if (e.key === 'Enter' && results.length) {
+    } else if ((e.key === 'Enter' || (e.key === ' ' && (e.target as Element).closest('[data-gear]'))) && results.length) {
       e.preventDefault()
       e.stopPropagation()
-      if (active && results.some((r) => r.id === active)) void commitNow(active)
-      else if (slot) void go(results[0].id)
-      else void commitNow(results[0].id)
+      if (!e.repeat) void apply(results.find(r => r.id === active) ?? results[0])
     }
   }
 
@@ -236,7 +225,6 @@ export function GearBrowser({ docked }: { docked: boolean }) {
                 e.stopPropagation()
                 e.preventDefault()
                 if (ui.search) setUi({ search: '' })
-                else if (audition) A.cancelAudition()
                 else A.closeSidebar()
               }
             }}
@@ -303,47 +291,32 @@ export function GearBrowser({ docked }: { docked: boolean }) {
                 top={(first + i) * ROW_H}
                 active={r.id === active}
                 fav={fav.has(r.id)}
-                auditioning={audition?.gear === r.id}
-                onPick={() => void go(r.id)}
-                onCommit={() => void commitNow(r.id)}
+                onPick={(t) => void apply(r, t)}
               />
             ))}
           </div>
         </div>
       </div>
-      <Preview row={activeRow} slot={slot} auditioning={Boolean(audition)} onCommit={() => active && void commitNow(active)} />
+      <p className="gear-hint">{slot?.kind === 'replace' ? '눌러서 바로 교체' : '눌러서 바로 넣기'} · 끌어서 위치 지정</p>
     </div>
   )
 }
 
-function insertAfterSelection(gear: string) {
+function defaultSlot(row: GearRow): Slot {
   const s = getState()
   const p = currentPreset(s)
+  if (row.kind !== 'pedal') return { kind: 'replace', id: p[row.kind].id }
   const id = selection(s, p)[0]
-  const z = slotOf(p, id)
-  const kind = gear.startsWith('amp:') ? 'amp' : gear.startsWith('cab:') ? 'cab' : 'pedal'
-  if (kind === 'amp') return A.replaceBlock(p.amp.id, gear)
-  if (kind === 'cab') return A.replaceBlock(p.cab.id, gear)
-  if (z === 'pre' || z === 'post') {
-    const list = z === 'pre' ? p.pre : p.post
-    return A.insertGear(gear, z, list.findIndex((b) => b.id === id) + 1)
+  const zone = slotOf(p, id)
+  if (zone === 'pre' || zone === 'post') {
+    return { kind: 'insert', zone, at: p[zone].findIndex(b => b.id === id) + 1 }
   }
-  if (z === 'cab') return A.insertGear(gear, 'post', 0)
-  return A.insertGear(gear, 'pre', p.pre.length)
-}
-
-export async function dropGear(gear: string, t: Target) {
-  if (!t) return
-  await ensureGear([gear]).catch(() => undefined)
-  const kind = gear.startsWith('amp:') ? 'amp' : gear.startsWith('cab:') ? 'cab' : 'pedal'
-  if (t.kind === 'gap') {
-    if (kind !== 'pedal') return A.toast('앰프·캐비닛은 그 블록 위에 놓아 바꿔요')
-    A.insertGear(gear, t.zone, t.at)
-  } else if (t.kind === 'block') {
-    const ok = (t.slot === 'amp' && kind === 'amp') || (t.slot === 'cab' && kind === 'cab') || ((t.slot === 'pre' || t.slot === 'post') && kind === 'pedal')
-    if (!ok) return A.toast('같은 종류 블록만 바꿀 수 있어요')
-    A.replaceBlock(t.id, gear)
+  const group = SUB_BY_ID.get(row.sub)?.group
+  if (zone === 'cab' || group === 'ambience' || group === 'modulation') {
+    const eq = p.post.findIndex(b => b.caption === 'MAIN EQ')
+    return { kind: 'insert', zone: 'post', at: eq < 0 ? p.post.length : eq }
   }
+  return { kind: 'insert', zone: 'pre', at: p.pre.length }
 }
 
 function Thumb({ id, h = 36 }: { id: string; h?: number }) {
@@ -352,24 +325,30 @@ function Thumb({ id, h = 36 }: { id: string; h?: number }) {
   return <img className="thumb" src={src} onError={onError} alt="" loading="lazy" decoding="async" draggable={false} style={{ height: h }} />
 }
 
-function GearRowView({ row, top, active, fav, auditioning, onPick, onCommit }: { row: GearRow; top: number; active: boolean; fav: boolean; auditioning: boolean; onPick: () => void; onCommit: () => void }) {
+function GearRowView({ row, top, active, fav, onPick }: { row: GearRow; top: number; active: boolean; fav: boolean; onPick: (t?: Target) => void }) {
+  const tapped = useRef(false)
   const sub = row.kind === 'amp' ? (VOICING_BY_ID.get(row.sub)?.ko ?? '앰프') : row.kind === 'cab' ? `캐비닛 ${row.sub}` : (SUB_BY_ID.get(row.sub)?.ko ?? '')
   return (
     <div
       role="option"
       aria-selected={active}
-      tabIndex={active ? 0 : -1}
+      tabIndex={active || top === 0 ? 0 : -1}
       data-gear={row.id}
-      className={`gb-row${active ? ' active' : ''}${auditioning ? ' auditioning' : ''}`}
+      className={`gb-row${active ? ' active' : ''}`}
       style={{ top }}
       onPointerDown={(e) => {
         if ((e.target as Element).closest('.fav-btn')) return
-        beginDrag(e, { kind: 'gear', gear: row.id, label: row.name }, (t) => void dropGear(row.id, t), onPick)
+        tapped.current = false
+        beginDrag(e, { kind: 'gear', gear: row.id, label: row.name }, onPick, () => { tapped.current = true })
       }}
-      onDoubleClick={onCommit}
+      onClick={e => {
+        if ((e.target as Element).closest('.fav-btn')) return
+        if (e.detail === 0 || (e.detail === 1 && tapped.current)) onPick()
+        tapped.current = false
+      }}
       onContextMenu={(e) =>
         menuFromEvent(e, [
-          { label: '넣기', run: onCommit },
+          { label: '넣기', run: () => onPick() },
           { label: fav ? '즐겨찾기 빼기' : '즐겨찾기', run: () => A.toggleFavorite(row.id) },
         ])
       }
@@ -386,38 +365,6 @@ function GearRowView({ row, top, active, fav, auditioning, onPick, onCommit }: {
       <button className={`fav-btn${fav ? ' on' : ''}`} aria-label={fav ? '즐겨찾기 빼기' : '즐겨찾기'} aria-pressed={fav} tabIndex={-1} onClick={() => A.toggleFavorite(row.id)}>
         <Icon name="star" size={12} fill={fav} />
       </button>
-    </div>
-  )
-}
-
-function Preview({ row, slot, auditioning, onCommit }: { row: GearRow | null; slot: Slot | null; auditioning: boolean; onCommit: () => void }) {
-  if (!row)
-    return (
-      <div className="gb-preview empty">
-        <p className="faint">{slot ? '선택해서 미리 듣고 Enter로 적용하세요' : '누르면 여기서 보고, 두 번 누르면 넣어요'}</p>
-      </div>
-    )
-  const tags = row.tags.map((t) => (row.kind === 'cab' ? CAB_TAG_KO.get(t) : tagLabel(row.sub, t))).filter(Boolean)
-  const sub = row.kind === 'amp' ? `앰프 · ${VOICING_BY_ID.get(row.sub)?.ko ?? ''}` : row.kind === 'cab' ? `캐비닛 ${row.sub}` : (SUB_BY_ID.get(row.sub)?.ko ?? '')
-  return (
-    <div className="gb-preview">
-      <Thumb id={row.id} h={96} />
-      <div className="gp-text">
-        <span className="gb-brand">{auditioning ? `미리 듣는 중 · ${row.brand}` : row.brand}</span>
-        <span className="gp-name">{row.name}</span>
-        <span className="faint">{[sub, ...tags].join(' · ')}</span>
-        <span className="faint">{row.caps ? `실제 캡처 ${row.caps}개` : row.kind === 'pedal' ? '회로' : '가까운 캡처'}</span>
-        <div className="gp-actions">
-          <button className="btn small primary" onClick={onCommit}>
-            {slot ? '적용' : '넣기'} <span className="kbd">↵</span>
-          </button>
-          {slot && auditioning && (
-            <button className="btn small" onClick={() => A.cancelAudition()}>
-              취소 <span className="kbd">esc</span>
-            </button>
-          )}
-        </div>
-      </div>
     </div>
   )
 }

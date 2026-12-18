@@ -27,7 +27,7 @@ function serialize(name: Persisted, s: AppState): string {
         sel: s.sel,
         instrument: s.instrument,
         footMode: s.footMode,
-        ui: { layoutV: 2, floor: s.ui.floor, sidebar: s.ui.sidebar, sideTab: s.ui.sideTab, sideWidth: s.ui.sideWidth, split: s.ui.split, search: s.ui.search, browseSub: s.ui.browseSub, chips: s.ui.chips, browseInstrument: s.ui.browseInstrument, sort: s.ui.sort, presetFilter: s.ui.presetFilter },
+        ui: { layoutV: 2, floor: s.ui.floor, sidebar: s.ui.sidebar, sideTab: s.ui.sideTab, sideWidth: s.ui.sideWidth, search: s.ui.search, browseSub: s.ui.browseSub, chips: s.ui.chips, browseInstrument: s.ui.browseInstrument, sort: s.ui.sort, presetFilter: s.ui.presetFilter },
         metronome: s.metronome,
       })
     case 'settings':
@@ -115,8 +115,8 @@ export async function loadAll(factory: Preset[]) {
     settings: st,
     ui: {
       ...s.ui, ...savedUi,
-      rackOpen: false, sidebar: false,
-      ...(savedUi?.layoutV === 2 ? {} : { sidebar: false, split: null, layoutV: 2 }),
+      details: false, sidebar: false,
+      ...(savedUi?.layoutV === 2 ? {} : { sidebar: false, layoutV: 2 }),
       presetFilter: session?.factoryVersion === 2 ? savedUi?.presetFilter ?? 'factory' : 'factory',
     },
     metronome: { ...metro, bpm: synced && current ? current.tempo : metro.bpm, on: false },

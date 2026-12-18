@@ -11,6 +11,7 @@ import {
 } from '../engine/contract'
 import { getState, setState, setUi, useApp } from '../app/store'
 import { startAudio } from '../app/audio'
+import { youtubeVideo } from '../app/youtube'
 import { Fold, PASTE, SourceDrop } from './SourceDrop'
 import { PracticeTracks, useMixerControls } from './PracticeTracks'
 import { Row, ToolPage } from './ToolPage'
@@ -279,6 +280,7 @@ export function PracticeRoom() {
     setUrl(value)
     setMsg('')
     if (value) {
+      setOffset(String(youtubeVideo(value)?.start ?? 0))
       setFile('')
       if (length === 'all') setLength('16')
     }

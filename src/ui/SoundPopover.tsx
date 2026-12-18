@@ -15,7 +15,7 @@ const same = (a?: SoundRef, b?: SoundRef) => JSON.stringify(a ?? { type: 'circui
 
 export function SoundPopover({ block }: { block: Block }) {
   const ref = useRef<HTMLDivElement>(null)
-  const original = useRef(block.sound)
+  const navigating = useRef(false)
   const offline = useApp((s) => s.ui.offline)
   const [files, setFiles] = useState<ImportedFile[]>([])
   usePopoverClose(ref, '.chip-wrap, .ed-actions')
@@ -33,7 +33,9 @@ export function SoundPopover({ block }: { block: Block }) {
   const close = () => setUi({ popover: null })
 
   const row = (key: string, s: SoundRef | undefined, title: string, sub?: React.ReactNode) => (
-    <button key={key} role="option" aria-selected={same(block.sound, s)} className="snd-row" onClick={() => pick(s)} onDoubleClick={close}>
+    <button key={key} role="option" aria-selected={same(block.sound, s)} className="snd-row"
+      onFocus={() => { if (navigating.current) pick(s) }}
+      onClick={() => { pick(s); close() }}>
       <span>{title}</span>
       {sub && <span className="faint">{sub}</span>}
     </button>
@@ -46,14 +48,9 @@ export function SoundPopover({ block }: { block: Block }) {
       role="dialog"
       aria-label="소리 고르기"
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Escape') {
           e.preventDefault()
           e.stopPropagation()
-          close()
-        } else if (e.key === 'Escape') {
-          e.preventDefault()
-          e.stopPropagation()
-          if (!same(block.sound, original.current)) pick(original.current)
           close()
         } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault()
@@ -61,8 +58,11 @@ export function SoundPopover({ block }: { block: Block }) {
           const els = [...(ref.current?.querySelectorAll<HTMLElement>('.snd-row') ?? [])]
           const i = els.indexOf(document.activeElement as HTMLElement)
           const next = els[Math.max(0, Math.min(els.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]
-          next?.focus()
-          next?.click()
+          if (next) {
+            navigating.current = true
+            next.focus()
+            navigating.current = false
+          }
         }
       }}
     >
@@ -118,7 +118,7 @@ export function SoundPopover({ block }: { block: Block }) {
         >
           파일 불러오기…
         </button>
-        <span className="faint snd-keys">↵ 확정 · esc 원래대로</span>
+        <span className="faint snd-keys">↑ ↓ 바로 듣기 · Esc 닫기</span>
       </div>
     </div>
   )

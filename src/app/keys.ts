@@ -1,7 +1,8 @@
 import { isMac } from '../platform'
+import { youtubeVideo } from './youtube'
 import { runAction } from './menu'
 import * as A from './actions'
-import { currentPreset, editingRack, getState, setUi } from './store'
+import { currentPreset, getState, selection, setUi } from './store'
 
 const textTarget = (t: EventTarget | null) => {
   const el = t as HTMLElement | null
@@ -30,13 +31,12 @@ export function escape() {
   if (s.ui.popover) return setUi({ popover: null })
   if (s.ui.sheet && s.ui.sheet.kind !== 'firstRun') return setUi({ sheet: null })
   if (s.ui.linking !== null) return setUi({ linking: null })
-  if (s.ui.audition) return A.cancelAudition()
   if (s.ui.sidebar) return A.closeSidebar()
   if (s.ui.tuner) return A.setTuner(false)
-  if (s.ui.rackOpen) return setUi({ rackOpen: false })
-  if (s.ui.playPedal) return setUi({ playPedal: null })
-  const ed = document.getElementById('region-editor')
-  if (ed?.contains(document.activeElement)) document.querySelector<HTMLElement>('#region-stage [aria-selected="true"]')?.focus()
+  if (selection(s).length > 1) return A.select(selection(s)[0])
+  if (s.ui.details) return setUi({ details: false })
+  A.select(currentPreset(s).amp.id)
+  if ((document.activeElement as HTMLElement)?.closest('#stage-list')) (document.activeElement as HTMLElement).blur()
 }
 
 export function onKeyDown(e: KeyboardEvent) {
@@ -49,7 +49,7 @@ export function onKeyDown(e: KeyboardEvent) {
     runAction(id, 'key')
   }
 
-  if (e.defaultPrevented) return
+  if (e.defaultPrevented || e.isComposing) return
   if (code === 'Space' && (e.target as HTMLElement)?.closest?.('button:focus-visible')) return
   if (k === 'F6') {
     e.preventDefault()
@@ -61,6 +61,7 @@ export function onKeyDown(e: KeyboardEvent) {
     return escape()
   }
 
+  if (getState().ui.sheet && !mod) return
   if (mod) {
     if (isMac && e.ctrlKey && code === 'KeyS') return act('view.sidebar')
     if (isMac && e.ctrlKey && code === 'KeyF') return act('view.fullscreen')
@@ -140,42 +141,48 @@ export function onKeyDown(e: KeyboardEvent) {
   if (e.shiftKey) return
   if (/^Digit[1-6]$/.test(code)) {
     e.preventDefault()
+    if (e.repeat) return
     const s = getState()
     const index = Number(code.slice(5)) - 1
-    if (!editingRack(s) && currentPreset(s).scenes.some(Boolean)) return A.loadScene(index)
-    return A.pressFoot(index)
-  }
-  if (!editingRack(getState())) {
-    if (['Backspace', 'Delete', 'Home', 'End'].includes(k) || code === 'KeyB') return
-    if (!knob && !getState().ui.popover && !(e.target as HTMLElement)?.closest?.('[role="listbox"], [role="menu"]')) {
-      if (k === 'ArrowLeft') return act('rig.prevPreset')
-      if (k === 'ArrowRight') return act('rig.nextPreset')
+    if (!s.ui.floor && currentPreset(s).scenes.some(Boolean)) return A.loadScene(index)
+    const release = A.pressFoot(index)
+    if (release) {
+      const up = (event: KeyboardEvent | Event) => {
+        if (event instanceof KeyboardEvent && event.code !== code) return
+        window.removeEventListener('keyup', up)
+        window.removeEventListener('blur', up)
+        release()
+      }
+      window.addEventListener('keyup', up)
+      window.addEventListener('blur', up)
     }
-    if (k === 'ArrowLeft' || k === 'ArrowRight') return
+    return
   }
+  const target = e.target as HTMLElement
+  const inChain = target.closest?.('#stage-list')
+  const inList = target.closest?.('[role="listbox"], [role="menu"], [role="radiogroup"]')
+  if (getState().ui.popover) return
   switch (k) {
     case 'PageUp':
-      if (knob) return
-      return act('rig.prevPreset')
     case 'PageDown':
-      if (knob) return
-      return act('rig.nextPreset')
+      if (knob || inList) return
+      return act(k === 'PageUp' ? 'rig.prevPreset' : 'rig.nextPreset')
     case 'ArrowLeft':
-      if (knob || (e.target as HTMLElement).closest?.('[role="listbox"]:not(#stage-list), [role="menu"], [role="radiogroup"]')) return
-      return act('rig.prevBlock')
     case 'ArrowRight':
-      if (knob || (e.target as HTMLElement).closest?.('[role="listbox"]:not(#stage-list), [role="menu"], [role="radiogroup"]')) return
-      return act('rig.nextBlock')
     case 'Home':
-      if (knob) return
-      e.preventDefault()
-      return A.stepBlock('first')
     case 'End':
-      if (knob) return
+      if (knob || inList) return
+      if (!inChain) {
+        if (k === 'ArrowLeft' || k === 'ArrowRight') return act(k === 'ArrowLeft' ? 'rig.prevPreset' : 'rig.nextPreset')
+        return
+      }
       e.preventDefault()
-      return A.stepBlock('last')
+      A.stepBlock(k === 'Home' ? 'first' : k === 'End' ? 'last' : k === 'ArrowLeft' ? -1 : 1)
+      requestAnimationFrame(() => inChain.querySelector<HTMLElement>('.signal-block.primary')?.focus({ preventScroll: true }))
+      return
     case 'Delete':
     case 'Backspace':
+      if (inList || e.repeat) return
       return act('edit.delete')
   }
   switch (code) {
@@ -188,7 +195,8 @@ export function onKeyDown(e: KeyboardEvent) {
     case 'KeyM':
       return act('view.metronome')
     case 'KeyF':
-      return setUi({ rackOpen: true, floor: !editingRack(getState()) || !getState().ui.floor })
+      if (!e.repeat) setUi({ floor: !getState().ui.floor, linking: null })
+      return
     case 'BracketLeft':
     case 'BracketRight':
       e.preventDefault()
@@ -227,16 +235,35 @@ export function installKeys() {
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
   document.addEventListener('copy', (e) => {
-    if (!editingRack(getState()) || textTarget(document.activeElement) || window.getSelection()?.toString()) return
+    if (getState().ui.sheet || textTarget(document.activeElement) || window.getSelection()?.toString()) return
     A.copyBlocks(e)
   })
   document.addEventListener('cut', (e) => {
-    if (!editingRack(getState()) || textTarget(document.activeElement) || window.getSelection()?.toString()) return
+    if (getState().ui.sheet || textTarget(document.activeElement) || window.getSelection()?.toString()) return
     A.copyBlocks(e, true)
   })
   document.addEventListener('paste', (e) => {
-    if (!editingRack(getState()) || textTarget(document.activeElement)) return
+    if (getState().ui.sheet || textTarget(document.activeElement)) return
+    const link = e.clipboardData?.getData('text/plain').trim()
+    if (link && youtubeVideo(link)) {
+      e.preventDefault()
+      e.stopPropagation()
+      setUi({ sheet: { kind: 'referenceTone', link }, popover: null })
+      return
+    }
     A.pasteBlocks(e)
+  })
+  document.addEventListener('dragover', e => {
+    if (getState().ui.sheet || textTarget(e.target)) return
+    if (e.dataTransfer?.types.some(t => t === 'text/plain' || t === 'text/uri-list')) e.preventDefault()
+  })
+  document.addEventListener('drop', e => {
+    if (getState().ui.sheet || textTarget(e.target) || !e.dataTransfer) return
+    const link = e.dataTransfer.getData('text/uri-list').split(/\r?\n/).find(line => line && !line.startsWith('#'))
+      ?? e.dataTransfer.getData('text/plain')
+    if (!link) return
+    e.preventDefault()
+    if (youtubeVideo(link)) setUi({ sheet: { kind: 'referenceTone', link: link.trim() }, popover: null })
   })
   document.addEventListener('contextmenu', (e) => {
     if (!textTarget(e.target)) e.preventDefault()

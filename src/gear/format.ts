@@ -14,12 +14,24 @@ export function fromT(d: ParamDef, t: number) {
   return snap(d, v)
 }
 
+/** One drag retains fractional steps, but never accumulates travel outside the range. */
+export function knobDrag(d: ParamDef, start: number, pixels: number) {
+  const stepped = isStepped(d)
+  const perStep = 30
+  const span = stepped ? (d.max - d.min) * perStep : pixels
+  let position = stepped ? (start - d.min) * perStep : toT(d, start) * span
+  return (delta: number, fine: boolean) => {
+    if (!(span > 0)) return start
+    if (Number.isFinite(delta)) position = clamp(position + delta * (fine ? 0.1 : 1), 0, span)
+    return stepped ? snap(d, d.min + position / perStep) : fromT(d, position / span)
+  }
+}
+
 export function snap(d: ParamDef, v: number) {
-  const c = clamp(v, d.min, d.max)
-  if (isStepped(d)) return Math.round(c)
-  if (d.unit === 'Hz') return Math.round(c)
-  const s = d.step ?? (d.max - d.min) / 1000
-  return Math.round(c / s) * s
+  const c = clamp(Number.isFinite(v) ? v : d.default, d.min, d.max)
+  if (c === d.min || c === d.max) return c
+  const s = isStepped(d) || d.unit === 'Hz' ? 1 : d.step ?? (d.max - d.min) / 1000
+  return s > 0 ? clamp(Math.round(c / s) * s, d.min, d.max) : c
 }
 
 const trim = (n: number, digits = 1) => {
@@ -54,6 +66,7 @@ export function parseValue(d: ParamDef, text: string, tempo = 120): number | nul
   }
   const beat = s.match(/^(\d+)\/(\d+)(\.|t)?$/)
   if (beat) {
+    if (!Number(beat[2])) return null
     const whole = (60000 / tempo) * 4
     let ms = (whole * Number(beat[1])) / Number(beat[2])
     if (beat[3] === '.') ms *= 1.5

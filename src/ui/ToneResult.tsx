@@ -1,19 +1,8 @@
 import { Row } from './ToolPage'
 import { blockParams, gearTitle } from '../gear/model'
 import { usePhoto } from '../gear/photo'
-import { chainOf, type Block, type Preset, type ReferenceTone } from '../model/types'
-
-export interface ToneProposal {
-  name: string
-  changes: string[]
-  pedalIds: string[]
-  rig: Preset
-  source: Preset
-  tone: ReferenceTone
-  count: number
-  beforeDb: number
-  afterDb: number
-}
+import { chainOf, type Block } from '../model/types'
+import type { ToneProposal } from '../app/toneMatch'
 
 function PedalCard({ block, proposal }: { block: Block; proposal: ToneProposal }) {
   const photo = usePhoto(block.gear)

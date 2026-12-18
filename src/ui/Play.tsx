@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { currentPreset, isEdited, presetAt, savedPreset, setUi, useApp } from '../app/store'
+import { playingPreset, isEdited, presetAt, savedPreset, selection, setUi, useApp } from '../app/store'
 import * as A from '../app/actions'
 import { blockParams, gearTitle, pedalNames, valueOf } from '../gear/model'
-import { BANK, bankKey, isStock, presetNo, stompsOf, type Block, type Preset } from '../model/types'
+import { BANK, bankKey, findBlock, isStock, presetNo, slotOf, stompsOf, type Block, type Preset } from '../model/types'
 import { inertReason } from '../gear/params'
+import { Stage, blockMenu } from './Stage'
+import { Sidebar } from './Sidebar'
+import { Editor } from './Editor'
+import { menuFromEvent } from './ContextMenu'
+import { useDrag } from './drag'
 import { Pedalboard } from './Pedalboard'
 import { Knob } from './Knob'
 import { Tuner } from './Tuner'
@@ -82,7 +87,7 @@ function ToneRow({ id, hint }: { id: string; hint?: string }) {
 
 function inspect(b: Block) {
   A.select(b.id)
-  setUi({ rackOpen: true, popover: null })
+  setUi({ details: true, popover: null })
 }
 
 function SceneKeys({ p }: { p: Preset }) {
@@ -198,86 +203,110 @@ function PedalDials({ b, size, bpm }: { b: Block; size: number; bpm: number }) {
 }
 
 export function Play({ layout }: { layout: Layout }) {
-  const p = useApp(currentPreset)
-  const tuner = useApp((s) => s.ui.tuner)
-  const errors = useApp((s) => s.engine.errors)
-  const canRestore = useApp((s) => isEdited(s, s.cur) && !!savedPreset(s, s.cur))
+  const p = useApp(playingPreset)
+  const sel = useApp(selection)
+  const sidebar = useApp(s => s.ui.sidebar)
+  const details = useApp(s => s.ui.details) || sel.length > 1
+  const tuner = useApp(s => s.ui.tuner)
   const { amp } = p
-  const focus = useApp((s) => s.ui.playPedal)
-  const h = layout.stageH + layout.editH
-  const side = Math.round(Math.min(268, Math.max(218, layout.W * 0.205)))
-  const width = layout.mainW - side
-  const eq = p.post.find((b) => b.caption === 'MAIN EQ' && (b.gear === 'boss-ge7' || b.gear === 'boss-geb7'))
-  const bands = eq?.on
-    ? eq.gear === 'boss-geb7'
-      ? ['band_120', 'band_800', 'band_4500']
-      : ['band_200', 'band_800', 'band_3200']
-    : ['bass', 'mid', 'treble']
+  const device = findBlock(p, sel[0]) ?? amp
+  const zone = slotOf(p, device.id) ?? 'amp'
+  const eq = p.post.find(b => b.caption === 'MAIN EQ' && (b.gear === 'boss-ge7' || b.gear === 'boss-geb7'))
   const eqBlock = eq?.on ? eq : amp
-  const blocks = stompsOf(p).filter((b) => b !== eq || !eq.on)
-  const selected = blocks.find((b) => b.id === focus)
-  const device = selected ?? amp
+  const bands = eq?.on
+    ? eq.gear === 'boss-geb7' ? ['band_120', 'band_800', 'band_4500'] : ['band_200', 'band_800', 'band_3200']
+    : ['bass', 'mid', 'treble']
+  const size = Math.min(52, Math.max(34, Math.round(layout.playH * 0.06)))
+  const top = details ? layout.editH : size + 60
+  const blocks = stompsOf(p).filter(b => b !== eq)
   const title = gearTitle(device)
-  const caption = selected && pedalNames[selected.caption ?? selected.gear]
-  const size = Math.min(52, Math.max(36, Math.round(h * 0.062)))
-  const top = size + 61
+  const label = zone === 'amp' ? '앰프' : zone === 'cab' ? '캐비닛' : pedalNames[device.caption ?? device.gear] ?? device.caption ?? title.subKo
+  const canRestore = useApp(s => isEdited(s, s.cur) && !!savedPreset(s, s.cur))
+  // A slot pick closes the library immediately. The second click of a double
+  // click can land on a completely different preset at the same coordinates.
+  const lastPick = useRef<{ x: number; y: number; at: number } | null>(null)
+  const guardPick = (e: React.MouseEvent) => {
+    if (e.button !== 0 || (e.type === 'click' && !e.detail)) return
+    const hit = e.target as Element
+    if (sidebar && e.type === 'click' && hit.closest('[data-gear]') && !hit.closest('.fav-btn')) {
+      lastPick.current = { x: e.clientX, y: e.clientY, at: e.timeStamp }
+      return
+    }
+    const pick = lastPick.current
+    if (!pick || sidebar) return
+    if (e.timeStamp - pick.at > 450 || Math.hypot(e.clientX - pick.x, e.clientY - pick.y) > 6) {
+      lastPick.current = null
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+  }
   return (
-    <main className="play" id="region-stage" aria-label="연주" style={{ height: h, gridTemplateColumns: side + 'px 1fr' }}>
-      <aside className="play-library">
-        <ToneList />
-        <SceneKeys p={p} />
-      </aside>
-      <div className="console">
-        <section className="amp-bay" style={{ height: top }} aria-label="음색 조절">
-          <div className="desk-title">
-            {selected ? (
-              <button className="btn ghost back-amp" onClick={() => setUi({ playPedal: null })}>
-                <Icon name="prev" />
-                앰프로
+    <main className="play" aria-label="페달보드와 장비" onPointerDownCapture={guardPick} onClickCapture={guardPick}
+      style={{ height: layout.playH, gridTemplateColumns: layout.side + 'px minmax(0, 1fr)' }}>
+      {sidebar ? <Sidebar layout={layout} /> : (
+        <aside id="region-side" className="play-library">
+          <ToneList />
+          <SceneKeys p={p} />
+        </aside>
+      )}
+      <div className="console" data-compact={layout.mainW < 850} data-narrow={layout.mainW < 970}>
+        <Stage height={layout.stageH} />
+        {details ? <Editor layout={layout} /> : (
+          <section id="region-editor" className="amp-bay" style={{ height: top }} aria-label="음색 조절"
+            data-block={device.id} data-slot={zone} data-drop={'block:' + device.id}>
+            <div className="desk-device">
+              <button className="power" role="switch" aria-checked={device.on} aria-label={title.name + ' 전원'}
+                data-tip="켜기/끄기" data-key="B" onClick={() => A.toggleBlocks([device.id])}>
+                <Icon name="power" size={18} />
               </button>
-            ) : (
-              <span className="amp-label">앰프</span>
-            )}
-            <button className="amp-name" onClick={() => inspect(device)} data-tip={title.brand + ' ' + title.name + ' · 장비 편집'}>
-              <span>{caption ?? title.name}</span>
-              <Icon name="next" size={12} />
-            </button>
-          </div>
-          {selected ? (
-            <PedalDials key={selected.id} b={selected} bpm={p.tempo} size={size} />
-          ) : (
-            <div className="play-dials" key={amp.id}>
-              {amp.on ? (
-                <Dial block={amp} role="gain" label="게인" size={size} />
-              ) : (
-                <button className="btn" onClick={() => A.toggleBlocks([amp.id])}>
-                  앰프 켜기
+              <div className="desk-title">
+                <span className="amp-label">{label}{!device.on && ' · 꺼짐'}</span>
+                <button className="amp-name" onClick={() => inspect(device)} data-tip={title.brand + ' ' + title.name + ' · 상세 조절'}>
+                  <span>{title.name}</span>
+                  <Icon name="next" size={12} />
                 </button>
-              )}
-              {eqBlock.on &&
-                bands.map((role, i) => <Dial key={role} block={eqBlock} role={role} label={['저음', '중음', '고음'][i]} size={size} />)}
+              </div>
             </div>
-          )}
-          <div className="restore-tools">
-            {Object.keys(errors).length > 0 && (
-              <button className="btn ghost" onClick={() => setUi({ rackOpen: true })}>
-                장비 오류 확인
+            {zone === 'amp' ? (
+              <div className="play-dials" key={amp.id}>
+                <Dial block={amp} role="gain" label="게인" size={size} />
+                {bands.map((role, i) => <Dial key={role} block={eqBlock} role={role} label={['저음', '중음', '고음'][i]} size={size} />)}
+              </div>
+            ) : <PedalDials key={device.id} b={device} bpm={p.tempo} size={size} />}
+            <div className="desk-actions">
+              <button className="btn quick-detail" onClick={() => inspect(device)} aria-label="상세 조절" data-tip="사진 · 정밀 조절">
+                <Icon name="tune" /><span>상세 조절</span>
               </button>
-            )}
-            <button
-              className="btn ghost restore-tone"
-              disabled={!canRestore}
-              onClick={() => A.revertPreset()}
-              data-tip="이 프리셋의 변경을 모두 되돌리기"
-            >
-              <Icon name="undo" />
-              원래대로
-            </button>
-          </div>
-        </section>
-        <Pedalboard key={p.id} blocks={blocks} width={width} height={h - top} />
+              <button className="btn replace-gear" data-key="R" data-tip="장비 바꾸기" aria-label="장비 바꾸기"
+                onClick={() => A.openSlot({ kind: 'replace', id: device.id })}>
+                <Icon name="swap" /><span>바꾸기</span>
+              </button>
+              <button className="btn icon ghost" aria-label="장비 더 보기" onClick={e => menuFromEvent(e, blockMenu(device, zone))}>
+                <Icon name="more" />
+              </button>
+            </div>
+          </section>
+        )}
+        <Pedalboard key={p.id} blocks={blocks} width={layout.mainW} height={layout.playH - top - layout.stageH} />
+        <BoardCorner canRestore={canRestore} />
         {tuner && <Tuner />}
       </div>
     </main>
+  )
+}
+
+function BoardCorner({ canRestore }: { canRestore: boolean }) {
+  const drag = useDrag()
+  if (drag?.payload.kind === 'block') return (
+    <div className="board-corner remove-target" data-remove data-active={drag.target?.kind === 'remove'}>
+      <Icon name="close" />빼기
+    </div>
+  )
+  if (!canRestore) return null
+  return (
+    <button className="board-corner restore-tone" onClick={() => A.revertPreset()} data-tip="이 프리셋의 변경을 모두 되돌리기">
+      <Icon name="undo" />원래대로
+    </button>
   )
 }

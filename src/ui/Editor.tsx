@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as A from '../app/actions'
-import { currentPreset, selection, setUi, useApp } from '../app/store'
+import { playingPreset, selection, setUi, useApp } from '../app/store'
 import { blockParams, gearInfo, gearTitle, irName, soundLabel, valueOf } from '../gear/model'
 import { inertReason } from '../gear/params'
 import { SOUNDS, capturesOf, type CatalogSound } from '../gear/catalog'
@@ -25,7 +25,7 @@ const isSwitch = (d: ParamDef) => d.kind === 'switch' || d.kind === 'button' || 
 
 export function Editor({ layout }: { layout: Layout }) {
   const [precision, setPrecision] = useState(false)
-  const p = useApp((s) => currentPreset(s))
+  const p = useApp(playingPreset)
   const sel = useApp((s) => selection(s))
   const popover = useApp((s) => s.ui.popover)
   useApp((s) => s.engine.report)
@@ -39,8 +39,9 @@ export function Editor({ layout }: { layout: Layout }) {
   const kind = g?.kind ?? 'pedal'
 
   return (
-    <section id="region-editor" className="editor" style={{ height: layout.editH }} aria-label="편집 패널">
-      <div className="ed-head">
+    <section id="region-editor" className="editor" style={{ height: layout.editH }} aria-label="상세 조절"
+      data-block={block.id} data-slot={zone} data-drop={'block:' + block.id}>
+      <div className="ed-head" data-block={block.id} data-slot={zone} data-drop={'block:' + block.id}>
         <button className="power" role="switch" aria-checked={block.on} aria-label={`${t.name} ${block.on ? '켜짐' : '꺼짐'}`} data-tip="켜기/끄기" data-key="B" onClick={() => A.toggleBlocks([block.id])}>
           <Icon name="power" size={18} />
         </button>
@@ -63,11 +64,14 @@ export function Editor({ layout }: { layout: Layout }) {
               <button aria-pressed={precision} onClick={() => setPrecision(true)}>정밀 조절</button>
             </div>
           )}
-          <button className="btn replace-gear" data-key="R" data-tip="장비 바꾸기" onClick={() => A.openSlot({ kind: 'replace', id: block.id })}>
-            <Icon name="swap" />장비 바꾸기
+          <button aria-label="장비 바꾸기" className="btn replace-gear" data-key="R" data-tip="장비 바꾸기" onClick={() => A.openSlot({ kind: 'replace', id: block.id })}>
+            <Icon name="swap" />바꾸기
           </button>
           <button className="btn icon" aria-label="더 보기" onClick={(e) => menuFromEvent(e, blockMenu(block, zone))}>
             <Icon name="more" />
+          </button>
+          <button className="btn icon ghost" aria-label="상세 조절 닫기" data-tip="상세 조절 닫기" data-key="Esc" onClick={() => setUi({ details: false, popover: null })}>
+            <Icon name="close" />
           </button>
         </div>
       </div>
@@ -105,7 +109,7 @@ function stripParams(block: Block, all = false): ParamDef[] {
 }
 
 function DeviceView({ block, zone, layout }: { block: Block; zone: string; layout: Layout }) {
-  const p = useApp((s) => currentPreset(s))
+  const p = useApp(playingPreset)
   const bodyH = layout.editH - 60
   const W = layout.mainW - 48
   const rest = stripParams(block)
@@ -419,7 +423,7 @@ function IrPopover({ block, onClose }: { block: Block; onClose: () => void }) {
           </button>
         )}
         {irs.map((s) => (
-          <button key={s.id} role="option" aria-selected={block.ir === s.id} className="ir-row" onClick={() => A.setSound(block.id, undefined, s.id)}>
+          <button key={s.id} role="option" aria-selected={block.ir === s.id} className="ir-row" onClick={() => { A.setSound(block.id, undefined, s.id); onClose() }}>
             <span>{[s.model, s.settings].filter(Boolean).join(' · ') || s.id}</span>
             <span className="faint">{s.author}</span>
           </button>
@@ -436,12 +440,13 @@ function IrPopover({ block, onClose }: { block: Block; onClose: () => void }) {
 }
 
 function MultiEditor({ ids, layout }: { ids: string[]; layout: Layout }) {
-  const p = useApp((s) => currentPreset(s))
+  const p = useApp(playingPreset)
   const blocks = ids.map((id) => findBlock(p, id)).filter((b): b is Block => Boolean(b))
   return (
     <section id="region-editor" className="editor" style={{ height: layout.editH }} aria-label="편집 패널">
       <div className="ed-head">
-        <span className="ed-model">블록 {blocks.length}개 골라짐</span>
+        <span className="ed-model">장비 {blocks.length}개 선택</span>
+        <button className="btn icon ghost" aria-label="여러 장비 선택 해제" onClick={() => A.select(ids[0])}><Icon name="close" /></button>
       </div>
       <div className="multi">
         <div className="multi-names">

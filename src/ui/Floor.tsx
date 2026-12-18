@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as A from '../app/actions'
 import { commit } from '../app/edit'
-import { currentPreset, displayName, getState, isEmptySlot, presetAt, setUi, useApp, type FootMode } from '../app/store'
+import { currentPreset, displayName, getState, isEmptySlot, playingPreset, presetAt, setUi, useApp, type FootMode } from '../app/store'
 import { frame } from '../engine/frames'
 import { captionName, gearInfo, gearTitle } from '../gear/model'
 import { BANK, bankKey, findBlock, isFactory, keyIndex, presetNo, stompsOf, type Preset } from '../model/types'
@@ -50,7 +50,7 @@ function stompCell(p: Preset, i: number, linking: number | null): Omit<Cell, 'do
 
 export function Floor({ layout }: { layout: Layout }) {
   const s = useApp((x) => x)
-  const p = currentPreset(s)
+  const p = playingPreset(s)
   const bass = p.instrument === 'bass'
   const sceneLabels = bass ? ['WARM', 'CLEAN', 'PUNCH', 'BODY', 'LIFT', 'AIR'] : ['CLEAN', 'DELAY', 'DRIVE', 'WIDE', 'BOOST', 'CLOUD']
   const worship = (bass ? bassParts : parts).every((name,i) => p.sceneNames[i] === name)
@@ -76,7 +76,7 @@ export function Floor({ layout }: { layout: Layout }) {
           localAt = now
         }
         flash = now - localAt < 100
-      } else {
+      } else if (st.metronome.on) {
         const period = 60000 / (st.metronome.bpm || 120)
         flash = (now - localAt) % period < 100
       }
@@ -106,14 +106,15 @@ export function Floor({ layout }: { layout: Layout }) {
   for (let i = 0; i < 6; i++) {
     if (mode === 'stomp') {
       const c = stompCell(p, i, s.ui.linking)
+      let release: (() => void) | undefined
       cells.push({
         ...c,
         hint: String(i + 1),
         down: () => {
           if (s.ui.linking === i) return setUi({ linking: null })
-          A.pressFoot(i)
+          release = A.pressFoot(i)
         },
-        up: p.momentary[i] && p.stomps[i]?.length ? () => A.pressFoot(i) : undefined,
+        up: () => release?.(),
         menu: footMenu(i),
       })
     } else if (mode === 'scene') {
@@ -206,22 +207,38 @@ function FootGroup({ cells, short, naming, onNamed }: { cells: Cell[]; short: bo
 function Foot({ c, short, naming, onNamed }: { c: Cell; short: boolean; naming: boolean; onNamed: (n: string | null) => void }) {
   const timer = useRef(0)
   const longDone = useRef(false)
-  const press = (e: React.PointerEvent) => {
-    if (e.button !== 0) return
+  const press = (e: React.PointerEvent | React.KeyboardEvent) => {
+    if (naming || ('pointerId' in e ? e.button !== 0 || !e.isPrimary : e.repeat)) return
     e.preventDefault()
+    const pointer = 'pointerId' in e ? e.pointerId : null
+    const code = 'code' in e ? e.code : null
+    const key = getState().cur
+    if (pointer !== null) e.currentTarget.setPointerCapture(pointer)
     longDone.current = false
     c.down()
     if (c.long)
       timer.current = window.setTimeout(() => {
         longDone.current = true
-        c.long?.()
+        if (key === getState().cur) c.long?.()
       }, 600)
-    const up = () => {
+    const up = (ev: Event) => {
+      if (ev instanceof PointerEvent && ev.pointerId !== pointer) return
+      if (ev instanceof KeyboardEvent && ev.code !== code) return
       clearTimeout(timer.current)
+      window.removeEventListener('keyup', up)
       window.removeEventListener('pointerup', up)
-      if (!longDone.current) c.up?.()
+      window.removeEventListener('pointercancel', up)
+      window.removeEventListener('lostpointercapture', up)
+      window.removeEventListener('blur', up)
+      if (!longDone.current && key === getState().cur) c.up?.()
     }
-    window.addEventListener('pointerup', up)
+    if (pointer === null) window.addEventListener('keyup', up)
+    else {
+      window.addEventListener('pointerup', up)
+      window.addEventListener('pointercancel', up)
+      window.addEventListener('lostpointercapture', up)
+    }
+    window.addEventListener('blur', up)
   }
   const style = c.on && c.color ? ({ '--fc': c.color } as React.CSSProperties) : undefined
   const label = `${c.key ? `${c.key} ` : ''}${c.big}${c.on ? ' 켜짐' : ''}`
@@ -233,13 +250,15 @@ function Foot({ c, short, naming, onNamed }: { c: Cell; short: boolean; naming: 
         tabIndex={0}
         aria-label={label}
         aria-pressed={c.on}
-        onPointerDown={short && !c.strip ? press : undefined}
+        onPointerDown={c.strip ? undefined : press}
         onClick={c.strip}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
             e.stopPropagation()
-            ;(c.strip ?? c.down)()
+            if (c.strip) {
+              if (!e.repeat) c.strip()
+            } else press(e)
           }
         }}
         onContextMenu={c.menu}

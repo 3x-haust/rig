@@ -6,7 +6,7 @@ export function PasteYoutube({ disabled, onLink, onError, primary }: {
 }) {
   async function paste() {
     try {
-      const text = isMac && isTauri ? await call('reference_clipboard_url') : await navigator.clipboard.readText()
+      const text = isMac && isTauri ? await call('reference_clipboard_url', { allowBlocks: false }) : await navigator.clipboard.readText()
       if (!text.trim()) throw Error('클립보드가 비어 있어요.')
       onLink(text.trim())
     } catch (e) {

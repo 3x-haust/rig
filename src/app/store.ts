@@ -48,21 +48,12 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export type Slot = { kind: 'insert'; zone: Zone; at: number } | { kind: 'replace'; id: string }
 
-export interface Audition {
-  slot: Slot
-  gear: string
-  base: Preset
-  preview: Preset
-  previousSelection: string[]
-  temp: string
-}
-
 export type Sheet =
   | { kind: 'firstRun'; step: number }
   | { kind: 'saveAs'; factory?: boolean }
   | { kind: 'rename'; key: string }
   | { kind: 'shortcuts' }
-  | { kind: 'referenceTone'; file?: string; start?: number }
+  | { kind: 'referenceTone'; file?: string; link?: string; start?: number }
   | { kind: 'practice' }
   | { kind: 't3kWait'; blockId: string }
   | { kind: 't3kConfirm'; blockId: string; tone: T3kPick }
@@ -90,21 +81,18 @@ export interface Toast {
 }
 
 export interface UiState {
-  playPedal: string | null
-  rackOpen: boolean
+  details: boolean
   updateReady?: string | null
   sidebar: boolean
   floor: boolean
   layoutV?: number
   sideTab: SideTab
   sideWidth: number
-  split: number | null
   tuner: boolean
   popover: null | 'presets' | 'metronome' | 'input' | 'sound' | 'filter' | 'foot-mode'
   sheet: Sheet
   toast: Toast | null
   slot: Slot | null
-  audition: Audition | null
   linking: number | null
   bankView: number | null
   page: Record<string, number>
@@ -142,6 +130,7 @@ export interface AppState {
   sel: Record<string, string[]>
   instrument: Instrument
   footMode: FootMode
+  held: number[]
   favorites: string[]
   favPresets: string[]
   recents: string[]
@@ -157,17 +146,14 @@ const initialUi: UiState = {
   sidebar: false,
   floor: false,
   layoutV: 2,
-  playPedal: null,
-  rackOpen: false,
+  details: false,
   sideTab: 'presets',
   sideWidth: 300,
-  split: null,
   tuner: false,
   popover: null,
   sheet: null,
   toast: null,
   slot: null,
-  audition: null,
   linking: null,
   bankView: null,
   page: {},
@@ -193,6 +179,7 @@ let state: AppState = {
   sel: {},
   instrument: 'guitar',
   footMode: 'stomp',
+  held: [],
   favorites: [],
   favPresets: [],
   recents: [],
@@ -216,7 +203,9 @@ export const getState = () => state
 
 export function setState(patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
   const p = typeof patch === 'function' ? patch(state) : patch
+  const release = state.held.length && ((p.cur && p.cur !== state.cur) || (p.footMode && p.footMode !== state.footMode))
   state = { ...state, ...p }
+  if (release) state.held = []
   subs.forEach((f) => f())
 }
 
@@ -274,9 +263,21 @@ export function presetAt(s: AppState, key: string): Preset {
   return b
 }
 
-export const editingRack = (s: AppState) => s.ui.rackOpen || s.ui.sidebar || !!s.ui.slot || !!s.ui.audition || s.ui.linking !== null
+export const currentPreset = (s: AppState) => presetAt(s, s.cur)
 
-export const currentPreset = (s: AppState) => s.ui.audition?.preview ?? presetAt(s, s.cur)
+// Holding a footswitch changes the live signal and LEDs only. Never write
+// temporary states to the preset, the undo stack or the session on disk.
+let sounding: { preset: Preset; held: number[]; live: Preset } | undefined
+export function playingPreset(s: AppState) {
+  const preset = currentPreset(s)
+  if (!s.held.length) return preset
+  if (sounding?.preset === preset && sounding.held === s.held) return sounding.live
+  const active = new Set(s.held.flatMap(i => preset.stomps[i] ?? []))
+  const apply = (b: Block) => active.has(b.id) && !b.on ? { ...b, on: true } : b
+  const live = { ...preset, pre: preset.pre.map(apply), post: preset.post.map(apply) }
+  sounding = { preset, held: s.held, live }
+  return live
+}
 
 export const isEdited = (s: AppState, key: string) => key in s.edits
 export const isEmptySlot = (s: AppState, key: string) => !isFactory(key) && !s.user[keyIndex(key)] && !(key in s.edits)

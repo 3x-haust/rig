@@ -61,7 +61,7 @@ export function buildMenu(s: AppState): Node[] {
         'sep',
         it('edit.cut', '잘라내기', 'CmdOrCtrl+X', { enabled: stomp }),
         it('edit.copy', '복사', 'CmdOrCtrl+C'),
-        it('edit.paste', '붙여넣기', 'CmdOrCtrl+V', { enabled: A.hasClip() }),
+        it('edit.paste', '붙여넣기', 'CmdOrCtrl+V', { enabled: isMac || A.hasClip() }),
         it('edit.pasteSettings', '설정만 붙여넣기', 'CmdOrCtrl+Shift+V', { enabled: A.hasClip() }),
         it('edit.duplicate', '복제', 'CmdOrCtrl+D', { enabled: stomp }),
         it('edit.delete', '빼기', undefined, { hint: isMac ? '⌫' : 'Delete', enabled: stomp }),
@@ -211,7 +211,6 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
     case 'file.save':
       return A.savePreset()
     case 'file.saveAs':
-      if (s.ui.audition) return A.toast('먼저 미리 듣는 장비를 적용하거나 취소하세요.')
       return setUi({ sheet: { kind: 'saveAs', factory: isFactory(s.cur) } })
     case 'file.revert':
       return A.revertPreset()
@@ -230,6 +229,14 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
     case 'edit.copy':
       return A.copyBlocks()
     case 'edit.paste':
+      if (isMac && isTauri && !s.ui.sheet) {
+        return void call('reference_clipboard_url', { allowBlocks: true }).then(link => {
+          const now = getState()
+          if (now.cur !== s.cur || now.ui.sheet || inText()) return
+          if (link) setUi({ sheet: { kind: 'referenceTone', link }, popover: null })
+          else A.pasteBlocks()
+        }).catch(() => A.toast('장비를 복사하거나 유튜브 영상 링크를 붙여넣어 주세요.'))
+      }
       return A.pasteBlocks()
     case 'edit.pasteSettings':
       return A.pasteBlocks(undefined, true)
@@ -282,7 +289,7 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
     case 'rig.match':
       return setUi({ sheet: { kind: 'referenceTone' } })
     case 'rig.sound':
-      return setUi({ popover: 'sound' })
+      return setUi({ details: true, popover: 'sound' })
     case 'rig.t3k':
       return void import('./t3k').then((m) => m.pickFromT3k(block.id))
     case 'rig.toggle':

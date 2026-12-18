@@ -14,7 +14,7 @@ import type { Layout } from './App'
 export function Sidebar({ layout }: { layout: Layout }) {
   const tab = useApp((s) => s.ui.sideTab)
   return (
-    <aside id="region-side" className={`sidebar${layout.sideDocked ? '' : ' floating'}`} style={{ width: layout.side }} aria-label="라이브러리">
+    <aside id="region-side" className="sidebar" style={{ width: layout.side }} aria-label="라이브러리">
       <div className="side-heading">
         <div className="side-tabs seg wide" role="tablist">
           <button role="tab" aria-selected={tab === 'presets'} onClick={A.showPresets} data-tip="프리셋" data-key={isMac ? '⌘1' : 'Ctrl+1'}>
@@ -26,7 +26,7 @@ export function Sidebar({ layout }: { layout: Layout }) {
         </div>
         <button className="btn icon ghost" aria-label="목록 닫기" data-tip="목록 닫기" data-key="Esc" onClick={A.closeSidebar}><Icon name="close" /></button>
       </div>
-      {tab === 'presets' ? <PresetBrowser /> : <GearBrowser docked={layout.sideDocked} />}
+      {tab === 'presets' ? <PresetBrowser /> : <GearBrowser />}
       <div
         className="side-resize"
         role="separator"
@@ -101,6 +101,12 @@ export function PresetBrowser() {
 
   const keys = rows.filter((r): r is { type: 'preset'; key: string } => r.type === 'preset').map((r) => r.key)
 
+  const stepTo = (k?: string) => {
+    if (!k) return
+    listRef.current?.querySelector<HTMLElement>(`[data-preset="${k}"]`)?.focus()
+    if (!isEmptySlot(getState(), k)) void A.loadPreset(k, true)
+  }
+
   const menu = (k: string) => (e: React.MouseEvent) =>
     menuFromEvent(e, [
       { label: '불러오기', disabled: isEmptySlot(s, k), run: () => void A.loadPreset(k) },
@@ -126,7 +132,7 @@ export function PresetBrowser() {
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
                 e.preventDefault()
-                listRef.current?.querySelector<HTMLElement>('.pb-row')?.focus()
+                stepTo(keys[0])
               }
               if (e.key === 'Escape' && s.ui.presetSearch) {
                 e.stopPropagation()
@@ -175,10 +181,9 @@ export function PresetBrowser() {
               onMenu={menu(r.key)}
               onKey={(e) => {
                 const at = keys.indexOf(r.key)
-                const go = (k?: string) => k && listRef.current?.querySelector<HTMLElement>(`[data-preset="${k}"]`)?.focus()
-                if (e.key === 'ArrowDown') go(keys[at + 1])
-                else if (e.key === 'ArrowUp') go(keys[at - 1])
-                else if (e.key === 'Enter') {
+                if (e.key === 'ArrowDown') stepTo(keys[at + 1])
+                else if (e.key === 'ArrowUp') stepTo(keys[at - 1])
+                else if (e.key === 'Enter' || e.key === ' ') {
                   if (!isEmptySlot(getState(), r.key)) void A.loadPreset(r.key)
                 }
                 else return

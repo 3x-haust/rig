@@ -67,7 +67,7 @@ function watchPersist() {
     if (s.settings !== prev.settings) persist('settings')
     if (s.favorites !== prev.favorites || s.favPresets !== prev.favPresets) persist('favorites')
     if (s.recents !== prev.recents) persist('recents')
-    if (s.cur !== prev.cur || s.sel !== prev.sel || s.instrument !== prev.instrument || s.footMode !== prev.footMode || s.metronome !== prev.metronome || s.ui.sidebar !== prev.ui.sidebar || s.ui.sideTab !== prev.ui.sideTab || s.ui.sideWidth !== prev.ui.sideWidth || s.ui.split !== prev.ui.split || s.ui.browseSub !== prev.ui.browseSub || s.ui.presetFilter !== prev.ui.presetFilter) persist('session')
+    if (s.cur !== prev.cur || s.sel !== prev.sel || s.instrument !== prev.instrument || s.footMode !== prev.footMode || s.metronome !== prev.metronome || s.ui.sidebar !== prev.ui.sidebar || s.ui.sideTab !== prev.ui.sideTab || s.ui.sideWidth !== prev.ui.sideWidth || s.ui.browseSub !== prev.ui.browseSub || s.ui.presetFilter !== prev.ui.presetFilter) persist('session')
     prev = s
   })
   window.addEventListener('beforeunload', flushAll)
@@ -78,6 +78,7 @@ async function installDrops() {
   if (!isTauri) return
   const { getCurrentWebview } = await import('@tauri-apps/api/webview')
   const { dropFiles } = await import('./files')
+  const { boardGap } = await import('../ui/drag')
   await getCurrentWebview().onDragDropEvent((e) => {
     const p = e.payload
     if (p.type === 'over' || p.type === 'enter') {
@@ -88,14 +89,16 @@ async function installDrops() {
       const x = p.position.x / devicePixelRatio
       const y = p.position.y / devicePixelRatio
       window.dispatchEvent(new CustomEvent('rig:file-over', { detail: null }))
-      const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop]')
+      const hit = document.elementFromPoint(x, y)
+      const el = hit?.closest<HTMLElement>('[data-drop]') ?? hit?.closest('.tool-page')?.querySelector<HTMLElement>('[data-drop^="audio:"]')
       const d = el?.dataset.drop
       if (d?.startsWith('audio:')) {
         window.dispatchEvent(new CustomEvent('rig:audio-drop', { detail: { id: d.slice(6), paths: p.paths } }))
         return
       }
       const target = d?.startsWith('block:') ? { kind: 'block' as const, id: d.slice(6) } : d?.startsWith('gap:') ? { kind: 'gap' as const, zone: d.split(':')[1] as 'pre' | 'post', at: Number(d.split(':')[2]) } : null
-      void dropFiles(p.paths, target)
+      const room = hit?.closest<HTMLElement>('.board-room')
+      void dropFiles(p.paths, target ?? (room ? boardGap(room, x, y) : null))
     }
   })
   void onOpenFiles((paths) => void dropFiles(paths, null))

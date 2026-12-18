@@ -77,7 +77,7 @@ export function Knob({ def, value, onChange, name, size = 52, showLabel = true, 
         {k.bubble && !showValue && <div className="knob-bubble num">{text}</div>}
         {k.bubble && showValue && k.dragging && <div className="knob-bubble num">{text}</div>}
       </div>
-      {showValue &&
+      {(showValue || editing) &&
         (editing ? (
           <ValueEntry def={def} value={value} onDone={(v) => {
             setEditing(false)
@@ -99,6 +99,12 @@ export function ValueEntry({ def, value, onDone }: { def: ParamDef; value: numbe
     ref.current?.select()
   }, [])
   const tempo = getState().metronome.bpm
+  const finished = useRef(false)
+  const finish = (save: boolean) => {
+    if (finished.current) return
+    finished.current = true
+    onDone(save && text !== fmt(def, value) ? parseValue(def, text, tempo) : null)
+  }
   return (
     <input
       ref={ref}
@@ -108,10 +114,10 @@ export function ValueEntry({ def, value, onDone }: { def: ParamDef; value: numbe
       aria-label={`${def.label} 값`}
       onKeyDown={(e) => {
         e.stopPropagation()
-        if (e.key === 'Enter') onDone(parseValue(def, text, tempo))
-        if (e.key === 'Escape') onDone(null)
+        if (e.key === 'Enter') finish(true)
+        if (e.key === 'Escape') finish(false)
       }}
-      onBlur={() => onDone(null)}
+      onBlur={() => finish(true)}
     />
   )
 }

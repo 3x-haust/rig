@@ -68,8 +68,9 @@ export function fetchSound(key: string, urls: string[], rel: string, headers?: R
   return { loading: true }
 }
 
-export function retrySound(key: string) {
-  paths.delete(key)
+export function retrySound(b: Block) {
+  if (b.sound?.type === 'capture') paths.delete('lib:' + b.sound.id)
+  if (b.ir) paths.delete('lib:' + b.ir)
 }
 
 function catalogPath(id: string): PathState {

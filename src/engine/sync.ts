@@ -2,7 +2,7 @@ import type { Preset } from '../model/types'
 import type { BlockSpec, ChainSpec, ModelInfo } from './contract'
 import { call } from './bridge'
 import { onPaths, resolveChain } from './resolve'
-import { currentPreset, getState, listen, setEngine } from '../app/store'
+import { currentPreset, getState, listen, playingPreset, setEngine } from '../app/store'
 import { onGear } from '../gear/catalog'
 
 let last: ChainSpec | null = null
@@ -30,20 +30,26 @@ export function referenceChain(preset = currentPreset(getState())) {
   return r.spec
 }
 
-// Monitor only. A preview must never enter edit history, preset saves or the analysis input.
-let monitor: { source: Preset; rig: Preset } | null = null
-export function monitorTone(source: Preset, rig: Preset) {
-  const active = { source, rig }
-  monitor = active
-  schedule()
-  return () => {
-    if (monitor === active) { monitor = null; schedule() }
-  }
-}
-
-export function audiblePreset(s: ReturnType<typeof getState>) {
-  const p = currentPreset(s)
-  return s.ui.sheet?.kind === 'referenceTone' && monitor?.source === p ? monitor.rig : p
+// A link can arrive while the app is still loading the amp and cabinet.
+// Wait for those paths before building reference candidates for the first time.
+export async function waitForSounds(preset: Preset) {
+  const state = () => resolveChain(preset, getState().settings.audio.inputTrimDb, 0, infos)
+  if (!state().pending.length) return
+  await new Promise<void>((resolve, reject) => {
+    const done = () => {
+      off()
+      window.clearTimeout(timer)
+    }
+    const off = onPaths(() => {
+      if (state().pending.length) return
+      done()
+      resolve()
+    })
+    const timer = window.setTimeout(() => {
+      done()
+      reject(new Error('앰프나 캐비닛 소리를 불러오는 데 시간이 걸려요. 잠시 후 다시 시도해 주세요.'))
+    }, 30000)
+  })
 }
 
 async function run() {
@@ -56,7 +62,7 @@ async function run() {
   try {
     const s = getState()
     if (!s.ready) return
-    const p = audiblePreset(s)
+    const p = playingPreset(s)
     const inDb = s.settings.audio.inputTrimDb
     const master = s.settings.masterDb
     const r = resolveChain(p, inDb, master, infos)
@@ -124,7 +130,7 @@ export function resetSync() {
 export function startSync() {
   listen(() => {
     const s = getState()
-    const p = audiblePreset(s)
+    const p = playingPreset(s)
     const key = [p, s.settings.audio.inputTrimDb, s.settings.masterDb]
     if (key.some((x, i) => x !== (lastPreset as unknown[] | null)?.[i])) {
       lastPreset = key

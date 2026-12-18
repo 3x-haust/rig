@@ -6,7 +6,7 @@ import type { Block, Preset, SoundRef, Zone } from '../model/types'
 import { BANK, USER_SLOTS, FACTORY_OFFSET, bankKey, isStock, chainOf, findBlock, isFactory, keyIndex, presetNo, slotOf, stompsOf } from '../model/types'
 import { bassParts } from '../model/worshipBass'
 import { syncedDelay } from '../model/worship'
-import { commit, record, redo as historyRedo, undo as historyUndo, writePreset } from './edit'
+import { commit, moveHistory, redo as historyRedo, undo as historyUndo, writePreset } from './edit'
 import { persist } from './persist'
 import { currentPreset, getState, presetAt, savedPreset, selection, setState, setUi, displayName, type FootMode, type Slot } from './store'
 import { isMac } from '../platform'
@@ -94,6 +94,7 @@ let dragSeq = 0
 export const newGesture = () => `drag:${++dragSeq}`
 
 export function setParam(id: string, param: string, value: number, group?: string) {
+  if (!Number.isFinite(value)) return
   const p = currentPreset(getState())
   const b = findBlock(p, id)
   if (!b) return
@@ -132,22 +133,20 @@ export function insertGear(gear: string, zone: Zone, at: number, sound?: SoundRe
   return b
 }
 
-
 export function replaceBlock(id: string, gear: string, sound?: SoundRef) {
   const p = currentPreset(getState())
   const b = findBlock(p, id)
   if (!b) return
   const zone = slotOf(p, id)
-  const kind = kindOf(gear)
-  if ((zone === 'amp' && kind !== 'amp' && !gear.startsWith('box:')) || (zone === 'cab' && kind !== 'cab')) return
+  const kind = gear === 'box:amp' ? 'amp' : kindOf(gear)
+  if (kind !== (zone === 'pre' || zone === 'post' ? 'pedal' : zone)) return
+  if (gear === b.gear && !sound) return
   commit(`${captionName(b)} 바꾸기`, (q) => mapBlock(q, id, (x) => replaceGear(x, gear, sound)))
   addRecent(gear)
 }
 
 export function removeSelected(ids = selection(getState())) {
   const p = currentPreset(getState())
-  const audition = getState().ui.audition
-  if (audition && ids.includes(audition.temp)) return cancelAudition()
   const gone = ids.filter((id) => {
     const z = slotOf(p, id)
     return z === 'pre' || z === 'post'
@@ -162,13 +161,23 @@ export function moveTo(id: string, zone: Zone, at: number, copy = false) {
   const p = currentPreset(getState())
   const b = findBlock(p, id)
   if (!b) return
+  const list = zoneList(p, zone)
+  const from = list.indexOf(b)
+  if (!copy && from >= 0 && (at === from || at === from + 1)) return
+  if ((copy || from < 0) && list.length >= zoneMax(zone)) return toast('페달을 넣을 자리가 없어요')
   if (copy) {
     const c = cloneBlock(b)
-    commit(`${captionName(b)} 복사`, (q) => insertBlock(q, zone, at, c))
+    commit(`${captionName(b)} 복사`, (q) => {
+      const next = insertBlock(q, zone, at, c)
+      return { ...next, stomps: fillStomps(next, c.id) }
+    })
     select(c.id)
     return
   }
   commit('순서 바꾸기', (q) => moveBlock(q, id, zone, at))
+  select(id)
+  const pos = zoneList(currentPreset(getState()), zone).findIndex(x => x.id === id)
+  announce(captionName(b) + ' · 앰프 ' + (zone === 'pre' ? '앞' : '뒤') + ' ' + (pos + 1) + '번째')
 }
 
 export function duplicate(ids = selection(getState())) {
@@ -181,12 +190,15 @@ export function duplicate(ids = selection(getState())) {
       const list = zoneList(acc, z)
       const at = list.findIndex((b) => b.id === id) + 1
       const c = cloneBlock(list[at - 1])
-      acc = insertBlock(acc, z, at, c)
+      if (list.length >= zoneMax(z)) continue
+      const next = insertBlock(acc, z, at, c)
+      acc = { ...next, stomps: fillStomps(next, c.id) }
       last = c.id
     }
     return acc
   })
   if (last) select(last)
+  else if (ids.some(id => stompsOf(currentPreset(getState())).some(b => b.id === id))) toast('페달을 넣을 자리가 없어요')
 }
 
 let clip: Block[] = []
@@ -209,13 +221,15 @@ export function pasteBlocks(e?: ClipboardEvent, settingsOnly = false) {
   const text = e?.clipboardData?.getData('text/plain')
   if (text?.startsWith(CLIP_PREFIX)) {
     try {
-      clip = JSON.parse(text.slice(CLIP_PREFIX.length)) as Block[]
+      const items: Block[] = JSON.parse(text.slice(CLIP_PREFIX.length))
+      if (!Array.isArray(items) || !items.length || items.some(b => typeof b?.gear !== 'string' || !b.values)) return
+      clip = items
       e?.preventDefault()
     } catch {
-      /* keep internal clipboard */
+      return
     }
   }
-  if (!clip.length) return
+  if (!clip.length || (e && !text?.startsWith(CLIP_PREFIX))) return
   const s = getState()
   const p = currentPreset(s)
   const target = findBlock(p, selection(s, p)[0]) ?? p.amp
@@ -232,35 +246,34 @@ export function pasteBlocks(e?: ClipboardEvent, settingsOnly = false) {
   if (zone === 'amp' || zone === 'cab') {
     const same = clip.find((b) => kindOf(b.gear) === zone)
     if (same) commit('붙여넣기', (q) => mapBlock(q, target.id, () => ({ ...structuredClone(same), id: target.id })))
+    else if (zone === 'amp') pasteAt('pre', p.pre.length)
+    else pasteAt('post', 0)
     return
   }
-  const list = zoneList(p, zone)
-  let at = list.findIndex((b) => b.id === target.id) + 1
-  const fresh = clip.filter((b) => kindOf(b.gear) === 'pedal' || b.gear.startsWith('box:pedal')).map(cloneBlock)
-  if (!fresh.length) return
-  commit('붙여넣기', (q) => fresh.reduce((acc, b) => insertBlock(acc, zone, at++, b), q))
-  select(fresh[fresh.length - 1].id)
+  pasteAt(zone, p[zone].findIndex(b => b.id === target.id) + 1)
 }
 
 export const hasClip = () => clip.length > 0
 
 export function pasteAt(zone: Zone, at: number) {
-  const fresh = clip.filter((b) => kindOf(b.gear) === 'pedal' || b.gear === 'box:pedal').map(cloneBlock)
+  const fresh = clip.filter(b => kindOf(b.gear) === 'pedal' && b.gear !== 'box:amp').map(cloneBlock)
   if (!fresh.length) return
-  let i = at
-  commit('붙여넣기', (q) => fresh.reduce((acc, b) => insertBlock(acc, zone, i++, b), q))
+  const p = currentPreset(getState())
+  if (p[zone].length + fresh.length > zoneMax(zone)) return toast('붙여넣을 페달 자리가 부족해요')
+  commit('붙여넣기', q => fresh.reduce((acc, b, i) => {
+    const next = insertBlock(acc, zone, at + i, b)
+    return { ...next, stomps: fillStomps(next, b.id) }
+  }, q))
   select(fresh[fresh.length - 1].id)
 }
 
 export function undo() {
-  if (getState().ui.audition) return cancelAudition()
   const label = historyUndo()
   if (label === '템포') setMetronome({ bpm: currentPreset(getState()).tempo })
   else if (label) followTempo(currentPreset(getState()))
   if (label) announce(`되돌림: ${label}`)
 }
 export function redo() {
-  if (getState().ui.audition) return
   const label = historyRedo()
   if (label === '템포') setMetronome({ bpm: currentPreset(getState()).tempo })
   else if (label) followTempo(currentPreset(getState()))
@@ -287,7 +300,7 @@ export function toggleFavPreset(key = getState().cur) {
 
 // A slow catalog shard must not override a newer selection during a sound check.
 let loadSequence = 0
-export async function loadPreset(key: string) {
+export async function loadPreset(key: string, keepList = false) {
   const request = ++loadSequence
   const s = getState()
   const p = presetAt(s, key)
@@ -296,7 +309,7 @@ export async function loadPreset(key: string) {
   clearSlot()
   setState({ cur: key, instrument: p.instrument })
   followTempo(p)
-  setUi({ bankView: null, playPedal: null })
+  setUi({ bankView: null, linking: null, ...(keepList ? {} : { popover: null }) })
   persist('session')
   announce(`${presetNo(key)} ${displayName(p)}`)
 }
@@ -320,7 +333,6 @@ export function stepPreset(d: -1 | 1) {
 }
 
 export function savePreset() {
-  if (getState().ui.audition) return toast('미리 듣는 장비를 적용하거나 취소한 뒤 저장하세요.')
   const s = getState()
   if (isFactory(s.cur)) {
     setUi({ sheet: { kind: 'saveAs', factory: true } })
@@ -344,7 +356,6 @@ export function firstEmptySlot() {
 
 export function saveAs(slot: number, name: string) {
   if (!Number.isInteger(slot) || slot < 0 || slot >= USER_SLOTS) return
-  if (getState().ui.audition) return toast('먼저 미리 듣는 장비를 적용하거나 취소하세요.')
   clearSlot()
   const s = getState()
   const p = { ...structuredClone(currentPreset(s)), name: name.trim() || 'NEW PRESET', id: `u${Date.now().toString(36)}` }
@@ -366,8 +377,8 @@ export function revertPreset(key = getState().cur) {
   const s = getState()
   const saved = savedPreset(s, key)
   if (!saved || !(key in s.edits)) return
-  commit('저장한 상태로 되돌리기', () => saved)
-  if (saved.tempo !== currentPreset(s).tempo) followTempo(saved)
+  commit('저장한 상태로 되돌리기', () => saved, { key })
+  if (s.cur === key && saved.tempo !== currentPreset(s).tempo) followTempo(saved)
 }
 
 export function newPreset() {
@@ -416,8 +427,9 @@ export function deletePreset(key: string) {
 
 export function movePreset(from: string, to: number) {
   const s = getState()
-  if (isFactory(from)) return
+  if (isFactory(from) || !Number.isInteger(to) || to < 0 || to >= USER_SLOTS) return
   const i = keyIndex(from)
+  if (i === to) return
   const user = [...s.user]
   const [p] = user.splice(i, 1)
   user.splice(to, 0, p)
@@ -430,8 +442,12 @@ export function movePreset(from: string, to: number) {
     return k
   }
   const edits = Object.fromEntries(Object.entries(s.edits).map(([k, v]) => [keyMap(k), v]))
-  setState({ user, edits, cur: keyMap(s.cur), favPresets: s.favPresets.map(keyMap) })
+  const sel = Object.fromEntries(Object.entries(s.sel).map(([k, v]) => [keyMap(k), v]))
+  moveHistory(keyMap)
+  setState({ user, edits, sel, cur: keyMap(s.cur), favPresets: s.favPresets.map(keyMap) })
   persist('presets', true)
+  persist('favorites')
+  persist('session')
   persist('edits')
 }
 
@@ -476,6 +492,14 @@ export function pressFoot(i: number, long = false) {
     if (!ids?.length) {
       setUi({ linking: i })
       return
+    }
+    if (p.momentary[i]) {
+      if (s.held.includes(i)) return
+      setState({ held: [...s.held, i] })
+      return () => {
+        const live = getState()
+        if (live.cur === s.cur && live.held.includes(i)) setState({ held: live.held.filter(n => n !== i) })
+      }
     }
     toggleBlocks(ids)
     return
@@ -572,7 +596,6 @@ export function setTuner(on: boolean) {
 }
 
 export function clearSlot() {
-  cancelAudition()
   if (getState().ui.slot) setUi({ slot: null })
 }
 
@@ -587,53 +610,32 @@ export function showPresets() {
 }
 
 export function openSlot(slot: Slot | null) {
-  cancelAudition()
-  setUi({ rackOpen: true, slot, sidebar: true, sideTab: 'gear', browseSub: null, search: '', popover: null })
+  setUi({ slot, sidebar: true, sideTab: 'gear', browseSub: null, search: '', popover: null })
 }
 
-export function startAudition(slot: Slot, gear: string) {
-  const s = getState()
-  const base = s.ui.audition?.base ?? currentPreset(s)
-  let temp = s.ui.audition?.temp ?? ''
-  let next: Preset
-  if (slot.kind === 'replace') {
-    const b = findBlock(base, slot.id)
-    if (!b) return
-    next = mapBlock(base, slot.id, (x) => replaceGear(x, gear))
-    temp = slot.id
-  } else {
-    const b = makeBlock(gear)
-    temp = b.id
-    next = insertBlock(base, slot.zone, slot.at, b)
+export function placeGear(gear: string, slot: Slot) {
+  const p = currentPreset(getState())
+  const kind = kindOf(gear)
+  if (slot.kind === 'insert') {
+    if (kind !== 'pedal') return toast('앰프와 캐비닛은 같은 장비 위에 놓아 주세요')
+    const b = insertGear(gear, slot.zone, slot.at)
+    if (b) announce(captionName(b) + ' 추가')
+    return b
   }
-  if (!findBlock(next, temp)) return
-  const previousSelection = s.ui.audition?.previousSelection ?? selection(s)
-  setState({ ui: { ...s.ui, audition: { slot, gear, base, temp, preview: next, previousSelection } }, sel: { ...s.sel, [s.cur]: [temp] } })
-}
-
-export function confirmAudition() {
-  const s = getState()
-  const a = s.ui.audition
-  if (!a) return
-  if (!findBlock(a.preview, a.temp)) return cancelAudition()
-  const after = a.slot.kind === 'insert' ? { ...a.preview, stomps: fillStomps(a.preview, a.temp) } : a.preview
-  writePreset(s.cur, after)
-  record(a.slot.kind === 'replace' ? '장비 바꾸기' : '페달 추가', a.base, after)
-  addRecent(a.gear)
-  setUi({ audition: null, slot: null, sidebar: false })
-}
-
-export function cancelAudition() {
-  const s = getState()
-  const a = s.ui.audition
-  if (!a) return
-  setState({ ui: { ...s.ui, audition: null }, sel: { ...s.sel, [s.cur]: a.previousSelection } })
+  const zone = slotOf(p, slot.id)
+  if (!zone) return
+  if (kind !== (zone === 'pre' || zone === 'post' ? 'pedal' : zone)) return toast('같은 종류의 장비 위에 놓아 주세요')
+  replaceBlock(slot.id, gear)
+  select(slot.id)
+  const b = findBlock(currentPreset(getState()), slot.id)
+  if (b) announce(captionName(b) + ' 선택')
+  return b
 }
 
 export function setSound(id: string, sound: SoundRef | undefined, ir?: string) {
   const p = currentPreset(getState())
   const b = findBlock(p, id)
-  if (!b) return
+  if (!b || (ir !== undefined ? ir === b.ir : JSON.stringify(b.sound) === JSON.stringify(sound))) return
   commit('소리 바꾸기', (q) => mapBlock(q, id, (x) => (ir !== undefined ? { ...x, ir } : { ...x, sound })))
 }
 

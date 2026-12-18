@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { isMac, isTauri } from '../platform'
+import { youtubeVideo } from '../app/youtube'
 import { Icon } from './Icon'
 import { PasteYoutube } from './PasteYoutube'
 
@@ -8,6 +9,7 @@ export const PASTE = isMac ? '⌘V' : 'Ctrl+V'
 const AUDIO = ['wav', 'mp3', 'm4a', 'mp4', 'flac', 'ogg']
 const name = (p: string) => p.split(/[\\/]/).pop() || p
 const looksLikeUrl = (s: string) => /^https?:\/\/\S+$/i.test(s.trim())
+const invalidUrl = '공개 유튜브 영상 주소를 넣어 주세요.'
 
 export function SourceDrop({ id, title, hint, link, file, busy, onLink, onFile, onClear, onError, children }: {
   id: string
@@ -26,29 +28,33 @@ export function SourceDrop({ id, title, hint, link, file, busy, onLink, onFile, 
   const [typing, setTyping] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const has = !!(file || link.trim())
-  const live = useRef({ onLink, onFile, busy })
-  live.current = { onLink, onFile, busy }
+  const accept = (text: string) => {
+    if (busy) return
+    if (!youtubeVideo(text)) return onError(invalidUrl)
+    setTyping(false)
+    onLink(text.trim())
+  }
+  const drop = useEffectEvent((e: Event) => {
+    const d = (e as CustomEvent<{ id: string; paths: string[] }>).detail
+    if (d.id !== id || busy || !box.current?.offsetParent) return
+    const path = d.paths.find((p) => AUDIO.includes(p.split('.').pop()?.toLowerCase() ?? ''))
+    if (path) onFile(path)
+    else onError('음원 파일(wav, mp3, m4a, mp4, flac, ogg)을 넣어 주세요.')
+  })
+  const paste = useEffectEvent((e: ClipboardEvent) => {
+    if (e.defaultPrevented || busy || !box.current?.offsetParent) return
+    if ((e.target as Element | null)?.closest?.('input, textarea')) return
+    const text = e.clipboardData?.getData('text') ?? ''
+    if (!looksLikeUrl(text)) return
+    e.preventDefault()
+    accept(text)
+  })
 
   useEffect(() => {
-    const drop = (e: Event) => {
-      const d = (e as CustomEvent<{ id: string; paths: string[] }>).detail
-      if (d.id !== id || live.current.busy) return
-      const path = d.paths.find((p) => AUDIO.includes(p.split('.').pop()?.toLowerCase() ?? ''))
-      if (path) live.current.onFile(path)
-      else onError('음원 파일(wav, mp3, m4a, flac, ogg)을 넣어 주세요.')
-    }
     const hover = (e: Event) => {
       const pos = (e as CustomEvent<{ x: number; y: number } | null>).detail
       const r = box.current?.getBoundingClientRect()
       setOver(!!(pos && r && pos.x >= r.left && pos.x <= r.right && pos.y >= r.top && pos.y <= r.bottom))
-    }
-    const paste = (e: ClipboardEvent) => {
-      if (live.current.busy || !box.current?.offsetParent) return
-      if ((e.target as Element | null)?.closest?.('input, textarea')) return
-      const text = e.clipboardData?.getData('text') ?? ''
-      if (!looksLikeUrl(text)) return
-      e.preventDefault()
-      live.current.onLink(text.trim())
     }
     window.addEventListener('rig:audio-drop', drop)
     window.addEventListener('rig:file-over', hover)
@@ -58,7 +64,7 @@ export function SourceDrop({ id, title, hint, link, file, busy, onLink, onFile, 
       window.removeEventListener('rig:file-over', hover)
       window.removeEventListener('paste', paste)
     }
-  }, [id, onError])
+  }, [])
 
   const pick = async () => {
     try {
@@ -70,7 +76,22 @@ export function SourceDrop({ id, title, hint, link, file, busy, onLink, onFile, 
   }
 
   return (
-    <section ref={box} className={`src-drop${has ? ' has' : ''}${over ? ' over' : ''}`} data-drop={`audio:${id}`} aria-label={title}>
+    <section ref={box} className={`src-drop${has ? ' has' : ''}${over ? ' over' : ''}`} data-drop={`audio:${id}`} aria-label={title}
+      onDragOver={e => {
+        if (!busy && e.dataTransfer.types.some(t => t === 'text/plain' || t === 'text/uri-list')) {
+          e.preventDefault()
+          setOver(true)
+        }
+      }}
+      onDragLeave={e => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setOver(false) }}
+      onDrop={e => {
+        const link = e.dataTransfer.getData('text/uri-list').split(/\r?\n/).find(line => line && !line.startsWith('#'))
+          ?? e.dataTransfer.getData('text/plain')
+        if (!link) return
+        e.preventDefault()
+        setOver(false)
+        accept(link)
+      }}>
       {!has ? (
         <div className="src-empty">
           <Icon name="audio" size={28} />
@@ -84,15 +105,22 @@ export function SourceDrop({ id, title, hint, link, file, busy, onLink, onFile, 
               placeholder="https://youtu.be/…"
               spellCheck={false}
               disabled={busy}
-              onBlur={(e) => !e.currentTarget.value && setTyping(false)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && looksLikeUrl(e.currentTarget.value)) onLink(e.currentTarget.value.trim())
-                if (e.key === 'Escape') setTyping(false)
+              aria-label="유튜브 영상 주소"
+              onPaste={e => {
+                const text = e.clipboardData.getData('text/plain')
+                if (!youtubeVideo(text)) return
+                e.preventDefault()
+                accept(text)
+              }}
+              onBlur={e => e.currentTarget.value.trim() ? accept(e.currentTarget.value) : setTyping(false)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') { e.preventDefault(); accept(e.currentTarget.value) }
+                if (e.key === 'Escape') { e.stopPropagation(); setTyping(false) }
               }}
             />
           ) : (
             <div className="src-acts">
-              <PasteYoutube disabled={busy} onLink={onLink} onError={() => setTyping(true)} primary />
+              <PasteYoutube disabled={busy} onLink={accept} onError={msg => { setTyping(true); onError(msg) }} primary />
               <button className="btn" disabled={busy || !isTauri} onClick={() => void pick()}>
                 파일 열기…
               </button>

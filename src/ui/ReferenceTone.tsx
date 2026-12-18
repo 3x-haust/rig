@@ -2,169 +2,173 @@ import { useEffect, useRef, useState } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { currentPreset, getState, setUi, useApp } from '../app/store'
 import { commit } from '../app/edit'
-import { select, toast } from '../app/actions'
-import { rigChoices, type MatchMode } from '../engine/rigChoices'
-import { monitorTone } from '../engine/sync'
-import { ToneResult, type ToneProposal } from './ToneResult'
-import { call } from '../engine/bridge'
+import { chooseTone, compareTone, toneSession, validSession, type ToneSession } from '../app/toneMatch'
+import { youtubeVideo } from '../app/youtube'
+import { type MatchMode } from '../engine/rigChoices'
+import { ToneResult } from './ToneResult'
 import { Fold, PASTE, SourceDrop } from './SourceDrop'
 import { Row, ToolPage } from './ToolPage'
 import { isTauri } from '../platform'
 
 const basename = (s: string) => s.split(/[\\/]/).pop()
 
-
 function seconds(value: string) {
   const parts = /^(?:(\d{1,2}):)?(\d{1,4}):([0-5]\d)$/.exec(value.trim())
   if (!parts) return /^\d+$/.test(value.trim()) ? Number(value) : NaN
   if (parts[1] && Number(parts[2]) > 59) return NaN
-  return Number(parts[1] ?? 0)*3600 + Number(parts[2])*60 + Number(parts[3])
+  return Number(parts[1] ?? 0) * 3600 + Number(parts[2]) * 60 + Number(parts[3])
 }
 
-function linkedStart(link: string) {
-  try {
-    const url = new URL(link)
-    const value = url.searchParams.get('t') ?? url.searchParams.get('start') ?? new URLSearchParams(url.hash.slice(1)).get('t')
-    if (!value) return 0
-    if (/^\d+$/.test(value)) return Math.min(86400, Number(value))
-    const time = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(value)
-    return time ? Math.min(86400, Number(time[1] || 0) * 3600 + Number(time[2] || 0) * 60 + Number(time[3] || 0)) : 0
-  } catch { return 0 }
+interface Source {
+  file?: string
+  link?: string
+  start?: number
 }
 
-export function ReferenceToneSheet({ initialFile, initialStart, onClose }: { initialFile?: string; initialStart?: number; onClose?: () => void }) {
-  const close = () => { setUi({ sheet: null }); onClose?.() }
+function ReferenceToneSheet({ initial, onClose }: { initial: Source; onClose: () => void }) {
   const preset = useApp(currentPreset)
-  const [file, setFile] = useState<string | null>(initialFile ?? null)
-  const [link, setLink] = useState('')
+  const key = useApp(s => s.cur)
+  const [file, setFile] = useState<string | null>(initial.file ?? null)
+  const [link, setLink] = useState(initial.link ?? '')
   const [di, setDi] = useState<string | null>(null)
-  const [start, setStart] = useState(String(initialStart ?? 0))
+  const [start, setStart] = useState(String(initial.start ?? youtubeVideo(initial.link ?? '')?.start ?? 0))
   const [mode, setMode] = useState<MatchMode>('free')
-  const [results, setResults] = useState<ToneProposal[]>([])
+  const [match, setMatch] = useState<ToneSession | null>(null)
+  const session = useRef<ToneSession | null>(null)
   const [index, setIndex] = useState(0)
-  const [listen, setListen] = useState(false)
-  const visible = useApp(s => s.ui.sheet?.kind === 'referenceTone')
-  const proposal = results[index]
-  const stale = !!proposal && preset !== proposal.source
-  useEffect(() => {
-    if (visible && listen && proposal && !stale) {
-      return monitorTone(proposal.source, { ...proposal.rig, referenceTone: proposal.tone })
-    }
-  }, [visible, listen, proposal, stale])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const mounted = useRef(false)
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
-  const pick = async (dry: boolean) => {
+  const [attempt, setAttempt] = useState(0)
+  const editingTime = useRef(false)
+  const at = seconds(start)
+  const validTime = Number.isInteger(at) && at >= 0 && at <= 86400
+  const proposal = match?.results[index]
+  const stale = !!match && !validSession(match, preset, key)
+  const applied = match?.results.findIndex(r => r.rig === preset) ?? -1
+
+  const changeSource = (url: string, path: string | null) => {
+    session.current = null
+    editingTime.current = false
+    setMatch(null)
+    setError('')
+    setFile(path)
+    setLink(url)
+    setStart(String(youtubeVideo(url)?.start ?? 0))
+    setAttempt(n => n + 1)
+  }
+
+  useEffect(() => {
+    if ((!file && !link) || !validTime || !isTauri) {
+      setBusy(false)
+      return
+    }
+    const s = getState()
+    const before = currentPreset(s)
+    const previous = session.current
+    const base = previous && validSession(previous, before, s.cur) ? previous : toneSession()
+    let cancelled = false
+    setBusy(true)
+    setMatch(null)
+    setError('')
+    const timer = window.setTimeout(async () => {
+      editingTime.current = false
+      try {
+        const results = await compareTone(base, { file, youtube: link || null, start: at, mode, di }, () => cancelled)
+        if (!results || cancelled) return
+        const live = getState()
+        if (live.cur !== base.key || currentPreset(live) !== before) {
+          throw new Error('분석하는 동안 프리셋이 바뀌었어요. 현재 톤으로 다시 비교해 주세요.')
+        }
+        // Do not change the sound under a player who has returned to the board.
+        if (live.ui.sheet?.kind === 'referenceTone') chooseTone(base, results[0])
+        const next = { ...base, results }
+        session.current = next
+        setMatch(next)
+        setIndex(0)
+      } catch (e) {
+        if (!cancelled) setError(String(e))
+      } finally {
+        if (!cancelled) setBusy(false)
+      }
+    }, editingTime.current ? 550 : 0)
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [file, link, at, validTime, mode, di, attempt])
+
+  const pickDi = async () => {
     try {
       const path = await open({ multiple: false, filters: [{ name: '오디오', extensions: ['wav', 'mp3', 'flac', 'm4a', 'ogg', 'mp4'] }] })
-      if (typeof path !== 'string') return
-      if (dry) setDi(path)
-      else { setFile(path); setLink('') }
-      setError('')
+      if (typeof path === 'string') setDi(path)
     } catch (e) { setError(String(e)) }
   }
-  const changeLink = (value: string) => {
-    setLink(value)
-    setError('')
-    if (value) { setFile(null); setStart(String(linkedStart(value))) }
+  const choose = (i: number) => {
+    if (!match || !chooseTone(match, i < 0 ? undefined : match.results[i])) return
+    if (i >= 0) setIndex(i)
   }
-  const match = async () => {
-    const key = getState().cur
-    setBusy(true)
-    setError('')
-    try {
-      const choices = await rigChoices(preset, mode)
-      if (!choices.length) throw new Error('후보 페달을 넣을 자리가 없어요. 리그에서 페달 한 칸을 비운 뒤 다시 비교해 주세요.')
-      const result = await call('engine_match_reference', { spec: choices[0].spec, alternatives: choices.slice(1).map(c => c.spec), file, youtube: link.trim() || null, start: seconds(start), di, bass: preset.instrument === 'bass' })
-      if (!mounted.current) return
-      if (getState().cur !== key || currentPreset(getState()) !== preset) throw new Error('프리셋이 바뀌었어요. 다시 분석해 주세요')
-      const ranked = result.ranked.map(({ candidate, tone, beforeDb, afterDb }) => {
-        const selected = choices[candidate]
-        if (!selected) throw new Error('리그 비교 결과를 확인할 수 없어요.')
-        return { name: selected.name, pedalIds: selected.pedalIds, changes: selected.changes, rig: selected.preset, source: preset, tone, count: choices.length, beforeDb, afterDb }
-      })
-      if (!ranked.length) throw new Error('비교할 리그가 없어요.')
-      setIndex(0)
-      setListen(false)
-      setResults(ranked)
-    } catch (e) { if (mounted.current) setError(String(e)) }
-    finally { if (mounted.current) setBusy(false) }
-  }
-  const valid = start.trim() !== '' && !!(file || link.trim()) && Number.isInteger(seconds(start)) && seconds(start) >= 0 && seconds(start) <= 86400
-  const apply = () => {
-    if (!proposal) return
-    if (currentPreset(getState()) !== proposal.source) {
-      setResults([]); setError('프리셋이 바뀌었어요. 다시 분석해 주세요.'); return
-    }
-    commit('레퍼런스 리그 적용', () => ({ ...proposal.rig, referenceTone: proposal.tone }))
-    if (proposal.pedalIds[0]) select(proposal.pedalIds[0])
-    toast(proposal.name + ' 리그를 적용했어요', true)
-    close()
-  }
-  const status = error || (!proposal && (!Number.isFinite(seconds(start)) || seconds(start) > 86400) ? '시작 시간을 80 또는 1:20처럼 입력해 주세요.' : stale ? '프리셋이 바뀌었어요. 다시 비교해 주세요.' : proposal ? (listen ? 'B · 선택한 후보로 연주 중' : 'A · 원래 톤으로 연주 중') : busy ? '음원을 읽고 후보 리그를 하나씩 연주해 비교하고 있어요' : !isTauri ? '음원 분석은 데스크톱 앱에서만 돼요' : '')
-  return <ToolPage title="톤 맞추기" onClose={close} sub={proposal ? `${proposal.count}개 후보 중 상위 ${results.length}개 · ${di ? "내 DI" : "가상 연주"} 기준` : '레퍼런스 솔로 12초와 리그 후보를 비교해요'} foot={<>
-    <span className={`tool-status${error ? ' err' : ''}`} role="status">{status}</span>
+  const status = error || (!validTime ? '시작 시간은 80 또는 1:20처럼 입력해 주세요.'
+    : !isTauri ? '음원 분석은 데스크톱 앱에서만 돼요'
+    : stale ? '프리셋이 바뀌었어요. 현재 톤으로 다시 비교해 주세요.'
+    : busy ? '12초 구간을 분석하고 있어요. 끝나면 가장 가까운 톤으로 바뀌어요.'
+    : proposal ? applied >= 0 ? '선택한 톤이 보드에 적용됐어요. 다른 후보도 눌러서 바로 연주해 보세요.' : '원래 톤으로 연주 중이에요. 후보를 누르면 바로 바뀌어요.'
+    : '링크나 파일을 넣으면 가장 가까운 톤이 바로 적용돼요.')
+  const sub = proposal ? proposal.count + '개 후보 중 상위 ' + match?.results.length + '개 · ' + (di ? '내 DI' : '가상 연주') + ' 기준'
+    : '기타나 베이스가 잘 들리는 12초 구간을 비교해요'
+  return <ToolPage title="톤 맞추기" onClose={onClose} sub={sub} foot={<>
+    <span className={'tool-status' + (error || !validTime ? ' err' : '')} role="status">{status}</span>
     <span className="grow" />
-    {proposal && <button className="btn" onClick={() => { setResults([]); setListen(false) }}>다시 비교</button>}
-    {proposal && <button className="btn primary" disabled={stale} onClick={apply}>이 리그 적용</button>}
+    {preset.referenceTone && !busy && <button className="btn small" onClick={() => {
+      commit('레퍼런스 EQ 해제', p => ({ ...p, referenceTone: undefined }))
+      onClose()
+    }}>EQ 보정 해제</button>}
+    {(stale || error) && (file || link) && <button className="btn" disabled={!validTime || busy || !isTauri} onClick={() => setAttempt(n => n + 1)}>다시 비교</button>}
   </>}>
-    {proposal ? <>
-      <section className="tone-compare" aria-label="톤 비교">
-        <div className="tone-rank">
-          {results.map((r, i) => <button key={i} aria-pressed={index === i} disabled={stale}
-            onClick={() => { setIndex(i); setListen(true) }}>
-            <b>0{i + 1}</b>{r.name}
-          </button>)}
-        </div>
-        <div className="seg" aria-label="연주 톤">
-          <button aria-pressed={!listen || stale} onClick={() => setListen(false)}>A · 원래 톤</button>
-          <button aria-pressed={listen && !stale} disabled={stale} onClick={() => setListen(true)}>B · 후보 톤</button>
-        </div>
-      </section>
-      <ToneResult proposal={proposal} />
-    </> : (
-      <SourceDrop id="tone" title="닮고 싶은 톤 넣기" hint={`솔로가 나오는 유튜브 링크를 붙여넣거나(${PASTE}) 음원 파일을 끌어 놓아요`} link={link} file={file} busy={busy}
-        onLink={changeLink} onFile={(p) => { setFile(p); setLink(''); setError('') }} onClear={() => { setFile(null); setLink('') }} onError={setError}>
-        <Row label="솔로 시작" hint="초 또는 분:초로 입력해요. 여기서 12초를 분석해요">
-          <input id="ref-start" className="field num" type="text" placeholder="1:20" maxLength={8} aria-label="솔로 시작 시간" disabled={busy} value={start} onChange={e => setStart(e.target.value)} />
+    <SourceDrop id="tone" title="닮고 싶은 톤 넣기" hint={'유튜브 링크를 붙여넣거나(' + PASTE + ') 음원 파일을 끌어 놓으세요.'} link={link} file={file} busy={false}
+      onLink={url => changeSource(url, null)} onFile={path => changeSource('', path)} onClear={() => changeSource('', null)} onError={setError}>
+      <Row label="시작 시간" hint="초 또는 분:초 · 바꾸면 이 구간으로 다시 맞춰요">
+        <input id="ref-start" className="field num" type="text" placeholder="1:20" maxLength={8} aria-label="솔로 시작 시간"
+          aria-invalid={!validTime} value={start} onChange={e => { editingTime.current = true; setStart(e.target.value) }} />
+        {busy && <span className="tone-busy">비교 중…</span>}
+      </Row>
+      <Fold summary={(mode === 'pedals' ? '페달 조합만' : '앰프·마이킹 포함') + (di ? ' · DI 있음' : '')}>
+        <Row label="비교할 후보">
+          <div className="seg" role="radiogroup" aria-label="비교할 후보">
+            <button role="radio" aria-checked={mode === 'pedals'} onClick={() => setMode('pedals')}>페달 조합만</button>
+            <button role="radio" aria-checked={mode === 'free'} onClick={() => setMode('free')}>앰프·마이킹 포함</button>
+          </div>
         </Row>
-        <Fold summary={`${mode === 'pedals' ? '페달 조합만' : '앰프·마이킹 포함'}${di ? ' · DI 있음' : ''}`}>
-          <Row label="비교할 후보">
-            <div className="seg" role="radiogroup" aria-label="비교할 후보">
-              <button role="radio" aria-checked={mode === 'pedals'} disabled={busy} onClick={() => setMode('pedals')}>페달 조합만</button>
-              <button role="radio" aria-checked={mode === 'free'} disabled={busy} onClick={() => setMode('free')}>앰프·마이킹 포함</button>
-            </div>
-          </Row>
-          <Row label={preset.instrument === 'bass' ? '베이스 원음' : '내 기타 원음'} hint="같은 프레이즈를 녹음한 DI가 있으면 더 정확해요">
-            <button className="btn" disabled={busy} onClick={() => void pick(true)}>{di ? '바꾸기…' : 'DI 열기…'}</button>
-            {di && <span className="tool-file">{basename(di)}</span>}
-          </Row>
-          {preset.referenceTone && <Row label="EQ 보정">
-            <span className="tool-hint">이 프리셋에 레퍼런스 EQ가 걸려 있어요</span>
-            <button className="btn small" disabled={busy} onClick={() => { commit('레퍼런스 EQ 해제', p => ({ ...p, referenceTone: undefined })); close() }}>해제</button>
-          </Row>}
-        </Fold>
-        <div className="src-go">
-          <button className="btn primary big" disabled={!valid || busy || !isTauri} onClick={() => void match()}>{busy ? '비교 중…' : '비교하기'}</button>
-        </div>
-      </SourceDrop>
-    )}
+        <Row label={preset.instrument === 'bass' ? '베이스 원음' : '내 기타 원음'} hint="같은 프레이즈를 녹음한 DI가 있으면 더 정확해요">
+          <button className="btn" onClick={() => void pickDi()}>{di ? '바꾸기…' : 'DI 열기…'}</button>
+          {di && <><span className="tool-file">{basename(di)}</span><button className="btn small" onClick={() => setDi(null)}>빼기</button></>}
+        </Row>
+      </Fold>
+    </SourceDrop>
+    {proposal && match && <section className="tone-compare" aria-label="톤 비교">
+      <div className="tone-rank">
+        {match.results.map((r, i) => <button key={i} aria-pressed={applied === i} disabled={stale} onClick={() => choose(i)}>
+          <b>0{i + 1}</b>{r.name}
+        </button>)}
+      </div>
+      <div className="seg" aria-label="연주 톤">
+        <button aria-pressed={applied < 0 && !stale} disabled={stale} onClick={() => choose(-1)}>A · 원래 톤</button>
+        <button aria-pressed={applied >= 0} disabled={stale} onClick={() => choose(index)}>B · 후보 톤</button>
+      </div>
+    </section>}
+    {proposal && <ToneResult proposal={proposal} />}
   </ToolPage>
 }
 
-
-// Keep an in-flight comparison and its source when the user visits another workspace.
+// Keep the result and source available when switching back to the pedalboard.
 export function ReferenceWorkspace() {
   const sheet = useApp(s => s.ui.sheet)
   const visible = sheet?.kind === 'referenceTone'
-  const [session, setSession] = useState<{ file?: string; start?: number } | null>(null)
+  const [source, setSource] = useState<(Source & { request: number }) | null>(null)
   useEffect(() => {
     if (sheet?.kind !== 'referenceTone') return
-    setSession(old => !old || (sheet.file && (sheet.file !== old.file || sheet.start !== old.start))
-      ? { file: sheet.file, start: sheet.start } : old)
+    setSource(old => !old || sheet.file || sheet.link
+      ? { request: (old?.request ?? 0) + 1, file: sheet.file, start: sheet.start, link: sheet.link }
+      : old)
   }, [sheet])
-  return session ? <div hidden={!visible} className="reference-workspace">
-    <ReferenceToneSheet key={JSON.stringify(session)} initialFile={session.file} initialStart={session.start} onClose={() => setSession(null)} />
+  const close = () => { setUi({ sheet: null }); setSource(null) }
+  return source ? <div hidden={!visible} className="reference-workspace">
+    <ReferenceToneSheet key={source.request} initial={source} onClose={close} />
   </div> : null
 }

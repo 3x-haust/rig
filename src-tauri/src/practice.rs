@@ -285,7 +285,8 @@ async fn analyze(
                 .ok_or("유튜브는 120초 이내 구간을 골라 주세요")?;
             let path = work.path().join("excerpt.wav");
             let _ = app.emit("practice-progress", "영상 구간을 받고 있어요");
-            let download = crate::reference::youtube_excerpt(&url, req.start, n, &path);
+            let dir = crate::reference::media_dir(&app)?;
+            let download = crate::reference::youtube_excerpt(&dir, &url, req.start, n, &path);
             tokio::pin!(download);
             loop {
                 tokio::select! {r=&mut download=>{r?;break;},_=tokio::time::sleep(Duration::from_millis(250))=>check(&flag)?,}

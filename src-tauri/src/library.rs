@@ -211,7 +211,7 @@ fn wav_seconds(bytes: &[u8]) -> Option<f32> {
     while i + 8 <= bytes.len() {
         let id = &bytes[i..i + 4];
         let size = u32::from_le_bytes(bytes[i + 4..i + 8].try_into().ok()?) as usize;
-        if id == b"fmt " && i + 16 <= bytes.len() {
+        if id == b"fmt " && size >= 12 && i + 20 <= bytes.len() {
             byte_rate = u32::from_le_bytes(bytes[i + 16..i + 20].try_into().ok()?);
         }
         if id == b"data" {
@@ -265,11 +265,28 @@ fn clean_name(name: &str) -> String {
 }
 
 #[tauri::command]
-pub async fn library_import(app: AppHandle, lib: State<'_, Library>, path: String) -> Result<ImportedFile, String> {
+pub async fn library_import(
+    app: AppHandle,
+    lib: State<'_, Library>,
+    path: String,
+    skip_audio: Option<bool>,
+) -> Result<Option<ImportedFile>, String> {
     let src = PathBuf::from(&path);
     let meta = fs::metadata(&src).map_err(|e| e.to_string())?;
     if !meta.is_file() {
         return Err("파일이 아니에요".into());
+    }
+    // Board drops can be recordings or cabinet impulses. Read only the header
+    // for a recording, which should never be copied to the equipment library.
+    if skip_audio == Some(true) {
+        use std::io::Read;
+        let mut header = Vec::new();
+        fs::File::open(&src)
+            .and_then(|f| f.take(65536).read_to_end(&mut header))
+            .map_err(|e| e.to_string())?;
+        if sniff(&path, &header) == "audio" {
+            return Ok(None);
+        }
     }
     if meta.len() > MAX_BYTES {
         return Err("파일이 너무 커요".into());
@@ -277,6 +294,9 @@ pub async fn library_import(app: AppHandle, lib: State<'_, Library>, path: Strin
     let bytes = fs::read(&src).map_err(|e| e.to_string())?;
     let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
     let kind = sniff(&name, &bytes).to_string();
+    if skip_audio == Some(true) && kind == "audio" {
+        return Ok(None);
+    }
     let _g = lib.lock.lock().await;
     let mut index = read_index(&app)?;
     let id = unique();
@@ -286,7 +306,7 @@ pub async fn library_import(app: AppHandle, lib: State<'_, Library>, path: Strin
     index.push(file.clone());
     let json = serde_json::to_string_pretty(&index).map_err(|e| e.to_string())?;
     write_atomic(&index_path(&app)?, json.as_bytes())?;
-    Ok(file)
+    Ok(Some(file))
 }
 
 #[tauri::command]
@@ -382,6 +402,11 @@ mod tests {
         let mut wav = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0data".to_vec();
         wav.extend_from_slice(&(96000u32).to_le_bytes());
         assert_eq!(sniff("cab.wav", &wav), "ir");
+        wav[40..44].copy_from_slice(&(12 * 96000u32).to_le_bytes());
+        assert_eq!(sniff("song.wav", &wav), "audio");
+        for end in 0..wav.len() {
+            assert_eq!(sniff("truncated.wav", &wav[..end]), "unknown");
+        }
         let q = query_urls("u=https%3A%2F%2Fcdn.example%2Fa.png&u=https%3A%2F%2Fb%2Fc.png");
         assert_eq!(q, vec!["https://cdn.example/a.png", "https://b/c.png"]);
     }

@@ -25,3 +25,4 @@ dist-ssr
 public/engine
 target/
 __pycache__/
+src-tauri/media/bin/

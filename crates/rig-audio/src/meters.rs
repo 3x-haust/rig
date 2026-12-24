@@ -305,3 +305,53 @@ pub struct MeterSnapshot {
     pub callbacks: u64,
     pub non_finite: u64,
 }
+
+/// Peak of every input channel since the last read, so the player can see which jack the guitar is on.
+#[derive(Default)]
+pub(crate) struct InputPeaks([AtomicF32; InputPeaks::MAX]);
+
+impl InputPeaks {
+    pub const MAX: usize = 32;
+
+    /// Audio thread: `data` is interleaved with `stride` channels, the first of which is device channel `first`.
+    #[inline]
+    pub fn add(&self, data: impl Iterator<Item = f32>, stride: usize, first: usize) {
+        let n = stride.min(Self::MAX.saturating_sub(first));
+        if n == 0 {
+            return;
+        }
+        let mut peaks = [0.0f32; Self::MAX];
+        for (i, v) in data.enumerate() {
+            let c = i % stride;
+            if c < n {
+                peaks[c] = peaks[c].max(v.abs());
+            }
+        }
+        for (slot, &p) in self.0[first..first + n].iter().zip(&peaks) {
+            if p > slot.load() {
+                slot.store(p);
+            }
+        }
+    }
+
+    pub fn take(&self, channels: usize) -> Vec<f32> {
+        self.0.iter().take(channels).map(|p| { let v = p.load(); p.store(0.0); v }).collect()
+    }
+}
+
+#[cfg(test)]
+mod input_peak_tests {
+    use super::InputPeaks;
+
+    #[test]
+    fn finds_the_channel_that_carries_signal() {
+        let p = InputPeaks::default();
+        p.add([0.0, 0.5, 0.0, -0.7].into_iter(), 2, 0);
+        p.add([0.2, 0.1].into_iter(), 1, 2);
+        assert_eq!(p.take(3), vec![0.0, 0.7, 0.2]);
+        assert_eq!(p.take(3), vec![0.0; 3]);
+        p.add([1.0; 64].into_iter(), 64, 0);
+        p.add([1.0; 4].into_iter(), 4, 40);
+        assert_eq!(p.take(64).len(), InputPeaks::MAX);
+    }
+}

@@ -72,6 +72,47 @@ fn built_in(id: &str, name: &str) -> bool {
     ["builtin", "built-in", "macbook", "imac", "mac mini", "mac studio", "studio display", "내장", "realtek", "speakers (", "microphone array"].iter().any(|k| s.contains(k))
 }
 
+#[cfg(target_os = "macos")]
+#[link(name = "AVFoundation", kind = "framework")]
+extern "C" {
+    static AVMediaTypeAudio: *const objc2::runtime::AnyObject;
+}
+
+/// Waits for the answer when macOS has not asked yet. Opening the device first would hold the engine,
+/// and the whole window with it, until the prompt is closed.
+#[cfg(target_os = "macos")]
+fn ask_for_mic() {
+    use objc2::{class, msg_send};
+    if mic_permission() != "unknown" {
+        return;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let done = block2::RcBlock::new(move |_granted: objc2::runtime::Bool| {
+        let _ = tx.send(());
+    });
+    let _: () = unsafe { msg_send![class!(AVCaptureDevice), requestAccessForMediaType: AVMediaTypeAudio, completionHandler: &*done] };
+    let _ = rx.recv();
+}
+
+#[cfg(not(target_os = "macos"))]
+fn ask_for_mic() {}
+
+#[cfg(target_os = "macos")]
+fn mic_permission() -> &'static str {
+    use objc2::{class, msg_send};
+    let status: isize = unsafe { msg_send![class!(AVCaptureDevice), authorizationStatusForMediaType: AVMediaTypeAudio] };
+    match status {
+        3 => "granted",
+        1 | 2 => "denied",
+        _ => "unknown",
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn mic_permission() -> &'static str {
+    "unknown"
+}
+
 fn pedal_factory(specs: &Specs) -> rig_audio::blocks::DspFactory {
     let lookup = specs.clone();
     Arc::new(move |family: &str| {
@@ -252,13 +293,16 @@ impl EngineApi for RealEngine {
 
     fn start(&self, config: StreamConfig) -> Result<ActiveConfig, String> {
         let cfg: rig_audio::StreamConfig = convert(&config)?;
+        if !cfg.no_input {
+            ask_for_mic();
+        }
         self.rig.stop();
         let a = match self.rig.start(cfg.clone()) {
             Ok(a) => a,
             Err(first) => {
-                let safe = rig_audio::StreamConfig { sample_rate: Some(48000), buffer_size: Some(256), ..cfg };
+                let safe = rig_audio::StreamConfig { sample_rate: None, buffer_size: Some(256), ..cfg };
                 let a = self.rig.start(safe).map_err(|_| err(&first))?;
-                self.emit(EngineEvent::Fallback { message: "설정한 장치를 열 수 없어 안전한 설정(48 kHz · 256)으로 열었어요.".into() });
+                self.emit(EngineEvent::Fallback { message: "설정한 값으로 열 수 없어 장치의 현재 설정으로 열었어요.".into() });
                 a
             }
         };
@@ -279,7 +323,7 @@ impl EngineApi for RealEngine {
 
     fn status(&self) -> EngineStatus {
         let config = self.rig.config().map(active);
-        EngineStatus { running: self.rig.is_running(), config, latency: self.latency_report(), fake: false, mic_permission: "unknown".into() }
+        EngineStatus { running: self.rig.is_running(), config, latency: self.latency_report(), fake: false, mic_permission: mic_permission().into() }
     }
 
     fn set_chain(&self, mut spec: ChainSpec) -> Result<ChainReport, String> {
@@ -431,6 +475,7 @@ impl EngineApi for RealEngine {
             let lv = |l: rig_audio::meters::LevelReading| LevelReading { peak: l.peak, rms: l.rms, clip: l.clip };
             f.input = lv(m.meters.input);
             f.output = lv(m.meters.output);
+            f.channels = Some(self.rig.input_peaks()).filter(|c| !c.is_empty());
             f.dsp_load = m.meters.dsp_load;
             f.dsp_max_load = m.meters.dsp_max_load;
             f.xruns = m.xruns;

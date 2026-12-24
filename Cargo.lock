@@ -3654,6 +3654,7 @@ dependencies = [
 name = "rig-app"
 version = "0.4.0"
 dependencies = [
+ "block2",
  "futures-util",
  "objc2",
  "parking_lot",

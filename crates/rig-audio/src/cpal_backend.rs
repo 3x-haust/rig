@@ -9,7 +9,7 @@ use cpal::{FromSample, SampleFormat, SizedSample, StreamInstant};
 
 use crate::bridge::{BridgeReader, BridgeWriter};
 use crate::graph::Graph;
-use crate::meters::{AtomicF32, DropoutCounters, DropoutWatch};
+use crate::meters::{AtomicF32, DropoutCounters, DropoutWatch, InputPeaks};
 use crate::rt::{flush_denormals, no_alloc, restore_fp_mode, thread_cpu_ns};
 
 #[derive(Default)]
@@ -19,6 +19,7 @@ pub(crate) struct CpalStats {
     pub overload: AtomicBool,
     pub input_latency_ms: AtomicF32,
     pub output_latency_ms: AtomicF32,
+    pub inputs: InputPeaks,
 }
 
 pub(crate) enum StreamFault {
@@ -141,6 +142,7 @@ where
             stats.input_latency_ms.store(ts.callback.duration_since(ts.capture).as_secs_f32() * 1000.0);
             let frames = data.len() / total;
             let c = channel as usize;
+            stats.inputs.add(data.iter().map(|s| <f32 as FromSample<T>>::from_sample_(*s)), total, 0);
             let mut off = 0;
             while off < frames {
                 let n = (frames - off).min(mono.len());

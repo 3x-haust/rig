@@ -2,6 +2,7 @@
 
 use cpal::traits::{DeviceTrait, HostTrait};
 use serde::{Deserialize, Serialize};
+use std::sync::{Mutex, MutexGuard};
 
 pub const BUFFER_CHOICES: [u32; 8] = [16, 32, 64, 128, 256, 512, 1024, 2048];
 const RATE_CHOICES: [u32; 6] = [44100, 48000, 88200, 96000, 176400, 192000];
@@ -87,7 +88,8 @@ pub(crate) fn host_by_name(name: Option<&str>) -> Result<cpal::Host, String> {
             #[cfg(all(windows, feature = "asio"))]
             {
                 if let Ok(h) = cpal::host_from_id(cpal::HostId::Asio) {
-                    if h.devices().map(|mut d| d.next().is_some()).unwrap_or(false) {
+                    let known = asio().known();
+                    if known || h.devices().map(|mut d| d.next().is_some()).unwrap_or(false) {
                         return Ok(h);
                     }
                 }
@@ -97,8 +99,56 @@ pub(crate) fn host_by_name(name: Option<&str>) -> Result<cpal::Host, String> {
     }
 }
 
+/// ASIO loads one driver per process. While a stream holds one, asking for the others returns nothing,
+/// so the list from before the stream opened keeps answering.
+#[derive(Default)]
+struct AsioDrivers {
+    list: Vec<DeviceInfo>,
+    open: bool,
+}
+
+impl AsioDrivers {
+    #[cfg(any(test, all(windows, feature = "asio")))]
+    fn known(&self) -> bool {
+        self.open || !self.list.is_empty()
+    }
+
+    fn devices(&mut self, scan: impl FnOnce() -> Result<Vec<DeviceInfo>, String>) -> Result<Vec<DeviceInfo>, String> {
+        if !self.open || self.list.is_empty() {
+            let found = scan()?;
+            if self.open {
+                return Ok(found);
+            }
+            self.list = found;
+        }
+        Ok(self.list.clone())
+    }
+}
+
+static ASIO: Mutex<AsioDrivers> = Mutex::new(AsioDrivers { list: Vec::new(), open: false });
+
+fn asio() -> MutexGuard<'static, AsioDrivers> {
+    ASIO.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn is_asio(h: &cpal::Host) -> bool {
+    h.id().to_string() == "asio"
+}
+
+pub(crate) fn set_asio_open(open: bool) {
+    asio().open = open;
+}
+
+/// Before a stream opens: list the ASIO drivers once, while all of them can still be loaded.
+pub(crate) fn remember_asio(host: Option<&str>) {
+    let listed = !asio().list.is_empty();
+    if cfg!(windows) && !listed && host_by_name(host).is_ok_and(|h| is_asio(&h)) {
+        let _ = devices(host);
+    }
+}
+
 pub fn hosts() -> Vec<HostInfo> {
-    let default = cpal::default_host().id();
+    let default = host_by_name(None).map(|h| h.id()).unwrap_or_else(|_| cpal::default_host().id());
     cpal::available_hosts()
         .into_iter()
         .map(|h| HostInfo { id: h.to_string(), name: h.name().to_string(), default: h == default })
@@ -161,8 +211,46 @@ pub(crate) fn describe(host: &cpal::Host, d: &cpal::Device) -> DeviceInfo {
 
 pub fn devices(host: Option<&str>) -> Result<Vec<DeviceInfo>, String> {
     let h = host_by_name(host)?;
-    let list = h.devices().map_err(|e| e.to_string())?;
-    Ok(list.map(|d| describe(&h, &d)).collect())
+    let scan = || h.devices().map(|list| list.map(|d| describe(&h, &d)).collect()).map_err(|e| e.to_string());
+    if is_asio(&h) {
+        return asio().devices(scan);
+    }
+    scan()
+}
+
+/// Ids for noticing plugged and unplugged devices. ASIO drivers are not polled: that would load each one again.
+pub(crate) fn device_ids(host: Option<&str>) -> Vec<String> {
+    let listed = !asio().list.is_empty();
+    if cfg!(windows) && (host.is_some_and(|h| h.eq_ignore_ascii_case("asio")) || host.is_none() && listed) {
+        return asio().list.iter().map(|d| d.id.clone()).collect();
+    }
+    let h = if host.is_none() { Ok(cpal::default_host()) } else { host_by_name(host) };
+    h.ok().and_then(|h| h.devices().ok().map(|d| d.map(|x| device_id(&x)).collect())).unwrap_or_default()
+}
+
+/// The requested rate when both devices take it, else the rate a device already runs at (an interface can be
+/// locked to its own clock), else 48 kHz or whatever both share.
+pub(crate) fn pick_rate(want: Option<u32>, out: &DeviceInfo, input: Option<&DeviceInfo>) -> Option<u32> {
+    let ok = |r: &u32| out.sample_rates.contains(r) && input.is_none_or(|i| i.sample_rates.contains(r));
+    [want, out.default_sample_rate, input.and_then(|i| i.default_sample_rate), Some(48000)]
+        .into_iter()
+        .flatten()
+        .find(ok)
+        .or_else(|| out.sample_rates.iter().copied().find(ok))
+}
+
+/// The system's input, unless it cannot run with the output (a headset mic at 24 kHz): then the first that can.
+pub(crate) fn auto_input(host: &cpal::Host, output: &cpal::Device) -> Option<cpal::Device> {
+    let first = host.default_input_device();
+    let out = describe(host, output);
+    let fits = |d: &cpal::Device| {
+        let i = describe(host, d);
+        i.input_channels > 0 && pick_rate(None, &out, Some(&i)).is_some()
+    };
+    if first.as_ref().is_some_and(fits) {
+        return first;
+    }
+    host.input_devices().ok().and_then(|mut l| l.find(fits)).or(first)
 }
 
 pub(crate) fn find_device(host: &cpal::Host, id: &str) -> Option<cpal::Device> {
@@ -193,5 +281,37 @@ mod tests {
         assert_eq!(default_buffer(&[32, 64]), Some(64));
         assert_eq!(default_buffer(&[]), None);
         assert_eq!(nearest_buffer(&[64, 128, 256], 100), Some(128));
+    }
+
+    fn driver(id: &str) -> DeviceInfo {
+        DeviceInfo {
+            id: id.into(), name: id.into(), host: "asio".into(), input_channels: 2, output_channels: 2, sample_rates: vec![48000],
+            default_sample_rate: Some(48000), buffer_sizes: vec![128], default_input: false, default_output: false,
+        }
+    }
+
+    #[test]
+    fn rate_follows_the_device_when_the_wish_is_impossible() {
+        let at = |rates: &[u32], now| DeviceInfo { sample_rates: rates.to_vec(), default_sample_rate: Some(now), ..driver("d") };
+        let free = at(&[44100, 48000, 96000], 44100);
+        let locked = at(&[96000], 96000);
+        assert_eq!(pick_rate(Some(48000), &free, Some(&free)), Some(48000));
+        assert_eq!(pick_rate(None, &free, None), Some(44100));
+        assert_eq!(pick_rate(Some(48000), &locked, Some(&locked)), Some(96000));
+        assert_eq!(pick_rate(Some(48000), &free, Some(&locked)), Some(96000));
+        assert_eq!(pick_rate(Some(48000), &free, Some(&at(&[], 24000))), None);
+    }
+
+    #[test]
+    fn asio_drivers_stay_listed_while_one_is_open() {
+        let ids = |l: Vec<DeviceInfo>| l.into_iter().map(|d| d.id).collect::<Vec<_>>();
+        let mut a = AsioDrivers::default();
+        assert!(!a.known());
+        assert_eq!(ids(a.devices(|| Ok(vec![driver("focusrite"), driver("voicemeeter")])).unwrap()), ["focusrite", "voicemeeter"]);
+        a.open = true;
+        assert_eq!(ids(a.devices(|| Ok(vec![])).unwrap()), ["focusrite", "voicemeeter"]);
+        a.open = false;
+        assert_eq!(ids(a.devices(|| Ok(vec![driver("voicemeeter")])).unwrap()), ["voicemeeter"]);
+        assert!(a.known());
     }
 }

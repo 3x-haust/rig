@@ -208,6 +208,7 @@ impl Inner {
     fn stop(&mut self, reason: Option<String>) {
         if let Some(r) = self.run.take() {
             r.shutdown();
+            device::set_asio_open(false);
             self.emit(Event::Stopped { reason });
         }
     }
@@ -215,6 +216,7 @@ impl Inner {
     fn start(&mut self, cfg: StreamConfig) -> Result<ActiveConfig, EngineError> {
         self.stop(None);
         self.lost = None;
+        device::remember_asio(cfg.host.as_deref());
         let host = device::host_by_name(cfg.host.as_deref()).map_err(EngineError::Device)?;
         let output = match &cfg.output_device {
             Some(id) => device::find_device(&host, id).ok_or_else(|| EngineError::Device(format!("output device '{id}' not found")))?,
@@ -225,7 +227,7 @@ impl Inner {
         } else {
             match &cfg.input_device {
                 Some(id) => Some(device::find_device(&host, id).ok_or_else(|| EngineError::Device(format!("input device '{id}' not found")))?),
-                None => host.default_input_device(),
+                None => device::auto_input(&host, &output),
             }
         };
         let out_info = device::describe(&host, &output);
@@ -238,10 +240,8 @@ impl Inner {
                 return Err(EngineError::Device(format!("{} has {} input channel(s); channel {} requested", i.name, i.input_channels, cfg.input_channel + 1)));
             }
         }
-        let rate = cfg.sample_rate.or(out_info.default_sample_rate).unwrap_or(48000);
-        if !out_info.sample_rates.contains(&rate) || in_info.as_ref().is_some_and(|i| !i.sample_rates.contains(&rate)) {
-            return Err(EngineError::Device(format!("{rate} Hz is not supported by the selected device(s)")));
-        }
+        let rate = device::pick_rate(cfg.sample_rate, &out_info, in_info.as_ref())
+            .ok_or_else(|| EngineError::Device("the input and output devices share no sample rate".into()))?;
         let sizes: Vec<u32> = out_info
             .buffer_sizes
             .iter()
@@ -339,6 +339,7 @@ impl Inner {
             backend = Some(Backend::Cpal(streams));
         }
 
+        device::set_asio_open(host.id().to_string() == "asio");
         let active = ActiveConfig {
             host: host.id().to_string(),
             input: in_info.as_ref().map(|i| DeviceRef { id: i.id.clone(), name: i.name.clone(), channels: i.input_channels }),
@@ -671,6 +672,19 @@ impl Engine {
         })
     }
 
+    /// Peak level of each input channel since the last call. Empty without an input.
+    pub fn input_peaks(&self) -> Vec<f32> {
+        let g = self.lock();
+        let Some(r) = g.run.as_ref() else { return Vec::new() };
+        let n = r.active.input.as_ref().map_or(0, |i| i.channels as usize);
+        match &r.backend {
+            #[cfg(target_os = "macos")]
+            Some(Backend::Duplex(d)) => d.stats.inputs.take(n),
+            Some(Backend::Cpal(c)) => c.stats.inputs.take(n),
+            None => Vec::new(),
+        }
+    }
+
     pub fn clear_clips(&self) {
         if let Some(r) = self.lock().run.as_ref() {
             r.rack.shared.meters.clear_clips();
@@ -876,10 +890,7 @@ fn spawn_watcher(inner: Weak<Mutex<Inner>>, stop: Arc<AtomicBool>) -> JoinHandle
                 let mut g = inner.lock().unwrap_or_else(|e| e.into_inner());
                 g.watch();
                 if tick % 8 == 0 {
-                    let mut ids: Vec<String> = device::host_by_name(g.run.as_ref().and_then(|r| r.request.host.as_deref()))
-                        .ok()
-                        .and_then(|h| h.devices().ok().map(|d| d.map(|x| device::device_id(&x)).collect()))
-                        .unwrap_or_default();
+                    let mut ids = device::device_ids(g.run.as_ref().and_then(|r| r.request.host.as_deref()));
                     ids.sort();
                     if !g.known_devices.is_empty() && ids != g.known_devices {
                         g.emit(Event::DevicesChanged);

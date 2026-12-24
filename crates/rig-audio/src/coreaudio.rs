@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::meters::{DropoutCounters, DropoutWatch};
+use crate::meters::{DropoutCounters, DropoutWatch, InputPeaks};
 
 use serde::Serialize;
 
@@ -300,6 +300,7 @@ pub(crate) fn set_sample_rate(dev: AudioObjectID, rate: f64) -> Result<(), Strin
 pub(crate) struct DuplexStats {
     pub dropouts: DropoutCounters,
     pub callbacks: AtomicU64,
+    pub inputs: InputPeaks,
 }
 
 struct Route {
@@ -366,6 +367,17 @@ impl DuplexState {
             self.last = Some((t, frames));
         }
         self.stats.callbacks.fetch_add(1, Ordering::Relaxed);
+        if self.input.is_some() {
+            let mut first = 0;
+            for b in in_bufs {
+                let n = b.channels as usize;
+                if n > 0 && !b.data.is_null() {
+                    let src = std::slice::from_raw_parts(b.data as *const f32, b.bytes as usize / 4);
+                    self.stats.inputs.add(src.iter().copied(), n, first);
+                }
+                first += n;
+            }
+        }
         let mut off = 0;
         while off < frames {
             let n = (frames - off).min(self.mono.len());

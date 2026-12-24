@@ -6,6 +6,7 @@ import { fetchSound } from '../engine/resolve'
 import { toast } from '../app/actions'
 import { usePopoverClose } from './Metronome'
 import { Icon } from './Icon'
+import { Meters } from './Meters'
 import { isTauri } from '../platform'
 
 const GH = 'https://raw.githubusercontent.com/tone-3000/neural-amp-modeler-wasm/refs/heads/main/ui/public'
@@ -65,7 +66,7 @@ export function InputPopover() {
   const clips = DI_CLIPS.filter((c) => c.bass === (inst === 'bass'))
   return (
     <div ref={ref} className="popover input-pop" role="dialog" aria-label="입력">
-      <div className="pop-title">입력</div>
+      <Meters width={228} />
       <div className="seg wide" role="radiogroup">
         <button
           role="radio"
@@ -98,7 +99,6 @@ export function InputPopover() {
         </button>
       </div>
       {isTauri && <button className="btn" onClick={() => setUi({ sheet: { kind: 'practice' }, popover: null })}>악기 분리 · 채보 연습실…</button>}
-      <p className="pop-note faint">{getState().settings.audio.noInput ? '입력 장치가 없어서 샘플로 들어요.' : '샘플을 틀면 기타 입력 대신 이 소리가 체인을 지나요.'}</p>
     </div>
   )
 }

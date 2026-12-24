@@ -1,78 +1,55 @@
 import { useEffect, useState } from 'react'
-import { getCurrentWindow } from '@tauri-apps/api/window'
 import { call, onEngineEvent } from '../engine/bridge'
 import type { DeviceInfo, HostInfo, LibraryUsage } from '../engine/contract'
 import { frame, subscribeFrames, toDb } from '../engine/frames'
 import { defaultBuffer, DEVICE_HEAVY_MS, DROPOUT_HELP, newestCause, type DropoutCause } from '../engine/devices'
-import { getState, setState, useApp, type AudioSettings, type Settings as S } from '../app/store'
-import { isMac, isTauri, isWin } from '../platform'
-import { Icon, type IconName } from '../ui/Icon'
-import { AutoTrim } from '../ui/Sheets'
+import { getState, setState, useApp, type AudioSettings } from '../app/store'
+import { isMac, isWin } from '../platform'
+import { saveSettings } from '../app/settings'
+import { Icon, type IconName } from './Icon'
+import { AutoTrim } from './Sheets'
+import { ToolPage } from './ToolPage'
 import { T3K_KEY } from '../t3k/config'
 import t3kLogo from '../t3k/logo/tone3000.svg'
 
 const TABS: [string, string, IconName][] = [
   ['audio', '오디오', 'audio'],
-  ['midi', 'MIDI', 'midi'],
   ['screen', '화면', 'screen'],
   ['library', '라이브러리', 'library'],
-  ['account', '계정', 'account'],
+  ...(T3K_KEY ? [['account', '계정', 'account'] as [string, string, IconName]] : []),
 ]
 
-function save(patch: Partial<S>) {
-  const s = getState()
-  const next = { ...s.settings, ...patch }
-  setState({ settings: next })
-  const json = JSON.stringify(next)
-  void call('store_save', { name: 'settings', json })
-  void call('settings_changed', { json })
-}
-
+const save = saveSettings
 const saveAudio = (patch: Partial<AudioSettings>) => save({ audio: { ...getState().settings.audio, ...patch } })
 
 const fmtBytes = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.round(n / 1e3)} KB`)
 
-export function Settings({ initial }: { initial: string }) {
-  const [tab, setTab] = useState(TABS.some((t) => t[0] === initial) ? initial : 'audio')
-  useEffect(() => {
-    const name = TABS.find((t) => t[0] === tab)?.[1] ?? '설정'
-    document.title = name
-    if (isTauri) void getCurrentWindow().setTitle(name).catch(() => undefined)
-    if (getState().settings.settingsTab !== tab) save({ settingsTab: tab })
-  }, [tab])
-  useEffect(() => {
-    const f = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || ((isMac ? e.metaKey : e.ctrlKey) && e.key === 'w')) {
-        e.preventDefault()
-        if (isTauri) void getCurrentWindow().close()
-      }
-    }
-    window.addEventListener('keydown', f)
-    return () => window.removeEventListener('keydown', f)
-  }, [])
+export function Settings() {
+  const tab = useApp((s) => TABS.some((t) => t[0] === s.settings.settingsTab) ? s.settings.settingsTab : 'audio')
+  const setTab = (id: string) => save({ settingsTab: id })
   return (
-    <div className="settings">
-      <nav className="set-tabs" role="tablist" aria-label="설정" onKeyDown={e => {
-        const i = TABS.findIndex(t => t[0] === tab)
-        const next = ['ArrowRight', 'ArrowDown'].includes(e.key) ? (i + 1) % TABS.length : ['ArrowLeft', 'ArrowUp'].includes(e.key) ? (i + TABS.length - 1) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1
-        if (next >= 0) { e.preventDefault(); setTab(TABS[next][0]); document.getElementById('settings-' + TABS[next][0])?.focus() }
-      }}>
-        {TABS.map(([id, label, icon]) => (
-          <button key={id} id={'settings-' + id} role="tab" aria-controls="settings-panel" tabIndex={tab === id ? 0 : -1} aria-selected={tab === id} onClick={() => setTab(id)}>
-            <Icon name={icon} size={20} />
-            <span>{label}</span>
-          </button>
-        ))}
-      </nav>
-      <div className="set-body" role="tabpanel" id="settings-panel" aria-labelledby={'settings-' + tab}>
-        <h1 className="window-section-title">{TABS.find(t => t[0] === tab)?.[1]} 설정</h1>
-        {tab === 'audio' && <AudioTab />}
-        {tab === 'midi' && <MidiTab />}
-        {tab === 'screen' && <ScreenTab />}
-        {tab === 'library' && <LibraryTab />}
-        {tab === 'account' && <AccountTab />}
+    <ToolPage title="설정" sub={TABS.find((t) => t[0] === tab)?.[1]}>
+      <div className="settings">
+        <nav className="set-tabs" role="tablist" aria-orientation="vertical" aria-label="설정" onKeyDown={e => {
+          const i = TABS.findIndex(t => t[0] === tab)
+          const next = ['ArrowRight', 'ArrowDown'].includes(e.key) ? (i + 1) % TABS.length : ['ArrowLeft', 'ArrowUp'].includes(e.key) ? (i + TABS.length - 1) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1
+          if (next >= 0) { e.preventDefault(); setTab(TABS[next][0]); document.getElementById('settings-' + TABS[next][0])?.focus() }
+        }}>
+          {TABS.map(([id, label, icon]) => (
+            <button key={id} id={'settings-' + id} role="tab" aria-controls="settings-panel" tabIndex={tab === id ? 0 : -1} aria-selected={tab === id} onClick={() => setTab(id)}>
+              <Icon name={icon} size={18} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="set-body" role="tabpanel" id="settings-panel" aria-labelledby={'settings-' + tab}>
+          {tab === 'audio' && <AudioTab />}
+          {tab === 'screen' && <ScreenTab />}
+          {tab === 'library' && <LibraryTab />}
+          {tab === 'account' && <AccountTab />}
+        </div>
       </div>
-    </div>
+    </ToolPage>
   )
 }
 
@@ -165,7 +142,7 @@ function AudioTab() {
   const asio = host === 'asio'
   const inputs = devices.filter((d) => d.inputChannels > 0)
   const outputs = devices.filter((d) => d.outputChannels > 0)
-  const inDev = devices.find((d) => d.id === a.inputDevice) ?? inputs.find((d) => d.defaultInput)
+  const inDev = devices.find((d) => d.id === (a.inputDevice ?? status?.config?.input?.id)) ?? inputs.find((d) => d.defaultInput)
   const outDev = devices.find((d) => d.id === a.outputDevice) ?? outputs.find((d) => d.defaultOutput)
   const lat = status?.latency
   const rates = (inDev ?? outDev)?.sampleRates ?? [44100, 48000, 88200, 96000]
@@ -182,7 +159,6 @@ function AudioTab() {
 
   return (
     <div className="set-form">
-      {changed && <div className="set-banner">소리가 잠깐 끊겨요</div>}
       <h2 className="set-group">장치</h2>
       {isWin && (
         <Row label="드라이버" note={host === 'wasapi' ? <span className="warn-text">WASAPI는 지연이 커요(보통 20 ms 넘음). ASIO 드라이버가 있으면 ASIO를 쓰세요.</span> : undefined}>
@@ -197,7 +173,7 @@ function AudioTab() {
         </Row>
       )}
       <Row label={asio ? '장치' : '입력 장치'}>
-        <select className="select" value={inDev?.id ?? ''} onChange={(e) => change({ inputDevice: e.target.value, noInput: false, ...(asio ? { outputDevice: e.target.value } : {}), ...fitBuffer(e.target.value) })}>
+        <select className="select" value={inDev?.id ?? ''} onChange={(e) => change({ inputDevice: e.target.value, inputChannel: 0, noInput: false, ...(asio ? { outputDevice: e.target.value, outputChannels: [0, 1] } : {}), ...fitBuffer(e.target.value) })}>
           {!inputs.length && <option value="">입력 장치 없음</option>}
           {inputs.map((d) => (
             <option key={d.id} value={d.id}>
@@ -205,13 +181,8 @@ function AudioTab() {
             </option>
           ))}
         </select>
-        {asio && (
-          <button className="btn" onClick={() => void call('engine_open_driver_panel')}>
-            ASIO 제어판 열기
-          </button>
-        )}
       </Row>
-      <Row label="기타 단자">
+      <Row label="입력 채널">
         <select className="select" value={a.inputChannel} onChange={(e) => change({ inputChannel: Number(e.target.value) })}>
           {Array.from({ length: inDev?.inputChannels ?? 1 }, (_, i) => (
             <option key={i} value={i}>
@@ -222,7 +193,7 @@ function AudioTab() {
       </Row>
       {!asio && (
         <Row label="출력 장치">
-          <select className="select" value={outDev?.id ?? ''} onChange={(e) => change({ outputDevice: e.target.value, ...fitBuffer(e.target.value) })}>
+          <select className="select" value={outDev?.id ?? ''} onChange={(e) => change({ outputDevice: e.target.value, outputChannels: [0, 1], ...fitBuffer(e.target.value) })}>
             {outputs.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -231,7 +202,7 @@ function AudioTab() {
           </select>
         </Row>
       )}
-      <Row label="출력 단자">
+      <Row label="출력 채널">
         <select className="select" value={a.outputChannels.join(',')} onChange={(e) => change({ outputChannels: e.target.value.split(',').map(Number) })}>
           {Array.from({ length: Math.max(1, Math.floor((outDev?.outputChannels ?? 2) / 2)) }, (_, i) => (
             <option key={i} value={`${i * 2},${i * 2 + 1}`}>
@@ -240,9 +211,9 @@ function AudioTab() {
           ))}
         </select>
       </Row>
-      <h2 className="set-group">소리 품질</h2>
-      <Row label="샘플레이트" note={asio ? 'ASIO 제어판에서 정해요' : undefined}>
-        <select className="select" disabled={asio} value={a.sampleRate ?? 48000} onChange={(e) => change({ sampleRate: Number(e.target.value) })}>
+      <h2 className="set-group">처리</h2>
+      <Row label="샘플레이트">
+        <select className="select" value={a.sampleRate ?? 48000} onChange={(e) => change({ sampleRate: Number(e.target.value) })}>
           {rates.map((r) => (
             <option key={r} value={r}>
               {r / 1000} kHz{r === 48000 ? ' (권장)' : ''}
@@ -250,8 +221,8 @@ function AudioTab() {
           ))}
         </select>
       </Row>
-      <Row label="버퍼" note={dropout ? <span className="warn-text">{DROPOUT_HELP[dropout].why}</span> : asio ? 'ASIO 제어판에서 정해요' : '끊기면 한 단계 올려요'}>
-        <select className={`select${dropout ? ' attn' : ''}`} disabled={asio} value={a.bufferSize ?? status?.config?.bufferSize ?? defBuf} onChange={(e) => change({ bufferSize: Number(e.target.value) })}>
+      <Row label="버퍼 크기" note={dropout ? <span className="warn-text">{DROPOUT_HELP[dropout].why}</span> : undefined}>
+        <select className={`select${dropout ? ' attn' : ''}`} value={a.bufferSize ?? status?.config?.bufferSize ?? defBuf} onChange={(e) => change({ bufferSize: Number(e.target.value) })}>
           {buffers.map((b) => (
             <option key={b} value={b}>
               {b} 샘플{b === defBuf ? ' (권장)' : ''}
@@ -260,13 +231,13 @@ function AudioTab() {
         </select>
       </Row>
       <Row
-        label="지연"
+        label="레이턴시"
         note={heavy ? <span className="warn-text">대부분 장치 몫이에요. 오디오 인터페이스에 기타를 꽂으면 10 ms 안쪽으로 줄어요.</span> : undefined}
       >
         <span className={`num${total && total > 10 ? ' warn-text' : ''}`}>
           {lat
-            ? `왕복 약 ${total?.toFixed(1)} ms${lat.deviceMs != null && lat.rigMs != null ? ` (장치 ${lat.deviceMs.toFixed(1)} + RIG ${lat.rigMs.toFixed(1)})` : ` (입력 ${lat.inputMs.toFixed(1)} + 출력 ${lat.outputMs.toFixed(1)} + 처리 ${lat.processMs.toFixed(1)})`}${measured ? ' · 실제로 잼' : ''}`
-            : '오디오가 꺼져 있어요'}
+            ? `${total?.toFixed(1)} ms${lat.deviceMs != null && lat.rigMs != null ? ` (장치 ${lat.deviceMs.toFixed(1)} / RIG ${lat.rigMs.toFixed(1)})` : ` (입력 ${lat.inputMs.toFixed(1)} / 출력 ${lat.outputMs.toFixed(1)} / 처리 ${lat.processMs.toFixed(1)})`}`
+            : '—'}
         </span>
         <button
           className="btn"
@@ -276,15 +247,15 @@ function AudioTab() {
             void call('engine_measure_latency').catch(() => setMeasuring(false))
           }}
         >
-          {measuring ? '재는 중…' : '실제로 재기'}
+          {measuring ? '측정 중…' : '측정'}
         </button>
       </Row>
-      <h2 className="set-group">기타 입력</h2>
-      <Row label="들어오는 소리" note="기타를 세게 쳤을 때 오른쪽 끝에 닿지 않으면 돼요">
+      <h2 className="set-group">입력</h2>
+      <Row label="입력 레벨">
         <ChannelMeter />
       </Row>
-      <Row label="입력 트림" note={a.inputTrimDb > 12 ? <span className="warn-text">트림을 많이 올리면 잡음도 커져요. 인터페이스 게인을 올리세요.</span> : '인터페이스 게인으로 먼저 맞추고, 모자란 만큼만 올려요'}>
-        <input type="range" min={-24} max={24} step={0.5} value={a.inputTrimDb} aria-label="입력 트림" onChange={(e) => {
+      <Row label="입력 게인" note={a.inputTrimDb > 12 ? <span className="warn-text">게인을 많이 올리면 잡음도 커져요. 오디오 인터페이스에서 올리세요.</span> : undefined}>
+        <input type="range" min={-24} max={24} step={0.5} value={a.inputTrimDb} aria-label="입력 게인" onChange={(e) => {
           const v = Number(e.target.value)
           saveAudio({ inputTrimDb: v })
           void call('engine_set_input_gain', { db: v })
@@ -292,29 +263,12 @@ function AudioTab() {
         <span className="num set-val">{a.inputTrimDb > 0 ? '+' : ''}{a.inputTrimDb.toFixed(1)} dB</span>
         <AutoTrim />
       </Row>
-      <Row label="소리 확인" note="출력이 제대로 나오는지 짧은 음을 들려줘요">
+      <Row label="테스트 톤">
         <button className="btn" onClick={() => void call('engine_test_tone')}>
-          시험음
+          재생
         </button>
       </Row>
-      {!asio && inDev && outDev && !sameDevice && <p className={`set-note${dropout === 'bridge' ? ' warn-text' : ''}`}>입력과 출력이 다른 장치예요. 같은 인터페이스를 쓰면 지연이 줄고 끊김이 없어요.</p>}
-    </div>
-  )
-}
-
-function MidiTab() {
-  return (
-    <div className="set-form">
-      <Row label="장치">
-        <span className="dim">MIDI 장치가 없어요</span>
-      </Row>
-      <Row label="연결">
-        <span className="dim">연결한 것이 없어요</span>
-        <button className="btn" disabled>
-          연결 모드 켜기
-        </button>
-      </Row>
-      <p className="set-note">MIDI 풋스위치·익스프레션 연결은 다음 버전에서 열려요.</p>
+      {!asio && inDev && outDev && !sameDevice && dropout === 'bridge' && <p className="set-note warn-text">입력과 출력이 다른 장치예요. 같은 인터페이스를 쓰면 지연이 줄고 끊김이 없어요.</p>}
     </div>
   )
 }
@@ -324,7 +278,7 @@ function ScreenTab() {
   const zooms: ('auto' | number)[] = ['auto', 0.8, 0.9, 1, 1.1, 1.25, 1.5]
   return (
     <div className="set-form">
-      <Row label="화면 배율">
+      <Row label="UI 크기">
         <select className="select" value={String(s.zoom)} onChange={(e) => save({ zoom: e.target.value === 'auto' ? 'auto' : Number(e.target.value) })}>
           {zooms.map((z) => (
             <option key={String(z)} value={String(z)}>
@@ -333,25 +287,27 @@ function ScreenTab() {
           ))}
         </select>
       </Row>
-      <Row label="노브 감도" note="끝에서 끝까지 끄는 거리예요">
+      <Row label="노브 감도">
         <div className="seg" role="radiogroup">
-          {([150, 200, 300] as const).map((n) => (
+          {([[300, '느림'], [200, '보통'], [150, '빠름']] as const).map(([n, label]) => (
             <button key={n} role="radio" aria-checked={s.knobPixels === n} onClick={() => save({ knobPixels: n })}>
-              {n} px{n === 200 ? ' (기본)' : ''}
+              {label}
             </button>
           ))}
         </div>
       </Row>
-      <Row label="휠로 노브 돌리기" note="선택한 노브 위에서 휠을 돌리세요">
-        <button className="toggle" role="switch" aria-checked={s.wheelKnobs} aria-label="노브 위에서 휠로 돌리기" onClick={() => save({ wheelKnobs: !s.wheelKnobs })} />
+      <Row label="마우스 휠">
+        <button className="toggle" role="switch" aria-checked={s.wheelKnobs} aria-label="마우스 휠" onClick={() => save({ wheelKnobs: !s.wheelKnobs })} />
       </Row>
-      <Row label="끄는 동안 커서 숨기기" note="위로 또는 오른쪽으로 끌면 값이 올라가요. Shift를 누르면 조금씩 움직여요">
-        <button className="toggle" role="switch" aria-checked={s.pointerLock} aria-label="끄는 동안 커서 숨기기" onClick={() => save({ pointerLock: !s.pointerLock })} />
+      <Row label="커서 숨김">
+        <button className="toggle" role="switch" aria-checked={s.pointerLock} aria-label="커서 숨김" onClick={() => save({ pointerLock: !s.pointerLock })} />
       </Row>
-      <Row label="켤 때 마지막 프리셋 열기">
-        <button className="toggle" role="switch" aria-checked={s.openLastPreset} aria-label="켤 때 마지막 프리셋 열기" onClick={() => save({ openLastPreset: !s.openLastPreset })} />
+      <Row label="시작 프리셋">
+        <div className="seg" role="radiogroup" aria-label="시작 프리셋">
+          <button role="radio" aria-checked={s.openLastPreset} onClick={() => save({ openLastPreset: true })}>마지막 사용</button>
+          <button role="radio" aria-checked={!s.openLastPreset} onClick={() => save({ openLastPreset: false })}>기본</button>
+        </div>
       </Row>
-      <p className="set-note">움직임 줄이기와 고대비는 시스템 설정을 따라요.</p>
     </div>
   )
 }
@@ -368,10 +324,10 @@ function LibraryTab() {
       <Row label="저장 위치">
         <span className="dim path">{u?.dir ?? '—'}</span>
         <button className="btn" onClick={() => void call('library_reveal', {})}>
-          {isMac ? 'Finder에서 보기' : '탐색기에서 보기'}
+          {isMac ? 'Finder에서 열기' : '탐색기에서 열기'}
         </button>
       </Row>
-      <Row label="받아 둔 크기" note={u ? `사진 ${fmtBytes(u.photos)} · 소리 ${fmtBytes(u.sounds)} · IR ${fmtBytes(u.irs)}` : undefined}>
+      <Row label="캐시">
         <span className="num">{u ? fmtBytes(cache) : '—'}</span>
         <button
           className="btn"
@@ -382,20 +338,13 @@ function LibraryTab() {
             setBusy(false)
           }}
         >
-          캐시 지우기
+          비우기
         </button>
       </Row>
-      <p className="set-note">캐시를 지워도 내 파일과 프리셋은 그대로예요.</p>
-      <Row label="내 파일">
+      <Row label="가져온 파일">
         <span className="num">
           {u?.fileCount ?? 0}개 · {u ? fmtBytes(u.files) : '—'}
         </span>
-      </Row>
-      <Row label="오프라인용">
-        <button className="btn" disabled>
-          오프라인용 모두 받기
-        </button>
-        <span className="faint">다음 버전에서 열려요</span>
       </Row>
     </div>
   )
@@ -412,7 +361,6 @@ function AccountTab() {
   return (
     <div className="set-form">
       <img src={t3kLogo} alt="Powered by TONE3000" className="t3k-logo big" />
-      {!T3K_KEY && <p className="set-note warn-text">이 빌드에는 TONE3000 키가 없어요.</p>}
       {logged ? (
         <>
           <Row label="TONE3000">
@@ -429,7 +377,7 @@ function AccountTab() {
           </Row>
         </>
       ) : (
-        <Row label="TONE3000" note="블록 ⋯ 메뉴나 소리 고르기에서 'TONE3000에서 고르기'를 누르면 브라우저에서 로그인해요.">
+        <Row label="TONE3000">
           <span className="dim">로그인 안 됨</span>
         </Row>
       )}

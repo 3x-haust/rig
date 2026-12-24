@@ -39,10 +39,8 @@ export function escape() {
   if (s.ui.slot) return A.finishSlot()
   if (s.ui.sidebar && s.ui.sideTab === 'gear') return A.showPresets()
   if (s.ui.presetSearch) return setUi({ presetSearch: '' })
-  if (s.ui.sidebar && s.ui.presetFilter !== 'all') return setUi({ presetFilter: 'all' })
   if (s.ui.tuner) return A.setTuner(false)
   if (selection(s).length > 1) return A.select(selection(s)[0])
-  if (s.ui.details) return setUi({ details: false })
   A.select(currentPreset(s).amp.id)
   if ((document.activeElement as HTMLElement)?.closest('#stage-list')) (document.activeElement as HTMLElement).blur()
 }

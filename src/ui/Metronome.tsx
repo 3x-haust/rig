@@ -77,7 +77,6 @@ export function MetronomePopover() {
         </div>
         <Knob def={VOL} value={m.volumeDb} onChange={(v) => set({ volumeDb: v })} name="메트로놈" size={28} showLabel={false} showValue={false} tip="음량" />
       </div>
-      <p className="pop-note faint">소리는 체인을 거치지 않고 바로 출력으로 나가요.</p>
     </div>
   )
 }

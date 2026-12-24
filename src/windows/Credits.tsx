@@ -1,10 +1,11 @@
+import { T3K_KEY } from '../t3k/config'
 import { useEffect, useMemo, useState } from 'react'
 import { GEAR_CREDITS, PHOTO_CREDIT, SOUNDS } from '../gear/catalog'
 import licenses from '../data/licenses.json'
 import { openExternal } from '../app/t3k'
 import t3kLogo from '../t3k/logo/tone3000.svg'
 
-const SECTIONS = [
+const ALL = [
   ['photos', '장비 사진'],
   ['sounds', '소리 파일'],
   ['t3k', 'TONE3000'],
@@ -12,7 +13,8 @@ const SECTIONS = [
   ['tm', '상표 고지'],
 ] as const
 
-type Id = (typeof SECTIONS)[number][0]
+type Id = (typeof ALL)[number][0]
+const SECTIONS = ALL.filter(([id]) => T3K_KEY || id !== 't3k')
 
 function Link({ href, children }: { href: string; children: React.ReactNode }) {
   return (

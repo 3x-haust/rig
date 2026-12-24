@@ -1,3 +1,4 @@
+import { T3K_KEY } from '../t3k/config'
 import type { MenuNode } from '../engine/contract'
 import { isMac, isTauri } from '../platform'
 import { checkUpdate } from './update'
@@ -104,7 +105,7 @@ export function buildMenu(s: AppState): Node[] {
         it('rig.practice', '악기 분리 · 채보 연습실…', undefined, { enabled: isTauri }),
         it('rig.match', '레퍼런스 톤 맞추기…', undefined, { enabled: isTauri }),
         it('rig.sound', '소리 고르기…'),
-        it('rig.t3k', 'TONE3000에서 고르기…', undefined, { enabled: !s.ui.offline }),
+        ...(T3K_KEY ? [it('rig.t3k', 'TONE3000에서 고르기…', undefined, { enabled: !s.ui.offline })] : []),
         'sep',
         it('rig.toggle', '켜기/끄기', undefined, { hint: 'B' }),
         it('rig.reset', '처음 값으로'),
@@ -119,8 +120,6 @@ export function buildMenu(s: AppState): Node[] {
         'sep',
         it('rig.guitar', '기타', undefined, { checked: s.instrument === 'guitar' }),
         it('rig.bass', '베이스', undefined, { checked: s.instrument === 'bass' }),
-        'sep',
-        it('rig.midi', 'MIDI 연결 모드', undefined, { enabled: false }),
       ],
     },
   ]
@@ -290,7 +289,7 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
     case 'rig.match':
       return setUi({ sheet: { kind: 'referenceTone' } })
     case 'rig.sound':
-      return setUi({ details: true, popover: 'sound' })
+      return setUi({ popover: 'sound' })
     case 'rig.t3k':
       return void import('./t3k').then((m) => m.pickFromT3k(block.id))
     case 'rig.toggle':
@@ -328,7 +327,7 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
     case 'app.about':
       return void call('open_window', { kind: 'about', tab: null })
     case 'app.settings':
-      return void call('open_window', { kind: 'settings', tab: s.settings.settingsTab })
+      return setUi({ sheet: { kind: 'settings' }, popover: null })
     case 'app.update':
       return void checkUpdate(true)
     case 'app.quit':

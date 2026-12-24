@@ -7,12 +7,9 @@ import { TopBar } from './TopBar'
 import { Banner } from './Banner'
 import { Floor } from './Floor'
 import { ToastView } from './Toast'
-import { ReferenceWorkspace } from './ReferenceTone'
-import { PracticeRoom } from './PracticeRoom'
 import { Sheets } from './Sheets'
 import { ContextMenuLayer } from './ContextMenu'
 import { TooltipLayer } from './Tooltip'
-import { UtilityBar } from './UtilityBar'
 
 export interface Layout {
   W: number
@@ -23,7 +20,7 @@ export interface Layout {
   title: number
   top: number
   floor: number
-  util: number
+  rail: number
   banner: number
   side: number
   playH: number
@@ -54,17 +51,17 @@ function useFullscreen() {
 
 export function computeLayout(W: number, H: number, ui: { sidebar: boolean; sideWidth: number; floor: boolean }, banner: boolean, fullscreen: boolean): Layout {
   const title = isWin && !fullscreen ? 32 : 0
-  const top = 62
-  const util = 44
+  const top = 48
+  const rail = 48
   const ban = banner ? 36 : 0
-  const available = H - title - top - util - ban
+  const available = H - title - top - ban
   const floor = !ui.floor ? 0 : available >= 880 ? 168 : available >= 690 ? 140 : 64
   const playH = available - floor
-  const side = ui.sidebar ? Math.round(Math.max(232, Math.min(420, W - 720, ui.sideWidth))) : 0
-  const mainW = W - side
-  const stageH = 48
-  const editH = Math.round(Math.max(240, Math.min(470, (playH - stageH) * 0.53)))
-  return { W, H, wide: mainW >= 1800, short: playH < 650, narrow: mainW < 980, title, top, floor, util, banner: ban, side, playH, stageH, editH, mainW }
+  const side = ui.sidebar ? Math.round(Math.max(232, Math.min(420, W - rail - 672, ui.sideWidth))) : 0
+  const mainW = W - rail - side
+  const stageH = Math.round(Math.max(132, Math.min(330, playH * 0.36)))
+  const editH = playH - stageH
+  return { W, H, wide: mainW >= 1800, short: playH < 650, narrow: mainW < 980, title, top, floor, rail, banner: ban, side, playH, stageH, editH, mainW }
 }
 
 export default function App() {
@@ -73,25 +70,18 @@ export default function App() {
   const ui = useApp((s) => s.ui)
   const banner = useApp((s) => Boolean(s.engine.deviceLost || s.engine.fallback || s.ui.updateReady))
   const L = computeLayout(W, H, ui, banner, fs)
-  const sheet = ui.sheet
-  const tool = sheet?.kind === 'referenceTone' || sheet?.kind === 'practice'
   return (
     <div className="app" style={{ '--side-w': `${L.side}px`, '--foot': `${Math.floor((W - 32 - 48) / 10)}px` } as React.CSSProperties} data-wide={L.wide || undefined} data-short={L.short || undefined}>
       {L.title > 0 && <TitleBar />}
-      <TopBar narrow={W < 1200} />
+      <TopBar inset={L.side ? L.side + L.rail : 0} />
       <div className="studio-shell">
         <div className="studio-content">
           {banner && <Banner />}
-          <div hidden={tool}>
-            <Play layout={L} />
-            {ui.floor && <Floor layout={L} />}
-            <UtilityBar />
-          </div>
-          <ReferenceWorkspace />
-          <PracticeRoom />
+          <Play layout={L} />
+          {ui.floor && <Floor layout={L} />}
         </div>
       </div>
-      <ToastView floor={L.floor + L.util} />
+      <ToastView floor={L.floor + 58} />
       <Sheets />
       <ContextMenuLayer />
       <TooltipLayer />

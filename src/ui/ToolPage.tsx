@@ -9,7 +9,7 @@ export function ToolPage({ title, sub, children, foot, onClose }: { title: strin
   }, [])
   const close = onClose ?? (() => setUi({ sheet: null }))
   return (
-    <main
+    <section
       className="tool-page"
       aria-label={title}
       onKeyDown={(e) => {
@@ -30,7 +30,7 @@ export function ToolPage({ title, sub, children, foot, onClose }: { title: strin
       </header>
       <div className="tool-scroll">{children}</div>
       {foot && <footer className="tool-foot">{foot}</footer>}
-    </main>
+    </section>
   )
 }
 

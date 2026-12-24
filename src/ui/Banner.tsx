@@ -1,5 +1,5 @@
-import { call } from '../engine/bridge'
-import { setEngine, useApp } from '../app/store'
+import { setEngine, setUi, useApp } from '../app/store'
+import { saveSettings } from '../app/settings'
 import { installUpdate } from '../app/update'
 import { Icon } from './Icon'
 
@@ -7,7 +7,10 @@ export function Banner() {
   const ready = useApp(s => s.ui.updateReady)
   const lost = useApp((s) => s.engine.deviceLost)
   const fallback = useApp((s) => s.engine.fallback)
-  const openAudio = () => void call('open_window', { kind: 'settings', tab: 'audio' })
+  const openAudio = () => {
+    saveSettings({ settingsTab: 'audio' })
+    setUi({ sheet: { kind: 'settings' }, popover: null })
+  }
   if (lost)
     return (
       <div className="banner" role="alert">

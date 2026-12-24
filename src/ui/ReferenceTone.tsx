@@ -6,7 +6,7 @@ import { chooseTone, compareTone, copyToneSession, toneSession, validSession, ty
 import { youtubeVideo } from '../app/youtube'
 import { type MatchMode } from '../engine/rigChoices'
 import { ToneResult } from './ToneResult'
-import { Fold, PASTE, SourceDrop } from './SourceDrop'
+import { Fold, SourceDrop } from './SourceDrop'
 import { Row, ToolPage } from './ToolPage'
 import { isTauri } from '../platform'
 
@@ -115,11 +115,11 @@ function ReferenceToneSheet({ initial, onClose }: { initial: Source; onClose: ()
   const status = error || (!validTime ? '시작 시간은 80 또는 1:20처럼 입력해 주세요.'
     : !isTauri ? '음원 분석은 데스크톱 앱에서만 돼요'
     : stale ? '프리셋이 바뀌었어요. 현재 톤으로 다시 비교해 주세요.'
-    : busy ? '12초 구간을 분석하고 있어요. 끝나면 가장 가까운 톤으로 바뀌어요.'
-    : proposal ? applied >= 0 ? '선택한 톤이 보드에 적용됐어요. 다른 후보도 눌러서 바로 연주해 보세요.' : '원래 톤으로 연주 중이에요. 후보를 누르면 바로 바뀌어요.'
-    : '링크나 파일을 넣으면 가장 가까운 톤이 바로 적용돼요.')
+    : busy ? '분석 중…'
+    : proposal ? applied >= 0 ? '후보 톤 적용됨' : '원래 톤'
+    : '')
   const sub = proposal ? proposal.count + '개 후보 중 상위 ' + match?.results.length + '개 · ' + (di ? '내 DI' : '가상 연주') + ' 기준'
-    : '기타나 베이스가 잘 들리는 12초 구간을 비교해요'
+    : undefined
   return <ToolPage title="톤 맞추기" onClose={onClose} sub={sub} foot={<>
     <span className={'tool-status' + (error || !validTime ? ' err' : '')} role="status">{status}</span>
     <span className="grow" />
@@ -129,9 +129,9 @@ function ReferenceToneSheet({ initial, onClose }: { initial: Source; onClose: ()
     }}>EQ 보정 해제</button>}
     {(stale || error) && (file || link) && <button className="btn" disabled={!validTime || busy || !isTauri} onClick={() => setAttempt(n => n + 1)}>다시 비교</button>}
   </>}>
-    <SourceDrop id="tone" title="닮고 싶은 톤 넣기" hint={'유튜브 링크를 붙여넣거나(' + PASTE + ') 음원 파일을 끌어 놓으세요.'} link={link} file={file} busy={false}
+    <SourceDrop id="tone" title="레퍼런스 톤" hint={'유튜브 링크 또는 음원 파일'} link={link} file={file} busy={false}
       onLink={url => changeSource(url, null)} onFile={path => changeSource('', path)} onClear={() => changeSource('', null)} onError={setError}>
-      <Row label="시작 시간" hint="초 또는 분:초 · 바꾸면 이 구간으로 다시 맞춰요">
+      <Row label="시작 시간">
         <input id="ref-start" className="field num" type="text" placeholder="1:20" maxLength={8} aria-label="솔로 시작 시간"
           aria-invalid={!validTime} value={start} onChange={e => { editingTime.current = true; setStart(e.target.value) }} />
         {busy && <span className="tone-busy">비교 중…</span>}
@@ -143,7 +143,7 @@ function ReferenceToneSheet({ initial, onClose }: { initial: Source; onClose: ()
             <button role="radio" aria-checked={mode === 'free'} onClick={() => setMode('free')}>앰프·마이킹 포함</button>
           </div>
         </Row>
-        <Row label={preset.instrument === 'bass' ? '베이스 원음' : '내 기타 원음'} hint="같은 프레이즈를 녹음한 DI가 있으면 더 정확해요">
+        <Row label={preset.instrument === 'bass' ? '베이스 원음' : '내 기타 원음'}>
           <button className="btn" onClick={() => void pickDi()}>{di ? '바꾸기…' : 'DI 열기…'}</button>
           {di && <><span className="tool-file">{basename(di)}</span><button className="btn small" onClick={() => setDi(null)}>빼기</button></>}
         </Row>

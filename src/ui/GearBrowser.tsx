@@ -190,7 +190,7 @@ export function GearBrowser() {
           </button>
         </div>
       )}
-      {ui.offline && <div className="offline-band">오프라인이에요 · 받아 둔 장비만 보여요</div>}
+      {ui.offline && <div className="offline-band">오프라인</div>}
       <div className="library-search">
         <label className="search">
           <Icon name="search" />
@@ -278,7 +278,6 @@ export function GearBrowser() {
           </div>
         </div>
       </div>
-      <p className="gear-hint">{slot?.kind === 'replace' ? '눌러서 바로 교체' : '눌러서 바로 넣기'} · 끌어서 위치 지정</p>
     </div>
   )
 }

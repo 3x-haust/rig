@@ -1,7 +1,10 @@
-import { useEffect, useRef } from 'react'
-import { frame, toDb } from '../engine/frames'
+import { useEffect, useRef, useState } from 'react'
+import { frame, subscribeFrames, toDb } from '../engine/frames'
 import { call } from '../engine/bridge'
-import { getState, setUi, useApp } from '../app/store'
+import { refreshStatus, startAudio } from '../app/audio'
+import { openExternal } from '../app/t3k'
+import { isMac } from '../platform'
+import { setUi, useApp } from '../app/store'
 import { InputPopover } from './InputPopover'
 
 const H = 6
@@ -48,15 +51,10 @@ function drawBar(g: CanvasRenderingContext2D, y: number, peak: number, rms: numb
   }
 }
 
-export function Meters({ noInput, width }: { noInput: boolean; width: number }) {
-  const W = width
-  const popover = useApp((s) => s.ui.popover)
-  const source = useApp((s) => s.player.source)
+/** Input and output level. Used inside the input popover. */
+export function Meters({ width: W }: { width: number }) {
   const inRef = useRef<HTMLCanvasElement>(null)
   const outRef = useRef<HTMLCanvasElement>(null)
-  const inClip = useRef<HTMLButtonElement>(null)
-  const outClip = useRef<HTMLButtonElement>(null)
-  const tip = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const dpr = window.devicePixelRatio || 1
@@ -69,64 +67,62 @@ export function Meters({ noInput, width }: { noInput: boolean; width: number }) 
       return g
     })
     const holds = [{ db: -120, at: 0 }, { db: -120, at: 0 }]
-    let clipIn = false
-    let clipOut = false
     let raf = 0
     const loop = () => {
       raf = requestAnimationFrame(loop)
       if (document.hidden) return
-      const f = frame.current
       const stale = performance.now() - frame.at > 500
-      const i = stale ? { peak: 0, rms: 0, clip: false } : f.input
-      const o = stale ? { peak: 0, rms: 0, clip: false } : f.output
+      const i = stale ? SILENT : frame.current.input
+      const o = stale ? SILENT : frame.current.output
       if (ctx[0]) drawBar(ctx[0], 0, i.peak, i.rms, holds[0], W)
       if (ctx[1]) drawBar(ctx[1], 0, o.peak, o.rms, holds[1], W)
-      if (i.clip !== clipIn) {
-        clipIn = i.clip
-        inClip.current?.classList.toggle('on', clipIn)
-        if (clipIn && !getState().ui.clipNoticeShown) {
-          setUi({ clipNoticeShown: true })
-          tip.current?.classList.add('show')
-          setTimeout(() => tip.current?.classList.remove('show'), 6000)
-        }
-      }
-      if (o.clip !== clipOut) {
-        clipOut = o.clip
-        outClip.current?.classList.toggle('on', clipOut)
-      }
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [noInput, W])
-
-  const clear = () => void call('engine_clear_clips').catch(() => undefined)
+  }, [W])
 
   return (
-    <div className="meters">
-      <div className="meter">
-        <button className="meter-label link" aria-haspopup="dialog" aria-expanded={popover === 'input'} data-tip="입력 · 샘플 연주" onClick={() => setUi({ popover: popover === 'input' ? null : 'input' })}>
-          {source === 'player' ? '샘플' : '입력'}
-        </button>
-        {noInput ? (
-          <button className="btn small no-input" onClick={() => setUi({ sheet: { kind: 'firstRun', step: 0 } })}>
-            입력 연결
-          </button>
-        ) : (
-          <>
-            <canvas ref={inRef} style={{ width: W, height: H }} aria-hidden="true" />
-            <button ref={inClip} className="clip-dot" aria-label="입력 클립 표시 끄기" data-tip="입력 클립 · 누르면 꺼져요" onClick={clear} />
-          </>
-        )}
-        {popover === 'input' && <InputPopover />}
-        <div ref={tip} className="clip-tip" role="status">
-          입력이 너무 커요. 인터페이스 게인을 줄이세요.
-        </div>
-      </div>
-      <div className="meter">
-        <span className="meter-label">출력</span>
-        <canvas ref={outRef} style={{ width: W, height: H }} aria-hidden="true" />
-        <button ref={outClip} className="clip-dot" aria-label="출력 클립 표시 끄기" data-tip="출력 클립 · 마스터 리미터가 막았어요" onClick={clear} />
-      </div>
+    <div className="meters" aria-hidden="true">
+      <div className="meter"><span className="meter-label">입력</span><canvas ref={inRef} style={{ width: W, height: H }} /></div>
+      <div className="meter"><span className="meter-label">출력</span><canvas ref={outRef} style={{ width: W, height: H }} /></div>
+    </div>
+  )
+}
+
+const SILENT = { peak: 0, rms: 0 }
+
+/** One dot and a word for the whole audio path. Levels, samples and devices open from here. */
+export function InputStatus() {
+  const popover = useApp((s) => s.ui.popover)
+  const source = useApp((s) => s.player.source)
+  const noInput = useApp((s) => s.settings.audio.noInput || s.engine.status?.config?.input === null)
+  const off = useApp((s) => Boolean(s.engine.error || s.engine.deviceLost) || s.engine.status?.running === false)
+  const [clip, setClip] = useState<'in' | 'out' | null>(null)
+  useEffect(() => subscribeFrames((f) => setClip(f.input.clip ? 'in' : f.output.clip ? 'out' : null)), [])
+  const denied = useApp((s) => isMac && !s.settings.audio.noInput && s.engine.status?.micPermission === 'denied')
+  useEffect(() => {
+    if (!denied) return
+    // Back from System Settings: pick the input up without a restart.
+    const check = () => void refreshStatus().then((s) => { if (s.micPermission === 'granted') void startAudio() }).catch(() => undefined)
+    window.addEventListener('focus', check)
+    return () => window.removeEventListener('focus', check)
+  }, [denied])
+  const [state, text] = denied && source !== 'player' ? ['bad', '마이크 권한 꺼짐'] : off ? ['bad', '오디오 꺼짐']
+    : clip === 'in' ? ['bad', '입력이 너무 커요']
+    : clip === 'out' ? ['bad', '출력이 너무 커요']
+    : source === 'player' ? ['ok', '샘플 재생']
+    : noInput ? ['idle', '입력 없음'] : ['ok', '연결됨']
+  return (
+    <div className="meter status">
+      <button className="status-btn" data-state={state} aria-haspopup="dialog" aria-expanded={popover === 'input'} data-tip="입력 · 소리 크기 · 샘플 연주"
+        onClick={() => {
+          if (denied && source !== 'player') return void openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone')
+          if (clip) void call('engine_clear_clips').catch(() => undefined)
+          setUi({ popover: popover === 'input' ? null : 'input' })
+        }}>
+        <span className="status-dot" aria-hidden="true" />{text}
+      </button>
+      {popover === 'input' && <InputPopover />}
     </div>
   )
 }

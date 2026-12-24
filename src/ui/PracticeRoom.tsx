@@ -12,7 +12,7 @@ import {
 import { getState, setState, setUi, useApp } from '../app/store'
 import { startAudio } from '../app/audio'
 import { youtubeVideo } from '../app/youtube'
-import { Fold, PASTE, SourceDrop } from './SourceDrop'
+import { Fold, SourceDrop } from './SourceDrop'
 import { PracticeTracks, useMixerControls } from './PracticeTracks'
 import { Row, ToolPage } from './ToolPage'
 import { Icon } from './Icon'
@@ -305,15 +305,11 @@ export function PracticeRoom() {
   ] as const
   const lengths = [['8', '8초'], ['16', '16초'], ['30', '30초'], ['60', '1분'], ['120', '2분'], ['all', '끝까지']] as const
   const needs = method === 'all'
-    ? multi === false ? '전체 분리에는 uv가 필요해요' : '처음 한 번 분리 모델(약 1.4GB)을 내려받아요. 모두 이 컴퓨터에서 처리해요'
-    : method === 'model'
-      ? model ? '고른 악기만 떼어 내요. 일렉과 어쿠스틱 기타는 같이 남을 수 있어요' : '한 악기 분리에는 uv나 Demucs가 필요해요'
-      : method === 'melody'
-        ? '가장 잘 들리는 한 줄을 찾아 채보해요. 같은 음역의 보컬은 같이 남을 수 있어요'
-        : '믹스에 들어간 트랙을 그대로 빼요. 같은 시점에서 내보낸 WAV가 가장 정확해요'
+    ? multi === false ? 'uv 필요' : '첫 실행 시 모델 1.4 GB 다운로드'
+    : method === 'model' && !model ? 'uv 또는 Demucs 필요' : undefined
   const showImport = !ready || importOpen
   return (
-    <ToolPage title="연습실" sub={ready && !importOpen ? `${ready.title} · ${clock(ready.offset)}–${clock(ready.offset + ready.duration)}` : '곡을 악기별로 나눠서 같이 쳐 봐요'}
+    <ToolPage title="연습실" sub={ready && !importOpen ? `${ready.title} · ${clock(ready.offset)}–${clock(ready.offset + ready.duration)}` : undefined}
         foot={
           <>
             <span role="status" className="tool-status">
@@ -331,10 +327,10 @@ export function PracticeRoom() {
         }
       >
         {showImport && (
-          <SourceDrop id="practice" title="연습할 곡 넣기" hint={`유튜브 링크를 붙여넣거나(${PASTE}) 음원 파일을 여기에 끌어 놓아요`} link={url} file={file || null} busy={!!busy}
+          <SourceDrop id="practice" title="연습할 곡" hint="유튜브 링크 또는 음원 파일" link={url} file={file || null} busy={!!busy}
             onLink={changeLink} onFile={(p) => { setFile(p); setUrl(''); setMsg('') }} onClear={() => { setFile(''); setUrl('') }} onError={setMsg}>
             <Fold summary={`${methods.find(([k]) => k === method)?.[1]}${method !== 'all' ? ` · ${sounds[instrument]}` : ''} · ${offset || 0}초부터 ${lengths.find(([k]) => k === length)?.[1]}`}>
-              <Row label="나누는 방식" hint={needs}>
+              <Row label="나누는 방식">
                 <div className="seg" role="radiogroup" aria-label="나누는 방식">
                   {methods.map(([k, v]) => (
                     <button key={k} role="radio" aria-checked={method === k} disabled={!!busy || (k === 'model' && !model) || (k === 'melody' && instrument !== 'guitar' && instrument !== 'bass')} onClick={() => setMethod(k)}>
@@ -356,7 +352,7 @@ export function PracticeRoom() {
                 </Row>
               )}
               {method === 'track' && (
-                <Row label="악기 트랙" hint="원곡과 시작점·음량이 같은 WAV">
+                <Row label="악기 트랙">
                   <button className="btn" disabled={!!busy} onClick={() => void pick(true)}>트랙 열기…</button>
                   {stem && <span className="tool-file">{fileName(stem)}</span>}
                 </Row>
@@ -378,8 +374,7 @@ export function PracticeRoom() {
               <button className="btn primary big" disabled={!validSource || !!busy} onClick={() => void analyze()}>
                 {busy === 'analysis' ? '나누는 중…' : method === 'all' || method === 'track' ? '나누기' : '나누고 채보'}
               </button>
-              {method === 'all' && multi !== false && <span className="tool-hint">처음 한 번은 분리 모델(약 1.4GB)을 받아요. 모두 이 컴퓨터에서 처리해요</span>}
-              {method === 'all' && multi === false && <span className="tool-hint">전체 분리에는 uv가 필요해요. 설정에서 다른 방식을 골라 주세요</span>}
+              {needs && <span className="tool-hint">{needs}</span>}
             </div>
           </SourceDrop>
         )}
@@ -407,7 +402,7 @@ export function PracticeRoom() {
               </Row>
               {!ready.stems.length && (
                 <>
-                  <Row label="속도" hint="음높이는 그대로예요">
+                  <Row label="속도">
                     <div className="seg" role="radiogroup" aria-label="속도">
                       {[50, 75, 100].map((n) => (
                         <button key={n} role="radio" aria-checked={speed === n} disabled={!!busy} onClick={() => setSpeed(n)}>
@@ -431,7 +426,7 @@ export function PracticeRoom() {
             </section>
             {!ready.stems.length && (
               <section className="tool-sec" aria-label="채보">
-                <h2>채보 · {ready.notes.length}음 · 누르면 그 음만 반복</h2>
+                <h2>채보 · {ready.notes.length}음</h2>
                 {ready.notes.length > 0 ? (
                   <>
                     <div className="practice-notes">

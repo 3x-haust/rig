@@ -12,3 +12,4 @@ export const SHIFT = isMac ? '⇧' : 'Shift+'
 export const ALT = isMac ? '⌥' : 'Alt+'
 
 document.documentElement.dataset.os = OS
+if (isTauri) document.documentElement.dataset.app = ''

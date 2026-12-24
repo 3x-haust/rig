@@ -39,3 +39,15 @@ export function retryPhotos() {
   failed.clear()
   listeners.forEach((f) => f())
 }
+
+const warmed = new Set<string>()
+
+/** Start the download before the board asks, so a preset opens with its photos in place. */
+export function preloadPhotos(ids: string[]) {
+  for (const id of ids) {
+    if (warmed.has(id)) continue
+    warmed.add(id)
+    const src = photoSources(id)[0]
+    if (src) new Image().src = src
+  }
+}

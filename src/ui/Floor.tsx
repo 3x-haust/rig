@@ -124,7 +124,7 @@ export function Floor({ layout }: { layout: Layout }) {
         key: LETTERS[i],
         hint: String(i + 1),
         big: p.sceneNames[i] ?? `장면 ${i + 1}`,
-        small: sc && worship ? sceneLabels[i] : sc ? '길게 누르면 저장' : '비어 있음 · 길게 눌러 저장',
+        small: sc && worship ? sceneLabels[i] : sc ? '' : '비어 있음',
         on: p.scene === i,
         color: worship ? ['#8ad5bc', '#94caff', '#ecb66e', '#ffa276', '#ffcb75', '#c3a5f3'][i] : '#eceae4',
         empty: !sc,

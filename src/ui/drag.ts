@@ -34,7 +34,7 @@ export function usePresetDrop() {
 
 export const dragging = () => state
 
-function nearestGap(list: HTMLElement, x: number): Target {
+export function nearestGap(list: HTMLElement, x: number): Extract<Target, { kind: 'gap' }> {
   const gaps = Array.from(list.querySelectorAll<HTMLElement>('[data-gap]'))
   const distance = (el: HTMLElement) => {
     const r = el.getBoundingClientRect()
@@ -43,16 +43,6 @@ function nearestGap(list: HTMLElement, x: number): Target {
   const gap = gaps.reduce((best, item) => distance(item) < distance(best) ? item : best)
   const [zone, at] = gap.dataset.gap!.split(':')
   return { kind: 'gap', zone: zone as Zone, at: Number(at) }
-}
-
-export function boardGap(room: HTMLElement, x: number, y: number): Extract<Target, { kind: 'gap' }> {
-  const pedals = Array.from(room.querySelectorAll<HTMLElement>('.stomp')).map(el => ({ el, rect: el.getBoundingClientRect() }))
-  if (!pedals.length) return { kind: 'gap', zone: 'pre', at: 0 }
-  const distance = ({ rect: r }: typeof pedals[number]) =>
-    Math.max(r.left - x, 0, x - r.right) + 2 * Math.abs(y - r.top - r.height / 2)
-  const { el, rect } = pedals.reduce((a, b) => distance(a) <= distance(b) ? a : b)
-  const after = x < rect.left + rect.width / 2
-  return { kind: 'gap', zone: el.dataset.slot as Zone, at: Number(el.dataset.index) + Number(after) }
 }
 
 function findTarget(p: Payload, x: number, y: number, copy: boolean): Target {
@@ -64,7 +54,6 @@ function findTarget(p: Payload, x: number, y: number, copy: boolean): Target {
   }
   if (p.kind === 'block' && el.closest('[data-remove]')) return { kind: 'remove' }
   const stage = el.closest<HTMLElement>('#stage-list')
-  const room = el.closest<HTMLElement>('.board-room')
   const blk = el.closest<HTMLElement>('[data-block]')
   if (p.kind === 'gear') {
     const kind = kindOf(p.gear)
@@ -74,15 +63,15 @@ function findTarget(p: Payload, x: number, y: number, copy: boolean): Target {
         return { kind: 'block', id: blk.dataset.block!, slot }
     }
     if (kind !== 'pedal') {
-      if (!room && !stage && !blk) return null
+      if (!stage && !blk) return null
       return { kind: 'block', id: currentPreset(getState())[kind].id, slot: kind }
     }
   }
   const preset = currentPreset(getState())
-  let gap = stage ? nearestGap(stage, x) : room ? boardGap(room, x, y) : null
+  let gap = stage ? nearestGap(stage, x) : null
   // Dropping on the middle of another pedal means "move to this position".
   // On the edges the insertion marker still follows the pointer.
-  if (p.kind === 'block' && blk && (room || stage) && blk.dataset.block !== p.id) {
+  if (p.kind === 'block' && blk && stage && blk.dataset.block !== p.id) {
     const zone = blk.dataset.slot
     const r = blk.getBoundingClientRect()
     if ((zone === 'pre' || zone === 'post') && Math.abs(x - r.left - r.width / 2) < r.width / 4) {
@@ -116,7 +105,7 @@ export function beginDrag(e: React.PointerEvent, payload: Payload, onDrop: (t: T
   const scroll = (now: number) => {
     if (!state) return
     const { x, y, copy } = state
-    const area = document.elementFromPoint(x, y)?.closest<HTMLElement>(payload.kind === 'preset' ? '.preset-list' : '#stage-list, .board-room')
+    const area = document.elementFromPoint(x, y)?.closest<HTMLElement>(payload.kind === 'preset' ? '.preset-list' : '#stage-list')
     const dt = Math.min(32, now - last)
     last = now
     if (area) {

@@ -3,6 +3,7 @@ import type { StoreName } from '../engine/contract'
 import type { Preset } from '../model/types'
 import { USER_SLOTS, factoryKey, bankKey, isStock, isFactory, keyIndex } from '../model/types'
 import { normalizePreset } from '../model/ops'
+import { homeList } from './presets'
 import { DEFAULT_SETTINGS, getState, setState, type AppState, type Settings } from './store'
 
 type Persisted = 'edits' | 'presets' | 'session' | 'settings' | 'favorites' | 'recents'
@@ -27,7 +28,7 @@ function serialize(name: Persisted, s: AppState): string {
         sel: s.sel,
         instrument: s.instrument,
         footMode: s.footMode,
-        ui: { layoutV: 3, floor: s.ui.floor, sidebar: s.ui.sidebar, sideWidth: s.ui.sideWidth, presetFilter: s.ui.presetFilter },
+        ui: { layoutV: 4, floor: s.ui.floor, sidebar: s.ui.sidebar, sideWidth: s.ui.sideWidth, presetFilter: s.ui.presetFilter },
         metronome: s.metronome,
       })
     case 'settings':
@@ -114,12 +115,12 @@ export async function loadAll(factory: Preset[]) {
     recents: recents ?? [],
     settings: st,
     ui: {
-      ...s.ui, layoutV: 3, details: false, sideTab: 'presets',
+      ...s.ui, layoutV: 4, sideTab: 'presets',
       floor: savedUi?.floor ?? false,
-      sidebar: savedUi?.layoutV === 3 ? savedUi.sidebar ?? true : true,
-      sideWidth: savedUi?.layoutV === 3 ? savedUi.sideWidth ?? 276 : 276,
-      presetFilter: savedUi?.layoutV === 3 && (savedUi.presetFilter === 'mine' || savedUi.presetFilter === 'fav')
-        ? savedUi.presetFilter : 'all',
+      sidebar: savedUi?.layoutV ? savedUi.sidebar ?? true : true,
+      sideWidth: savedUi?.layoutV === 4 ? savedUi.sideWidth ?? 240 : 240,
+      presetFilter: savedUi?.layoutV === 4 && (savedUi.presetFilter === 'fav' || savedUi.presetFilter === 'factory')
+        ? savedUi.presetFilter : homeList({ user, edits: edits?.edits ?? {} }, current?.instrument ?? initial),
       presetSearch: '',
     },
     metronome: { ...metro, bpm: synced && current ? current.tempo : metro.bpm, on: false },

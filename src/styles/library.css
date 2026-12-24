@@ -1,32 +1,7 @@
-/* Changing the library never shifts the pedals under the player's pointer. */
-.library-tabs {
-  height: 48px;
-  flex: none;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: stretch;
-  background: #191a1c;
-  border-bottom: 1px solid #101113;
-}
-.library-tabs button {
-  border: 0;
-  background: transparent;
-  color: #aeb0b6;
-  font-size: var(--body);
-  font-weight: 600;
-  padding: 0 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-}
-.library-tabs button:hover { color: var(--t1); }
-.library-tabs button[aria-pressed=true] {
-  background: #242629;
-  color: var(--sel);
-  box-shadow: inset 0 -2px currentColor;
-}
-.library-tabs button:focus-visible { outline-offset: -4px; }
+.side-head { display: flex; align-items: center; justify-content: space-between; flex: none; padding: 10px 8px 0 14px; font-size: var(--body); }
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; padding: 0 12px 8px 14px; }
+.list-head h2 { margin: 0; font-size: var(--body); font-weight: 600; white-space: nowrap; }
+.list-head .seg > button { padding: 0 8px; }
 .library-search {
   display: flex;
   align-items: center;
@@ -38,8 +13,8 @@
 .library-search .search svg { top: 8px; }
 .library-search .field {
   height: 32px;
-  background: #141517;
-  border-color: #383a3e;
+  background: #3a3a3a;
+  box-shadow: none;
 }
 .library-search .btn { height: 32px; width: 30px; flex: none; color: var(--t2); }
 .library-search .btn[aria-pressed=true] { color: var(--sel); background: var(--selected-bg); }
@@ -64,11 +39,11 @@
   align-items: center;
   border-radius: 5px;
   padding-right: 4px;
-  min-height: clamp(54px, 7.5vh, 72px);
+  min-height: 32px;
 }
 .preset-item:hover,
-.preset-item:focus-within { background: #27292c; }
-.preset-item[aria-selected=true] { background: #37393d; }
+.preset-item:focus-within { background: #ffffff0c; }
+.preset-item[aria-selected=true] { background: #505050; }
 .preset-item[data-drop-here=true] { outline: 1px solid var(--sel); }
 .preset-item [role=gridcell] { min-width: 0; }
 .preset-text { align-self: stretch; display: flex; align-items: center; }
@@ -85,32 +60,19 @@
 .preset-item .tone-row {
   width: 100%;
   height: 100%;
-  padding: 6px 4px 6px 10px;
+  padding: 4px 4px 4px 10px;
   text-align: left;
   justify-content: flex-start;
   gap: 10px;
   color: var(--t1);
 }
 .tone-row:focus-visible { outline-offset: -1px; border-radius: 4px; }
-.tone-number {
-  display: grid;
-  place-items: center;
-  font: 500 12px system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-  flex: 0 0 22px;
-  height: 23px;
-  border: 1px solid #45474d;
-  background: #232528;
-  color: #c7c9cf;
-  border-radius: 4px;
-}
-.tone-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.tone-number { flex: none; min-width: 34px; color: var(--t3); font-size: var(--small); }
+.tone-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .tone-info strong, .tone-info small { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-.tone-info strong { font-size: 14px; font-weight: 590; }
-.tone-info small { font-size: 11px; color: #a8abb2; letter-spacing: .035em; }
-.tone-row[aria-current=true] .tone-number { background: var(--sel); color: #20190f; border-color: transparent; }
-.tone-row[aria-current=true] strong { color: var(--sel); }
-.tone-row[aria-current=true] small { color: #d0d1d4; }
+.tone-info strong { font-size: var(--body); font-weight: 500; color: #d8d8d8; }
+.tone-info small { font-size: var(--cap); color: var(--t3); }
+.tone-row[aria-current=true] strong { color: #fff; font-weight: 600; }
 .tone-row .edited-dot { margin-left: auto; width: 6px; height: 6px; }
 .preset-item .tone-star, .preset-item .tone-options { width: 26px; height: 30px; border-radius: 4px; opacity: 0; }
 .preset-item:is(:hover, :focus-within, [aria-selected=true]) button,
@@ -143,8 +105,6 @@
 .filter-pop .chips { margin: 10px 0 0; }
 .filter-pop .chip-btn { padding: 0 6px; font-size: var(--cap); }
 @media (max-height: 720px) {
-  .preset-item { min-height: 48px; }
-  .preset-item .tone-info { gap: 3px; }
   .library-search { padding-block: 8px; }
   .preset-item + .preset-heading { padding-top: 10px; }
 }

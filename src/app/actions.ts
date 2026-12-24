@@ -7,13 +7,13 @@ import { BANK, USER_SLOTS, FACTORY_OFFSET, bankKey, isStock, chainOf, findBlock,
 import { bassParts } from '../model/worshipBass'
 import { syncedDelay } from '../model/worship'
 import { commit, moveHistory, resetHistory, saveHistory, redo as historyRedo, undo as historyUndo, writePreset } from './edit'
-import { presetRows, presetTitle } from './presets'
+import { homeList, presetRows } from './presets'
 import { persist } from './persist'
-import { currentPreset, getState, presetAt, savedPreset, selection, setState, setUi, displayName, type FootMode, type Slot } from './store'
+import { currentPreset, getState, presetAt, savedPreset, selection, setState, setUi, displayName, type FootMode, type Slot, isPage } from './store'
 import { isMac } from '../platform'
 
 let toastId = 0
-export function toast(text: string, undo = false, duration = 5000) {
+export function toast(text: string, undo: boolean | (() => void) = false, duration = 5000) {
   const id = ++toastId
   setUi({ toast: { id, text, undo } })
   window.setTimeout(() => {
@@ -304,6 +304,8 @@ export function toggleFavPreset(key = getState().cur) {
 let loadSequence = 0
 export async function loadPreset(key: string, keepList = false) {
   const request = ++loadSequence
+  // Practice and tone matching keep playing while presets change. The tuner and settings have nothing to do with one.
+  if (getState().ui.tuner || getState().ui.sheet?.kind === 'settings') showBoard()
   const s = getState()
   const p = presetAt(s, key)
   await ensureGear(chainOf(p).map((b) => b.gear)).catch(() => undefined)
@@ -353,7 +355,7 @@ export function savePreset() {
   if (isFactory(s.cur)) {
     const slot = firstEmptySlot()
     if (slot < 0) return setUi({ sheet: { kind: 'saveAs', factory: true } })
-    saveAs(slot, availableName(presetTitle(s.cur, currentPreset(s))), true)
+    saveAs(slot, availableName(currentPreset(s).name), true)
     return
   }
   const p = currentPreset(s)
@@ -389,7 +391,7 @@ export function saveAs(slot: number, name: string, quick = false) {
   setState({ user, edits, sel, cur: key })
   setUi({
     sheet: quick ? s.ui.sheet : null, popover: null,
-    sideTab: 'presets', presetSearch: '', presetFilter: s.ui.presetFilter === 'mine' ? 'mine' : 'all',
+    sideTab: 'presets', presetSearch: '', presetFilter: 'mine',
   })
   persist('presets', true)
   persist('edits', true)
@@ -413,7 +415,7 @@ export function newPreset() {
   const p = { ...blankPreset(s.instrument), name: availableName('새 프리셋') }
   resetHistory('u:' + slot)
   setState({ cur: `u:${slot}` })
-  setUi({ sideTab: 'presets', presetFilter: 'all', presetSearch: '', popover: null, details: false, linking: null })
+  setUi({ sideTab: 'presets', presetFilter: 'mine', presetSearch: '', popover: null, linking: null })
   writePreset(`u:${slot}`, p)
   persist('session')
 }
@@ -430,7 +432,7 @@ export function duplicatePreset(key: string) {
   const slot = firstEmptySlot()
   if (slot < 0) return toast('내 프리셋에 빈칸이 없어요')
   const source = presetAt(s, key)
-  const p = { ...structuredClone(source), name: availableName(presetTitle(key, source)), id: `u${Date.now().toString(36)}` }
+  const p = { ...structuredClone(source), name: availableName(source.name), id: `u${Date.now().toString(36)}` }
   resetHistory('u:' + slot)
   const user = [...s.user]
   user[slot] = p
@@ -457,14 +459,31 @@ export function deletePreset(key: string) {
   const cur = s.cur === key ? (next[position] ?? next.at(-1))?.key ?? bankKey(s.instrument, 0) : s.cur
   setState({ user, edits, sel, cur, favPresets: s.favPresets.filter(k => k !== key) })
   if (cur !== s.cur) {
-    if (!next.length) setUi({ presetFilter: 'all', presetSearch: '' })
+    if (!next.length) setUi({ presetFilter: homeList(getState(), s.instrument), presetSearch: '' })
     followTempo(currentPreset(getState()))
   }
   persist('presets', true)
   persist('edits')
   persist('favorites')
   persist('session')
-  if (before) toast(`${presetNo(key)}를 지웠어요`)
+  toast(`‘${before.name}’ 지웠어요`, () => {
+    const now = getState()
+    const slot = now.user[keyIndex(key)] || now.edits[key] ? firstEmptySlot() : keyIndex(key)
+    if (slot < 0) return toast('내 프리셋에 빈칸이 없어요')
+    const back = `u:${slot}`
+    const users = [...now.user]
+    users[slot] = s.user[keyIndex(key)]
+    setState({
+      user: users,
+      edits: s.edits[key] ? { ...now.edits, [back]: s.edits[key] } : now.edits,
+      favPresets: s.favPresets.includes(key) ? [...now.favPresets, back] : now.favPresets,
+    })
+    persist('presets', true)
+    persist('edits')
+    persist('favorites')
+    setUi({ presetFilter: 'mine', presetSearch: '' })
+    if (s.cur === key) void loadPreset(back, true)
+  })
 }
 
 export function movePreset(from: string, to: number) {
@@ -497,7 +516,7 @@ export function setInstrument(inst: 'guitar' | 'bass') {
   const s = getState()
   if (s.instrument === inst) return
   ++loadSequence
-  setUi({ presetSearch: '', presetFilter: 'all', slot: null, popover: null, linking: null })
+  setUi({ presetSearch: '', presetFilter: isFactory(s.cur) ? 'factory' : homeList(s, inst), slot: null, popover: null, linking: null })
   setState({ instrument: inst })
   persist('session')
   const p = currentPreset(s)
@@ -634,8 +653,15 @@ export function setMetronome(patch: Partial<ReturnType<typeof getState>['metrono
   persist('session')
 }
 
+/** Leave the tuner or any tool page. */
+export function showBoard() {
+  const { tuner, sheet } = getState().ui
+  if (tuner) setTuner(false)
+  if (isPage(sheet)) setUi({ sheet: null, popover: null })
+}
+
 export function setTuner(on: boolean) {
-  setUi({ tuner: on })
+  setUi({ tuner: on, ...(on && isPage(getState().ui.sheet) ? { sheet: null } : {}) })
   void call('engine_tuner', { on, a4: getState().settings.a4 })
 }
 
@@ -652,6 +678,7 @@ export function showPresets() {
 }
 
 export function openSlot(slot: Slot | null) {
+  showBoard()
   const ui = getState().ui
   const returnTo = ui.slot?.returnTo ?? (ui.sidebar ? ui.sideTab : 'closed')
   setUi({
@@ -679,13 +706,7 @@ export function focusSearch(tab = getState().ui.sideTab) {
     })
   }
   const sheet = getState().ui.sheet
-  if (sheet) {
-    if (sheet.kind === 'practice' || sheet.kind === 'referenceTone') {
-      setUi({ popover: 'presets' })
-      focus('#preset-popup-search')
-    }
-    return
-  }
+  if (sheet && !isPage(sheet)) return
   if (tab === 'presets') showPresets()
   else if (!getState().ui.sidebar || getState().ui.sideTab !== tab) openSlot(null)
   focus(tab === 'gear' ? '#gear-search' : '#preset-search')

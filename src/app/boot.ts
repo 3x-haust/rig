@@ -1,4 +1,4 @@
-import { call, onMenu, onOpenFiles, onSettingsChanged } from '../engine/bridge'
+import { call, onMenu, onOpenFiles } from '../engine/bridge'
 import { startFrames } from '../engine/frames'
 import { startSync } from '../engine/sync'
 import { setLegacyParams } from '../engine/resolve'
@@ -8,12 +8,12 @@ import { factoryPresets } from '../model/factory'
 import { chainOf } from '../model/types'
 import { isMac, isTauri } from '../platform'
 import { installAudioEvents, startAudio } from './audio'
-import { applyZoom, autoLinkIfEmpty } from './actions'
+import { applyZoom, autoLinkIfEmpty, setTuner } from './actions'
 import { watchUpdates } from './update'
 import { installKeys } from './keys'
 import { nativeMenu, runAction } from './menu'
-import { flushAll, loadAll, mergeSettings, persist } from './persist'
-import { getState, isEdited, listen, presetLabel, setState, setUi } from './store'
+import { flushAll, loadAll, persist } from './persist'
+import { getState, isEdited, listen, presetLabel, setState, setUi, isPage } from './store'
 import { installT3k } from './t3k'
 import { onHistory } from './edit'
 import App from '../ui/App'
@@ -74,11 +74,19 @@ function watchPersist() {
   window.addEventListener('pagehide', flushAll)
 }
 
+// The tuner mutes the output, so it never stays on behind another page.
+function watchTuner() {
+  listen(() => {
+    const { sheet, tuner } = getState().ui
+    if (tuner && isPage(sheet)) setTuner(false)
+  })
+}
+
 async function installDrops() {
   if (!isTauri) return
   const { getCurrentWebview } = await import('@tauri-apps/api/webview')
   const { dropFiles } = await import('./files')
-  const { boardGap } = await import('../ui/drag')
+  const { nearestGap } = await import('../ui/drag')
   await getCurrentWebview().onDragDropEvent((e) => {
     const p = e.payload
     if (p.type === 'over' || p.type === 'enter') {
@@ -97,8 +105,8 @@ async function installDrops() {
         return
       }
       const target = d?.startsWith('block:') ? { kind: 'block' as const, id: d.slice(6) } : d?.startsWith('gap:') ? { kind: 'gap' as const, zone: d.split(':')[1] as 'pre' | 'post', at: Number(d.split(':')[2]) } : null
-      const room = hit?.closest<HTMLElement>('.board-room')
-      void dropFiles(p.paths, target ?? (room ? boardGap(room, x, y) : null))
+      const room = hit?.closest<HTMLElement>('#stage-list')
+      void dropFiles(p.paths, target ?? (room ? nearestGap(room, x) : null))
     }
   })
   void onOpenFiles((paths) => void dropFiles(paths, null))
@@ -122,23 +130,15 @@ export async function boot() {
   installKeys()
   installT3k()
   watchPersist()
+  watchTuner()
   watchTitle()
   watchMenu()
   void installDrops()
   void onMenu((id) => runAction(id, 'menu'))
-  void onSettingsChanged((json) => {
-    const next = mergeSettings(JSON.parse(json))
-    const prev = getState().settings
-    setState({ settings: next })
-    const dev = (a: typeof next.audio) => JSON.stringify({ ...a, inputTrimDb: 0 })
-    if (dev(prev.audio) !== dev(next.audio)) void startAudio()
-    if (prev.zoom !== next.zoom) applyZoom()
-    if (prev.a4 !== next.a4 && getState().ui.tuner) void call('engine_tuner', { on: true, a4: next.a4 })
-  })
   window.addEventListener('online', () => setUi({ offline: false }))
   window.addEventListener('offline', () => setUi({ offline: true }))
   if (isTauri) watchUpdates()
-  void startAudio()
   void call('app_ready').catch(() => undefined)
+  void startAudio()
   return App
 }

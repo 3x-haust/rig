@@ -86,8 +86,8 @@ export function Sheet({ title, children, width = 520, foot, label }: { title: st
   )
 }
 
-const STEPS = ['장치', '기타 단자', '입력 크기', '소리 확인']
-const TRIM: ParamDef = { id: 'trim', label: '입력 트림', min: -24, max: 24, default: 0, step: 0.5, unit: 'dB' }
+const STEPS = ['장치', '입력 채널', '입력 게인', '테스트 톤']
+const TRIM: ParamDef = { id: 'trim', label: '입력 게인', min: -24, max: 24, default: 0, step: 0.5, unit: 'dB' }
 
 function FirstRun({ step }: { step: number }) {
   const audio = useApp((s) => s.settings.audio)
@@ -123,8 +123,9 @@ function FirstRun({ step }: { step: number }) {
 
   const inputs = devices.filter((d) => d.inputChannels > 0)
   const outputs = devices.filter((d) => d.outputChannels > 0)
-  const asio = audio.host === 'asio' || hosts.find((h) => h.id === audio.host)?.name === 'ASIO'
-  const inDev = devices.find((d) => d.id === audio.inputDevice) ?? inputs.find((d) => d.defaultInput)
+  const host = audio.host ?? hosts.find((h) => h.default)?.id ?? null
+  const asio = host === 'asio'
+  const inDev = devices.find((d) => d.id === (audio.inputDevice ?? status?.config?.input?.id)) ?? inputs.find((d) => d.defaultInput)
   const outDev = devices.find((d) => d.id === audio.outputDevice) ?? outputs.find((d) => d.defaultOutput)
   const builtIn = Boolean(inDev?.builtIn && outDev?.builtIn)
 
@@ -134,7 +135,7 @@ function FirstRun({ step }: { step: number }) {
       <div className="form">
         {isWin && hosts.length > 0 && (
           <Field label="드라이버">
-            <select className="select" value={audio.host ?? ''} onChange={(e) => void setAudio({ host: e.target.value || null, inputDevice: null, outputDevice: null })}>
+            <select className="select" value={host ?? ''} onChange={(e) => void setAudio({ host: e.target.value || null, inputDevice: null, outputDevice: null })}>
               {hosts.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.name}
@@ -145,7 +146,7 @@ function FirstRun({ step }: { step: number }) {
           </Field>
         )}
         <Field label={asio ? '장치' : '입력 장치'}>
-          <select className="select" value={inDev?.id ?? ''} onChange={(e) => void setAudio({ inputDevice: e.target.value, ...(asio ? { outputDevice: e.target.value } : {}) })}>
+          <select className="select" value={inDev?.id ?? ''} onChange={(e) => void setAudio({ inputDevice: e.target.value, inputChannel: 0, ...(asio ? { outputDevice: e.target.value, outputChannels: [0, 1] } : {}) })}>
             {inputs.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -155,7 +156,7 @@ function FirstRun({ step }: { step: number }) {
         </Field>
         {!asio && (
           <Field label="출력 장치">
-            <select className="select" value={outDev?.id ?? ''} onChange={(e) => void setAudio({ outputDevice: e.target.value })}>
+            <select className="select" value={outDev?.id ?? ''} onChange={(e) => void setAudio({ outputDevice: e.target.value, outputChannels: [0, 1] })}>
               {outputs.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -171,9 +172,8 @@ function FirstRun({ step }: { step: number }) {
         </Field>
         <Field label="">
           <button className="btn" onClick={() => void call('engine_test_tone')}>
-            시험음 듣기
+            테스트 톤 재생
           </button>
-          <span className="faint">1초 동안 440 Hz가 작게 나요</span>
         </Field>
         {isMac && status?.micPermission === 'denied' && (
           <div className="note warn">
@@ -199,9 +199,8 @@ function FirstRun({ step }: { step: number }) {
           <Knob def={TRIM} value={audio.inputTrimDb} onChange={(v) => void setAudio({ inputTrimDb: v }, false).then(() => call('engine_set_input_gain', { db: v }))} name="입력" size={44} />
           <AutoTrim />
         </div>
-        <p className="faint">인터페이스의 게인 노브로 먼저 맞추고, 모자란 만큼만 트림으로 올려요. 트림은 잡음도 같이 키워요.</p>
         <p className="faint">
-          {status?.config ? `${status.config.input?.name ?? '입력 없음'} · ${status.config.sampleRate / 1000} kHz · ${status.config.bufferSize} 샘플 · 왕복 약 ${status.latency?.totalMs.toFixed(1) ?? '—'} ms${status.latency?.deviceMs != null && status.latency.rigMs != null ? ` (장치 ${status.latency.deviceMs.toFixed(1)} + RIG ${status.latency.rigMs.toFixed(1)})` : ''}` : '오디오가 꺼져 있어요'}
+          {status?.config ? `${status.config.input?.name ?? '입력 없음'} · ${status.config.sampleRate / 1000} kHz · ${status.config.bufferSize} 샘플 · ${status.latency?.totalMs.toFixed(1) ?? '—'} ms${status.latency?.deviceMs != null && status.latency.rigMs != null ? ` (장치 ${status.latency.deviceMs.toFixed(1)} + RIG ${status.latency.rigMs.toFixed(1)})` : ''}` : '오디오가 꺼져 있어요'}
         </p>
       </div>
     )
@@ -257,7 +256,7 @@ function FirstRun({ step }: { step: number }) {
           </li>
         ))}
       </ol>
-      <p className="step-guide">{['기타를 연결한 장치와 소리를 들을 장치를 골라 주세요.', '기타를 치면서 신호가 들어오는 단자를 고르세요.', '가장 세게 연주할 때의 입력 크기를 맞춰 주세요.', '사용할 악기를 고르고 소리를 확인하세요.'][step]}</p>
+      <p className="step-guide">{['기타를 연결한 장치와 소리를 들을 장치를 골라 주세요.', '기타를 치면서 신호가 들어오는 채널을 고르세요.', '가장 세게 연주할 때의 입력 크기를 맞춰 주세요.', '사용할 악기를 고르고 소리를 확인하세요.'][step]}</p>
       {content}
     </Sheet>
   )
@@ -282,7 +281,7 @@ function ChannelPick({ inDev }: { inDev?: DeviceInfo }) {
     let picked = false
     const loop = () => {
       raf = requestAnimationFrame(loop)
-      const lv = frame.current.channels ?? [frame.current.input.peak]
+      const lv = frame.current.channels ?? []
       lv.forEach((v, i) => {
         peaks[i] = Math.max(v, (peaks[i] ?? 0) * 0.92)
         const el = bars.current[i]
@@ -299,8 +298,7 @@ function ChannelPick({ inDev }: { inDev?: DeviceInfo }) {
   }, [n])
   return (
     <div className="form">
-      <p>줄을 튕겨 보세요. 움직이는 칸이 기타예요.</p>
-      <div className="channels" role="radiogroup" aria-label="기타 단자">
+      <div className="channels" role="radiogroup" aria-label="입력 채널">
         {Array.from({ length: n }, (_, i) => (
           <button key={i} role="radio" aria-checked={ch === i} className="channel" onClick={() => void setAudio({ inputChannel: i })}>
             <span className="num">입력 {i + 1}</span>
@@ -374,10 +372,10 @@ export function AutoTrim() {
         const next = Math.max(-24, Math.min(24, Math.round((trim + (-9 - max)) * 2) / 2))
         await setAudio({ inputTrimDb: next }, false)
         await call('engine_set_input_gain', { db: next })
-        A.toast(next > 12 ? `입력 트림을 +${next} dB로 맞췄어요. 잡음도 같이 커지니 인터페이스 게인을 올리는 게 좋아요` : `입력 트림을 ${next > 0 ? '+' : ''}${next} dB로 맞췄어요`)
+        A.toast(next > 12 ? `입력 게인을 +${next} dB로 맞췄어요. 잡음도 같이 커지니 인터페이스 게인을 올리는 게 좋아요` : `입력 게인을 ${next > 0 ? '+' : ''}${next} dB로 맞췄어요`)
       }}
     >
-      {busy ? '줄을 계속 튕기세요… (5초)' : '자동으로 맞추기 (5초)'}
+      {busy ? '줄을 튕기세요…' : '자동'}
     </button>
   )
 }
@@ -590,7 +588,6 @@ function T3kConfirm({ blockId, tone }: { blockId: string; tone: T3kPick }) {
               <span>{tone.license}</span>
             </Field>
           )}
-          <p className="faint">파일은 이 컴퓨터에만 둬요 · 나누지 않아요</p>
         </div>
       </div>
     </Sheet>

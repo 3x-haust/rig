@@ -7,6 +7,7 @@ import { capturesOf, FORMAT_LABEL } from '../gear/catalog'
 import { gearInfo } from '../gear/model'
 import type { Block, SoundRef } from '../model/types'
 import { soundFromFile } from '../app/files'
+import { T3K_KEY } from '../t3k/config'
 import { openExternal } from '../app/t3k'
 import { isTauri } from '../platform'
 import { usePopoverClose } from './Metronome'
@@ -67,8 +68,8 @@ export function SoundPopover({ block }: { block: Block }) {
       }}
     >
       <div className="snd-list" role="listbox" aria-label="소리">
-        {g?.kind === 'pedal' && row('circuit', { type: 'circuit' }, '회로', '페달 회로를 계산해요')}
-        {caps.length > 0 && <div className="snd-head">라이브러리 캡처{caps.length > 1 && g?.kind !== 'box' ? ' · 노브에 따라 섞임' : ''}</div>}
+        {g?.kind === 'pedal' && row('circuit', { type: 'circuit' }, '회로')}
+        {caps.length > 0 && <div className="snd-head">라이브러리</div>}
         {caps.map((c) =>
           row(
             c.id,
@@ -102,9 +103,9 @@ export function SoundPopover({ block }: { block: Block }) {
         )}
       </div>
       <div className="snd-foot">
-        <button className="btn small" disabled={offline} data-tip={offline ? '오프라인이에요' : undefined} onClick={() => void import('../app/t3k').then((m) => m.pickFromT3k(block.id))}>
+        {T3K_KEY && <button className="btn small" disabled={offline} data-tip={offline ? '오프라인이에요' : undefined} onClick={() => void import('../app/t3k').then((m) => m.pickFromT3k(block.id))}>
           TONE3000에서 고르기…
-        </button>
+        </button>}
         <button
           className="btn small"
           disabled={!isTauri}
@@ -118,7 +119,6 @@ export function SoundPopover({ block }: { block: Block }) {
         >
           파일 불러오기…
         </button>
-        <span className="faint snd-keys">↑ ↓ 바로 듣기 · Esc 닫기</span>
       </div>
     </div>
   )

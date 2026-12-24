@@ -3,17 +3,18 @@
 .reference-workspace:not([hidden]) { display: flex; flex: 1; min-height: 0; }
 .reference-workspace > .tool-page { min-width: 0; }
 
-.tool-page { display: flex; flex: 1; flex-direction: column; min-height: 0; color: var(--t1); background: var(--chassis); }
-.tool-head { display: flex; align-items: center; gap: 10px; height: 44px; flex: none; padding: 0 8px 0 16px; background: var(--panel); border-bottom: 1px solid var(--seam); }
-.tool-head h1 { margin: 0; font-size: var(--title); font-weight: 650; }
+.tool-page { display: flex; flex: 1; flex-direction: column; min-height: 0; color: var(--t1); background: var(--panel); }
+.tool-head { position: relative; height: 60px; flex: none; padding: 12px 56px 0 20px; }
+.tool-head > .btn { position: absolute; top: 12px; right: 12px; }
+.tool-head h1, .tuner-head h1 { margin: 0 0 2px; font-size: var(--title); font-weight: 600; }
 .tool-head h1:focus { outline: none; }
-.tool-sub { color: var(--t2); font-size: var(--small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.tool-scroll { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.tool-foot { display: flex; align-items: center; gap: 8px; flex: none; height: 48px; padding: 0 16px; background: var(--panel); border-top: 1px solid var(--seam); }
+.tool-sub { display: block; color: var(--t2); font-size: var(--small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tool-scroll { flex: 1; overflow: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+.tool-foot { display: flex; align-items: center; gap: 8px; flex: none; height: 58px; padding: 0 20px; border-top: 1px solid #1a1a1a; }
 .tool-status { color: var(--t2); font-size: var(--small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .tool-status.err { color: var(--warn); }
 
-.tool-sec { background: var(--panel); border-radius: var(--r-pop); padding: 6px 0; max-width: 980px; width: 100%; }
+.tool-sec { background: #202020; border-radius: var(--r-pop); padding: 6px 0; max-width: 980px; width: 100%; }
 .tool-sec > h2 { margin: 0; padding: 8px 16px 4px; color: var(--t3); font-size: var(--cap); font-weight: 600; letter-spacing: 0.04em; }
 .tool-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 44px; padding: 6px 16px; }
 .tool-row + .tool-row { border-top: 1px solid var(--line); }
@@ -29,7 +30,7 @@
 .tone-head h2 { margin: 0; font-size: var(--big); font-weight: 650; letter-spacing: -0.01em; }
 .tone-head span { color: var(--t2); font-size: var(--small); }
 .match-pedals { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.match-pedal { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px; background: var(--panel); border-radius: var(--r-pop); }
+.match-pedal { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px; background: #202020; border-radius: var(--r-pop); }
 .match-photo { height: 96px; display: grid; place-items: center; color: var(--t3); }
 .match-photo img { max-height: 96px; max-width: 84px; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4)); }
 .match-pedal h3 { margin: 2px 0; font-size: var(--title); }
@@ -93,7 +94,7 @@
 @media (max-width: 1200px) { .daw { --strips: 180px; } }
 
 /* 곡 넣기 판: 연습실·톤 맞추기 */
-.src-drop { width: 100%; max-width: 760px; align-self: center; margin-top: 4vh; background: var(--panel); border-radius: var(--r-pop); transition: background 120ms var(--ease), box-shadow 120ms var(--ease); }
+.src-drop { width: 100%; max-width: 760px; align-self: center; margin-top: 4vh; background: #202020; border-radius: var(--r-pop); transition: background 120ms var(--ease), box-shadow 120ms var(--ease); }
 .src-drop.over { background: var(--ctl); box-shadow: inset 0 0 0 2px var(--sel); }
 .src-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 56px 24px 40px; text-align: center; color: var(--t2); }
 .src-empty > svg { color: var(--t3); margin-bottom: 4px; }

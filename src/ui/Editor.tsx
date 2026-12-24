@@ -17,7 +17,6 @@ import { MIC_PARAMS, MIC2_LEVEL, micKey, micState, micValue } from '../gear/cabS
 import { MICS, micModel } from '../gear/mics'
 import { Icon } from './Icon'
 import { menuFromEvent } from './ContextMenu'
-import { blockMenu } from './Stage'
 import { SoundPopover } from './SoundPopover'
 import type { Layout } from './App'
 
@@ -35,66 +34,76 @@ export function Editor({ layout }: { layout: Layout }) {
   if (sel.length > 1) return <MultiEditor ids={sel} layout={layout} />
 
   const t = gearTitle(block)
-  const g = gearInfo(block.gear)
-  const kind = g?.kind ?? 'pedal'
+  const kind = gearInfo(block.gear)?.kind ?? 'pedal'
+  const stomp = zone === 'pre' || zone === 'post'
+  const add = () => {
+    if (!stomp) return A.openSlot({ kind: 'insert', zone: zone === 'amp' ? 'pre' : 'post', at: zone === 'amp' ? p.pre.length : 0 })
+    A.openSlot({ kind: 'insert', zone, at: p[zone].findIndex((b) => b.id === block.id) + 1 })
+  }
 
   return (
-    <section id="region-editor" className="editor" style={{ height: layout.editH }} aria-label="상세 조절"
+    <section id="region-editor" className="editor" style={{ height: layout.editH }} aria-label="장비 조절"
       data-block={block.id} data-slot={zone} data-drop={'block:' + block.id}>
-      <div className="ed-head" data-block={block.id} data-slot={zone} data-drop={'block:' + block.id}>
-        <button className="power" role="switch" aria-checked={block.on} aria-label={`${t.name} ${block.on ? '켜짐' : '꺼짐'}`} data-tip="켜기/끄기" data-key="B" onClick={() => A.toggleBlocks([block.id])}>
-          <Icon name="power" size={18} />
-        </button>
-        <div className="ed-title" data-tip={`${t.brand} ${t.name}`}>
-          <div className="ed-model">{t.brand && <span className="ed-brand">{t.brand} </span>}{t.name}</div>
-          <div className="ed-sub">{block.on ? t.subKo : '꺼짐'}</div>
-        </div>
-        {kind !== 'cab' && (
-          <div className="chip-wrap">
-            <button className="chip disp" aria-label={`소리 고르기 · ${soundLabel(block)}`} data-tip={soundLabel(block)} aria-haspopup="dialog" aria-expanded={popover === 'sound'} onClick={() => setUi({ popover: popover === 'sound' ? null : 'sound' })}>
-              <Icon name="wave" /><span>{soundLabel(block).replace(' · 만든 사람 ', ' · ')}</span><Icon name="down" />
-            </button>
-            {popover === 'sound' && <SoundPopover block={block} />}
-          </div>
-        )}
-        <div className="ed-actions">
-          {kind !== 'cab' && (
-            <div className="seg view-mode" role="group" aria-label="조절 방식">
-              <button aria-pressed={!precision} onClick={() => setPrecision(false)}>사진</button>
-              <button aria-pressed={precision} onClick={() => setPrecision(true)}>정밀 조절</button>
-            </div>
-          )}
-          <button aria-label="장비 바꾸기" className="btn replace-gear" data-key="R" data-tip="장비 바꾸기" onClick={() => A.openSlot({ kind: 'replace', id: block.id })}>
-            <Icon name="swap" />바꾸기
-          </button>
-          <button className="btn icon" aria-label="더 보기" onClick={(e) => menuFromEvent(e, blockMenu(block, zone))}>
-            <Icon name="more" />
-          </button>
-          <button className="btn icon ghost" aria-label="상세 조절 닫기" data-tip="상세 조절 닫기" data-key="Esc" onClick={() => setUi({ details: false, popover: null })}>
-            <Icon name="close" />
-          </button>
-        </div>
+      <div className="ed-head">
+        <h2 className="ed-model">{t.brand && <span>{t.brand} </span>}{t.name}</h2>
+        <div className="ed-sub">{zone === 'amp' ? '앰프' : zone === 'cab' ? '캐비닛' : t.subKo}</div>
       </div>
       {kind === 'cab' ? (
         <CabView block={block} layout={layout} />
       ) : precision ? (
         <div className="precision" key={block.id}>
           <KnobArea block={block} layout={layout} only={stripParams(block, true)} expanded />
-          <p>위아래로 드래그 · Shift로 미세 조절 · 더블 클릭으로 초기화 · 숫자를 눌러 직접 입력</p>
         </div>
       ) : (
         <DeviceView block={block} zone={zone} layout={layout} />
       )}
+      <div className="ed-foot">
+        <div className="ed-side">
+          {kind !== 'cab' && (
+            <>
+              <button className="ed-text" aria-pressed={precision} data-tip={precision ? '사진 위에서 조절하기' : '모든 값을 노브로 보기'} onClick={() => setPrecision(!precision)}>
+                {precision ? '사진으로' : '모든 노브'}
+              </button>
+              <div className="chip-wrap">
+                <button className="ed-text" aria-label={`소리 고르기 · ${soundLabel(block)}`} data-tip={soundLabel(block)} aria-haspopup="dialog" aria-expanded={popover === 'sound'} onClick={() => setUi({ popover: popover === 'sound' ? null : 'sound' })}>
+                  소리
+                </button>
+                {popover === 'sound' && <SoundPopover block={block} />}
+              </div>
+              <DelaySync block={block} tempo={p.tempo} />
+            </>
+          )}
+        </div>
+        <button className="bypass" role="switch" aria-checked={!block.on} aria-label={`${t.name} 바이패스`} data-tip={block.on ? '끄기' : '켜기'} data-key="B" onClick={() => A.toggleBlocks([block.id])}>
+          BYPASS
+        </button>
+        <div className="ed-side end">
+          <button className="ed-act" data-tip="다음 자리에 페달 넣기" onClick={add}><Icon name="plus" />추가</button>
+          <button className="ed-act" data-key="R" data-tip="장비 바꾸기" onClick={() => A.openSlot({ kind: 'replace', id: block.id })}><Icon name="swap" />바꾸기</button>
+          <button className="ed-act" disabled={!stomp} data-tip={stomp ? '체인에서 빼기' : '앰프와 캐비닛은 바꾸기만 돼요'} onClick={() => A.removeSelected([block.id])}><Icon name="trash" />빼기</button>
+        </div>
+      </div>
     </section>
   )
 }
+
+function DelaySync({ block, tempo }: { block: Block; tempo: number }) {
+  if (block.gear !== 'boss-dd8' || block.sound?.type !== 'circuit' || !block.on) return null
+  const synced = block.beat && block.values.mode === 2
+  return (
+    <button className="ed-text num" data-tip="박자 전환 · 4분 → 점8분 → 8분" onClick={() => A.cycleDelay(block.id)}>
+      {synced ? `${block.beat === 1 ? '4분' : block.beat === 0.75 ? '점8분' : '8분'} · ${Math.round((60000 * block.beat!) / tempo)} ms` : '템포 맞추기'}
+    </button>
+  )
+}
+
+/** Title row and bottom bar around the gear. */
+const FRAME = 60 + 58
 
 function stripHeight(defs: ParamDef[]) {
   if (!defs.length) return 0
   return defs.length <= 3 && !defs.some(isSwitch) ? 74 : 118
 }
-
-const CAPTION = 26
 
 function photoIds(block: Block): Set<string> {
   const g = gearInfo(block.gear)
@@ -109,62 +118,22 @@ function stripParams(block: Block, all = false): ParamDef[] {
 }
 
 function DeviceView({ block, zone, layout }: { block: Block; zone: string; layout: Layout }) {
-  const p = useApp(playingPreset)
-  const bodyH = layout.editH - 60
+  const bodyH = layout.editH - FRAME
   const W = layout.mainW - 48
   const rest = stripParams(block)
   const stripH = stripHeight(rest)
   const roomH = Math.max(80, bodyH - stripH - 24)
-  const row = zone === 'pre' ? p.pre : zone === 'post' ? p.post : [block]
-  const sized = row.map((b) => ({ b, g: gearInfo(b.gear) })).filter((x) => x.g)
-  const tall = (x: (typeof sized)[number]) => Math.min(1, 6 / x.g!.heightIn)
-  const fitAll = (items: typeof sized) => {
-    const sumW = items.reduce((a, x) => a + x.g!.widthIn * tall(x), 0)
-    const maxH = Math.max(...items.map((x) => x.g!.heightIn * tall(x)), 1)
-    return Math.min((roomH - CAPTION) / maxH, (W - 40 * (items.length - 1)) / Math.max(sumW, 0.1), 150)
-  }
-  let shown = sized
-  let ppi = sized.length ? fitAll(sized) : 60
-  if (zone === 'amp') {
-    const g = gearInfo(block.gear)
-    if (g) return <AmpView block={block} layout={layout} roomH={roomH + 24} W={W} rest={rest} />
-  }
-  if (sized.length > 1 && ppi < 70) {
-    shown = sized.filter((x) => x.b.id === block.id)
-    ppi = fitAll(shown)
-  }
+  const g = gearInfo(block.gear)
+  if (zone === 'amp' && g) return <AmpView block={block} layout={layout} roomH={roomH + 24} W={W} rest={rest} />
+  const ppi = Math.min(roomH / (g?.heightIn || 5), W / (g?.widthIn || 3), 150)
   return (
     <div className="device" style={{ height: bodyH }}>
       <div className="device-room" style={{ height: roomH + 24 }}>
-        <div className="device-row">
-          {shown.map((x) => (
-            <DevicePhoto key={x.b.id} block={x.b} ppi={ppi * tall(x)} selected={x.b.id === block.id} many={shown.length > 1} />
-          ))}
+        <div className={`dev${block.on ? '' : ' off'}`}>
+          <PhotoGear key={block.id} block={block} ppi={ppi} onParam={(id, v, grp) => A.setParam(block.id, id, v, grp)} onToggle={() => A.toggleBlocks([block.id])} />
         </div>
       </div>
       {rest.length > 0 && <KnobArea block={block} layout={layout} only={rest} />}
-    </div>
-  )
-}
-
-function DevicePhoto({ block, ppi, selected, many }: { block: Block; ppi: number; selected: boolean; many: boolean }) {
-  const t = gearTitle(block)
-  return (
-    <div
-      className={`dev${selected && many ? ' sel' : ''}${block.on ? '' : ' off'}`}
-      onPointerDown={(e) => {
-        if (!selected && !(e.target as Element).closest('[role="slider"], button')) A.select(block.id)
-      }}
-    >
-      <div className="dev-photo">
-        <PhotoGear block={block} ppi={ppi} onParam={(id, v, grp) => A.setParam(block.id, id, v, grp)} onToggle={() => A.toggleBlocks([block.id])} />
-      </div>
-      {many && (
-        <button className="dev-cap" onClick={() => A.select(block.id)}>
-          <span className={`led small${block.on ? ' on' : ''}`} style={{ '--led': gearInfo(block.gear)?.color ?? t.color } as React.CSSProperties} />
-          {t.name}
-        </button>
-      )}
     </div>
   )
 }
@@ -178,9 +147,9 @@ function AmpView({ block, layout, roomH, W, rest }: { block: Block; layout: Layo
   const mid = ys.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : 0.5
   const shift = H > roomH ? Math.max(0, Math.min(H - roomH, mid * H - roomH * 0.42)) : 0
   return (
-    <div className="device" style={{ height: layout.editH - 60 }}>
+    <div className="device" style={{ height: layout.editH - FRAME }}>
       <div className="device-room amp" style={{ height: roomH }}>
-        <div className="amp-shot" style={{ transform: `translateY(${H > roomH ? (shift === 0 ? 18 : -shift) : (roomH - H) / 2}px)` }}>
+        <div className={`amp-shot${block.on ? '' : ' off'}`} style={{ transform: `translateY(${H > roomH ? (shift === 0 ? 18 : -shift) : (roomH - H) / 2}px)` }}>
           <PhotoGear block={block} ppi={ppi} onParam={(id, v, grp) => A.setParam(block.id, id, v, grp)} onToggle={() => A.toggleBlocks([block.id])} />
         </div>
         {H > roomH && <div className="amp-fade" />}
@@ -302,7 +271,7 @@ function cabIrs(block: Block): CatalogSound[] {
 function CabView({ block, layout }: { block: Block; layout: Layout }) {
   const [active, setActive] = useState<1 | 2>(1)
   const [irOpen, setIrOpen] = useState(false)
-  const bodyH = layout.editH - 60
+  const bodyH = layout.editH - FRAME
   const panelW = layout.wide ? 380 : 320
   const two = micState(block, 1, 2).on
   const n: 1 | 2 = two ? active : 1
@@ -332,7 +301,7 @@ function CabView({ block, layout }: { block: Block; layout: Layout }) {
             <span>{model.name}</span>
             <Icon name="down" size={12} />
           </button>
-          <span className="mic-sub">{m.on ? `${model.type} · ${micWhere(block, which)} · ${m.cm} cm` : '켜면 두 마이크를 섞어요'}</span>
+          <span className="mic-sub">{m.on ? `${model.type} · ${micWhere(block, which)} · ${m.cm} cm` : model.type}</span>
         </div>
         {which === 2 && (
           <button

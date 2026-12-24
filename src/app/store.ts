@@ -59,6 +59,10 @@ export type Sheet =
   | { kind: 't3kConfirm'; blockId: string; tone: T3kPick }
   | { kind: 'dropWhere'; paths: string[] }
   | null
+  | { kind: 'settings' }
+
+/** Pages take the place of the board. Every other sheet is a dialog above it. */
+export const isPage = (sheet: Sheet) => sheet?.kind === 'practice' || sheet?.kind === 'referenceTone' || sheet?.kind === 'settings'
 
 export interface T3kPick {
   toneId: number
@@ -77,11 +81,10 @@ export interface T3kPick {
 export interface Toast {
   id: number
   text: string
-  undo?: boolean
+  undo?: boolean | (() => void)
 }
 
 export interface UiState {
-  details: boolean
   updateReady?: string | null
   sidebar: boolean
   floor: boolean
@@ -89,7 +92,7 @@ export interface UiState {
   sideTab: SideTab
   sideWidth: number
   tuner: boolean
-  popover: null | 'presets' | 'metronome' | 'input' | 'sound' | 'filter' | 'foot-mode'
+  popover: null | 'metronome' | 'input' | 'sound' | 'filter' | 'foot-mode'
   sheet: Sheet
   toast: Toast | null
   slot: (Slot & { returnTo: SideTab | 'closed' }) | null
@@ -103,7 +106,7 @@ export interface UiState {
   brandFilter: string[]
   formatFilter: string[]
   sort: 'pick' | 'name' | 'brand'
-  presetFilter: 'all' | 'mine' | 'fav'
+  presetFilter: 'mine' | 'fav' | 'factory'
   presetSearch: string
   clipNoticeShown: boolean
   dragging: string | null
@@ -145,10 +148,9 @@ export interface AppState {
 const initialUi: UiState = {
   sidebar: true,
   floor: false,
-  layoutV: 3,
-  details: false,
+  layoutV: 4,
   sideTab: 'presets',
-  sideWidth: 276,
+  sideWidth: 240,
   tuner: false,
   popover: null,
   sheet: null,
@@ -164,7 +166,7 @@ const initialUi: UiState = {
   brandFilter: [],
   formatFilter: [],
   sort: 'pick',
-  presetFilter: 'all',
+  presetFilter: 'mine',
   presetSearch: '',
   clipNoticeShown: false,
   dragging: null,

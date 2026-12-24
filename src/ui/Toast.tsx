@@ -18,11 +18,12 @@ export function ToastView({ floor }: { floor: number }) {
         <button
           className="btn small"
           onClick={() => {
-            A.undo()
             setUi({ toast: null })
+            if (typeof t.undo === 'function') t.undo()
+            else A.undo()
           }}
         >
-          되돌리기 <span className="kbd">{isMac ? '⌘Z' : 'Ctrl+Z'}</span>
+          되돌리기{t.undo === true && <span className="kbd">{isMac ? '⌘Z' : 'Ctrl+Z'}</span>}
         </button>
       )}
     </div>

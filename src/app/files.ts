@@ -33,7 +33,7 @@ export async function importPresetText(text: string, target?: number) {
   resetHistory('u:' + slot)
   setState({ user })
   persist('presets', true)
-  setUi({ sidebar: true, sideTab: 'presets', presetSearch: '', presetFilter: 'all' })
+  setUi({ sidebar: true, sideTab: 'presets', presetSearch: '', presetFilter: 'mine' })
   await loadPreset('u:' + slot)
   toast(`${presetNo(`u:${slot}`)}에 가져왔어요 · ${displayName(p)}`)
 }

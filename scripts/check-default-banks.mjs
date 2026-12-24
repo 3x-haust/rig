@@ -24,7 +24,7 @@ try {
   const { factoryPresets, factoryAt } = await load('model/factory')
   const { factoryKey, USER_SLOTS } = await load('model/types')
   const { loadAll, finishSaving } = await load('app/persist')
-  const { presetRows, presetTitle } = await load('app/presets')
+  const { presetRows } = await load('app/presets')
   const { currentPreset, getState, setState, setUi } = await load('app/store')
   const factory = await factoryPresets()
   globalThis.library = {}
@@ -36,6 +36,7 @@ try {
   const keys = () => rows().map(r => r.key)
   assert.deepEqual(keys(), factory.slice(0, 6).map((_, i) => factoryKey(i)))
   assert.equal(getState().footMode, 'stomp')
+  assert.equal(getState().ui.presetFilter, 'factory')
   setUi({ presetSearch: '딜레이' })
   assert.deepEqual(keys(), [factoryKey(1)])
   setUi({ presetSearch: 'ㅁㅇㅋㄹ' })
@@ -55,7 +56,8 @@ try {
   }
   await loadAll(factory)
   assert.equal(currentPreset(getState()), factory[6])
-  assert.equal(getState().ui.presetFilter, 'all')
+  // A library with saved presets opens on that list.
+  assert.equal(getState().ui.presetFilter, 'mine')
   assert.equal(getState().ui.sidebar, true)
   assert.equal(getState().ui.sideTab, 'presets')
   assert.equal(getState().edits['f:3'].volume, 2)
@@ -96,7 +98,7 @@ try {
   await loadAll(factory)
   const original = currentPreset(getState())
   const originalKey = getState().cur
-  const name = presetTitle(originalKey, original)
+  const name = original.name
   const pedal = original.pre[0]
   a.toggleBlocks([pedal.id])
   a.savePreset()
@@ -105,7 +107,8 @@ try {
   assert.equal(getState().user[0].name, name)
   assert.equal(getState().user[0].pre[0].on, !pedal.on)
   assert.equal(getState().edits[originalKey], undefined)
-  assert.deepEqual(keys().slice(6), ['u:0'])
+  assert.equal(getState().ui.presetFilter, 'mine')
+  assert.deepEqual(keys(), ['u:0'])
   const copied = currentPreset(getState())
   a.undo()
   assert.equal(currentPreset(getState()).pre[0].on, pedal.on)
@@ -143,7 +146,7 @@ try {
   a.deletePreset('u:1')
   assert.ok(!getState().favPresets.includes('u:1'))
   assert.equal(getState().cur, originalKey)
-  assert.equal(getState().ui.presetFilter, 'all')
+  assert.equal(getState().ui.presetFilter, 'mine')
   assert.equal(firstEmptySlot(), 1)
   await finishSaving()
   console.log('Instrument lists, Korean search, migration, quick save, undo, favorites, reorder, restore and full storage passed.')

@@ -86,7 +86,6 @@ function frame(): Frame {
 
 export function installMock() {
   ;(window as { __RIG_MOCK__?: boolean }).__RIG_MOCK__ = true
-  if (location.hash.startsWith('#settings')) start((JSON.parse(store('settings') ?? '{}').audio ?? {}) as StreamConfig)
   mockWindows('main')
   mockIPC(
     async (cmd, args) => {

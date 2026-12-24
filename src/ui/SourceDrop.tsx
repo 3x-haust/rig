@@ -1,11 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
-import { isMac, isTauri } from '../platform'
+import { isTauri } from '../platform'
 import { youtubeVideo } from '../app/youtube'
 import { Icon } from './Icon'
 import { PasteYoutube } from './PasteYoutube'
 
-export const PASTE = isMac ? '⌘V' : 'Ctrl+V'
 const AUDIO = ['wav', 'mp3', 'm4a', 'mp4', 'flac', 'ogg']
 const name = (p: string) => p.split(/[\\/]/).pop() || p
 const looksLikeUrl = (s: string) => /^https?:\/\/\S+$/i.test(s.trim())

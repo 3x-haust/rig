@@ -12,6 +12,7 @@ import { menuFromEvent, type MenuItem } from './ContextMenu'
 import { beginDrag, useDrag } from './drag'
 import { Icon } from './Icon'
 import { PhotoGear } from './PhotoGear'
+import { LayerStack } from './keys/LayerStack'
 
 export function chooseBlock(block: Block, e?: React.MouseEvent | React.PointerEvent) {
   const s = getState()
@@ -85,15 +86,15 @@ export function Stage({ height, width }: { height: number; width: number }) {
   const blocks = chainOf(preset)
   const lane = Math.round(height * 0.6)
   const full = [...photoSizes(blocks, lane).values()].reduce((sum, x) => sum + x.w, 0)
-  const room = width - 112 - (blocks.length + 1) * 22
-  const sizes = photoSizes(blocks, lane * Math.max(0.45, Math.min(1, room / full)))
-  const tallest = Math.max(...[...sizes.values()].map(x => x.h))
+  const room = width - 112 - (blocks.length + 1) * 22 - (preset.layers ? 232 : 0)
+  const sizes = photoSizes(blocks, lane * Math.max(0.45, Math.min(1, room / (full || 1))))
+  const tallest = Math.max(0, ...[...sizes.values()].map(x => x.h))
 
   const gap = (zone: Zone, at: number) => {
     const full = preset[zone].length >= zoneMax(zone)
     const active = target?.kind === 'gap' && target.zone === zone && target.at === at
     const open = slot?.kind === 'insert' && slot.zone === zone && slot.at === at
-    const label = (zone === 'pre' ? '앰프 앞 ' : '앰프 뒤 ') + (at + 1) + '번째에 넣기'
+    const label = (preset.layers ? '' : zone === 'pre' ? '앰프 앞 ' : '앰프 뒤 ') + (at + 1) + '번째에 넣기'
     const insert = () => A.openSlot({ kind: 'insert', zone, at })
     return (
       <button className="signal-gap" data-gap={zone + ':' + at} data-drop={'gap:' + zone + ':' + at}
@@ -163,10 +164,12 @@ export function Stage({ height, width }: { height: number; width: number }) {
         onWheel={e => {
           if (!e.deltaX && !e.ctrlKey && !e.shiftKey) e.currentTarget.scrollLeft += e.deltaY
         }}>
-        {chain('pre')}
-        {unit(preset.amp, 'amp')}
-        <span className="signal-wire" />
-        {unit(preset.cab, 'cab')}
+        {preset.layers ? <LayerStack layers={preset.layers} selected={sel} height={height} /> : <>
+          {chain('pre')}
+          {unit(preset.amp, 'amp')}
+          <span className="signal-wire" />
+          {unit(preset.cab, 'cab')}
+        </>}
         {chain('post')}
       </div>
       <span className="signal-end out">OUTPUT</span>
@@ -180,7 +183,7 @@ export function Stage({ height, width }: { height: number; width: number }) {
         <div className={'drag-ghost' + (target?.kind === 'remove' ? ' remove' : '')} style={{ left: drag.x + 12, top: drag.y + 12 }}>
           {drag.payload.label}
           {target?.kind === 'remove' ? ' · 빼기' : target?.kind === 'block' ? ' · 교체' : target?.kind === 'gap' ?
-            ' · 앰프 ' + (target.zone === 'pre' ? '앞' : '뒤') + (drag.copy && drag.payload.kind === 'block' ? ' 복사' : ' 넣기') : ''}
+            (preset.layers ? ' ·' : ' · 앰프 ' + (target.zone === 'pre' ? '앞' : '뒤')) + (drag.copy && drag.payload.kind === 'block' ? ' 복사' : ' 넣기') : ''}
         </div>
       )}
     </section>

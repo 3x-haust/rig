@@ -2,11 +2,21 @@ import { useEffect, useRef, useState } from 'react'
 import type { ParamDef } from '../gear/types'
 import { fmt, isStepped, parseValue, toT } from '../gear/format'
 import { useKnobInput } from './knobInput'
-import { menuFromEvent } from './ContextMenu'
-import { getState } from '../app/store'
+import { menuFromEvent, type MenuItem } from './ContextMenu'
+import { learn, midiFor, unlink } from '../app/keyboard'
+import { getState, useApp } from '../app/store'
 import { isMac } from '../platform'
 
 const SWEEP = 270
+
+const midiMenu = (target: string): MenuItem[] => {
+  const link = midiFor(target)
+  return [
+    '-',
+    { label: 'MIDI 연결…', hint: link && `CC ${link.cc}`, run: () => learn(target) },
+    { label: 'MIDI 연결 지우기', disabled: !link, run: () => unlink(target) },
+  ]
+}
 
 export interface KnobProps {
   def: ParamDef
@@ -18,10 +28,13 @@ export interface KnobProps {
   showValue?: boolean
   className?: string
   tip?: string
+  /** What a MIDI knob linked to this one turns, as `gear:parameter`. */
+  midi?: string
 }
 
-export function Knob({ def, value, onChange, name, size = 52, showLabel = true, showValue = true, className = '', tip }: KnobProps) {
+export function Knob({ def, value, onChange, name, size = 52, showLabel = true, showValue = true, className = '', tip, midi }: KnobProps) {
   const k = useKnobInput({ def, value, onChange })
+  const learning = useApp((s) => midi !== undefined && s.ui.learning === midi)
   const [editing, setEditing] = useState(false)
   const t = toT(def, value)
   const stepped = isStepped(def)
@@ -31,7 +44,7 @@ export function Knob({ def, value, onChange, name, size = 52, showLabel = true, 
   const r = size / 2
 
   return (
-    <div className={`knob ${className}`} style={{ '--kd': `${size}px` } as React.CSSProperties}>
+    <div className={`knob ${className}`} data-learning={learning || undefined} style={{ '--kd': `${size}px` } as React.CSSProperties}>
       {showLabel && <div className="knob-label">{def.label}</div>}
       <div
         ref={k.ref as React.RefObject<HTMLDivElement>}
@@ -57,11 +70,7 @@ export function Knob({ def, value, onChange, name, size = 52, showLabel = true, 
           menuFromEvent(e, [
             { label: '처음 값으로', hint: `${isMac ? '⌥' : 'Alt+'}클릭`, run: k.reset },
             { label: '값 입력…', run: () => setEditing(true) },
-            '-',
-            { label: 'MIDI 연결…', disabled: true },
-            { label: 'MIDI 연결 지우기', disabled: true },
-            '-',
-            { label: '익스프레션에 연결…', disabled: true },
+            ...(midi ? midiMenu(midi) : []),
           ])
         }
       >

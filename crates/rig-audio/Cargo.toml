@@ -9,6 +9,7 @@ asio = ["cpal/asio"]
 
 [dependencies]
 rig-dsp = { path = "../rig-dsp" }
+rig-keys = { path = "../rig-keys" }
 rig-models-sys = { path = "../rig-models-sys" }
 assert_no_alloc = "1.1"
 cpal = "0.18"

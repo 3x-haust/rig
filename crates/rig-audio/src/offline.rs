@@ -59,6 +59,33 @@ pub fn render(spec: &ChainSpec, input: &[f32], opts: RenderOptions, factory: Dsp
     Ok(Rendered { left, right, report })
 }
 
+/// Plays notes, given as (seconds, event) in order, through a chain that starts with keyboard layers.
+pub fn render_keys(spec: &ChainSpec, score: &[(f32, rig_keys::Event)], seconds: f32, opts: RenderOptions, factory: DspFactory) -> Result<Rendered, String> {
+    let (mut rack, mut graph) = Rack::new(opts.sample_rate, opts.block, factory);
+    graph.set_limiter(opts.limit);
+    let report = rack.set_chain(spec).map_err(|e| e.to_string())?;
+    if let Some(e) = report.errors().first() {
+        return Err(e.clone());
+    }
+    let notes = crate::keys::KeysInput::default();
+    notes.connect(rack.note_tx.take());
+    let total = (seconds * opts.sample_rate) as usize;
+    let (mut left, mut right) = (vec![0.0f32; total], vec![0.0f32; total]);
+    let quiet = vec![0.0f32; opts.block];
+    let _fp = DenormalScope::new();
+    let mut score = score.iter().peekable();
+    for (l, r) in left.chunks_mut(opts.block).zip(right.chunks_mut(opts.block)).enumerate().map(|(i, x)| {
+        while let Some((_, e)) = score.next_if(|(at, _)| at * opts.sample_rate <= (i * opts.block) as f32) {
+            notes.send(*e);
+        }
+        x
+    }) {
+        no_alloc(|| graph.process(&quiet[..l.len()], l, r));
+    }
+    drop(graph);
+    Ok(Rendered { left, right, report })
+}
+
 /// Reads an audio file as mono: one channel (0-based) or the average of all.
 pub fn read_mono(path: &Path, channel: Option<usize>) -> Result<(Vec<f32>, u32), String> {
     let a = crate::player::decode_file(path)?;

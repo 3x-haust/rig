@@ -7,7 +7,7 @@ import { SOUNDS, capturesOf, type CatalogSound } from '../gear/catalog'
 import { fmt } from '../gear/format'
 import type { ParamDef } from '../gear/types'
 import { modelInfo } from '../engine/sync'
-import { findBlock, slotOf, type Block } from '../model/types'
+import { findBlock, findLayer, slotOf, type Block } from '../model/types'
 import { controlIds } from '../engine/roles'
 import { isTauri } from '../platform'
 import { Knob } from './Knob'
@@ -18,6 +18,7 @@ import { MICS, micModel } from '../gear/mics'
 import { Icon } from './Icon'
 import { menuFromEvent } from './ContextMenu'
 import { SoundPopover } from './SoundPopover'
+import { LayerEditor } from './keys/LayerEditor'
 import type { Layout } from './App'
 
 const isSwitch = (d: ParamDef) => d.kind === 'switch' || d.kind === 'button' || d.kind === 'mini'
@@ -31,6 +32,8 @@ export function Editor({ layout }: { layout: Layout }) {
   const block = findBlock(p, sel[0]) ?? p.amp
   const zone = slotOf(p, block.id) ?? 'amp'
 
+  const layer = findLayer(p, sel[0])
+  if (layer) return <LayerEditor layer={layer} layout={layout} />
   if (sel.length > 1) return <MultiEditor ids={sel} layout={layout} />
 
   const t = gearTitle(block)
@@ -205,7 +208,7 @@ function KnobArea({ block, layout, only, expanded = false }: { block: Block; lay
     >
       <div className="knob-row" role="group" aria-label={`${name} 노브`} style={{ '--cell': `${cell}px` } as React.CSSProperties}>
         {pages[page].map((d) => (
-          <Knob key={d.id} def={d} value={valueOf(block, d)} onChange={(v, grp) => A.setParam(block.id, d.id, v, grp)} name={name} size={dia} />
+          <Knob key={d.id} def={d} value={valueOf(block, d)} onChange={(v, grp) => A.setParam(block.id, d.id, v, grp)} name={name} size={dia} midi={`${block.gear}:${d.id}`} />
         ))}
         {!pages[page].length && <p className="faint">조절할 노브가 없어요.</p>}
       </div>
@@ -227,7 +230,7 @@ function KnobArea({ block, layout, only, expanded = false }: { block: Block; lay
   )
 }
 
-function SwitchControl({ d, value, onChange }: { d: ParamDef; value: number; onChange: (v: number) => void }) {
+export function SwitchControl({ d, value, onChange }: { d: ParamDef; value: number; onChange: (v: number) => void }) {
   const n = d.max - d.min + 1
   if (n === 2 && !d.options?.length)
     return (

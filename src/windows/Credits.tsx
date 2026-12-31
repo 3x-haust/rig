@@ -62,7 +62,8 @@ export function Credits() {
       <>
         <p className="dim">
           라이브러리 소리 파일 {SOUNDS.length}개. 목록은 <Link href="https://github.com/3x-haust/rig-library">rig-library</Link>에 있어요. 비상업 라이선스 파일은 원래 주소에서 바로 받아 와요. 샘플 연주는{' '}
-          <Link href="https://github.com/tone-3000/neural-amp-modeler-wasm">TONE3000 neural-amp-modeler-wasm</Link> 예제 파일이에요.
+          <Link href="https://github.com/tone-3000/neural-amp-modeler-wasm">TONE3000 neural-amp-modeler-wasm</Link> 예제 파일이에요. 그랜드 피아노는 Alexander Holm의{' '}
+          <Link href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano</Link>를 줄여서 담은 것이에요(<Link href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</Link>).
         </p>
         <ul className="credit-list">
           {groups

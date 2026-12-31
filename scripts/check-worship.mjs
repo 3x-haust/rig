@@ -31,7 +31,7 @@ try {
   const { toneSession, chooseTone, validSession, copyToneSession } = await load('app/toneMatch')
   const { loadPreset, loadScene, setParam, setTempo, cycleDelay, undo, savePreset } = await load('app/actions')
   const { factoryKey, presetNo } = await load('model/types')
-  const factory = await factoryPresets()
+  const factory = (await factoryPresets()).filter(p => p.instrument !== 'keys')
   assert.equal(factory.length, 12)
   assert.equal(new Set(factory.map(p=>p.name)).size, 12)
   assert.equal(new Set(factory.map(p=>JSON.stringify(p.post.at(-1).values))).size, 12)

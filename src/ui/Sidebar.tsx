@@ -29,6 +29,7 @@ const TOOLS = [
 export function Rail() {
   const { sidebar, sideTab, presetFilter, tuner, floor, popover, sheet } = useApp(s => s.ui)
   const metronome = useApp(s => s.metronome.on)
+  const keys = useApp(s => s.instrument === 'keys')
   const board = !tuner && !isPage(sheet)
   return (
     <nav className="rail" aria-label="목록과 도구">
@@ -47,7 +48,8 @@ export function Rail() {
       {TOOLS.map(([kind, label, icon]) => {
         const open = sheet?.kind === kind
         return (
-          <button key={kind} aria-current={open ? 'page' : undefined} aria-label={label} data-tip={label}
+          <button key={kind} aria-current={open ? 'page' : undefined} aria-label={label} disabled={keys && kind === 'referenceTone'}
+            data-tip={keys && kind === 'referenceTone' ? label + ' · 기타와 베이스에서만' : label}
             onClick={() => open ? A.showBoard() : setUi({ sheet: { kind }, popover: null })}><Icon name={icon} size={18} /></button>
         )
       })}
@@ -181,6 +183,7 @@ export function PresetBrowser({ lift }: { lift: number }) {
         <div className="seg" role="radiogroup" aria-label="악기">
           <button role="radio" aria-checked={s.instrument === 'guitar'} onClick={() => A.setInstrument('guitar')}>기타</button>
           <button role="radio" aria-checked={s.instrument === 'bass'} onClick={() => A.setInstrument('bass')}>베이스</button>
+          <button role="radio" aria-checked={s.instrument === 'keys'} onClick={() => A.setInstrument('keys')}>건반</button>
         </div>
       </div>
       {!!rows.length && <div className="preset-list" ref={list} role="grid" aria-label="프리셋" onKeyDown={onKey}>

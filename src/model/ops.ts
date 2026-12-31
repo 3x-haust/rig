@@ -1,8 +1,8 @@
 import { PEDAL_BY_ID, SOUNDS, SOUND_BY_ID, defaultCapture } from '../gear/catalog'
 import { blockParams, defaultIr, defaultSound, defaultValues, gearInfo } from '../gear/model'
 import { fromT, toT } from '../gear/format'
-import type { Block, Preset, SoundRef, Zone } from './types'
-import { MAX_POST, MAX_PRE } from './types'
+import type { Block, Instrument, KeyKind, Layer, Preset, SoundRef, Zone } from './types'
+import { MAX_LAYERS, MAX_POST, MAX_PRE } from './types'
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
 
@@ -124,21 +124,55 @@ export function autoStomps(p: Preset): (string[] | null)[] {
   return Array.from({ length: 6 }, (_, i) => ids[i] ?? null)
 }
 
-export function blankPreset(instrument: 'guitar' | 'bass', name = instrument === 'bass' ? 'NEW BASS' : 'NEW PRESET'): Preset {
+const KINDS: KeyKind[] = ['piano', 'epiano', 'organ', 'synth']
+
+export function makeLayer(kind: KeyKind, values: Record<string, number> = {}): Layer {
+  return { id: uid(), kind, on: true, lo: 0, hi: 127, transpose: 0, level: 0, pan: 0, sustain: true, values }
+}
+
+export const mapLayer = (p: Preset, id: string, f: (l: Layer) => Layer): Preset => (p.layers ? { ...p, layers: p.layers.map((l) => (l.id === id ? f(l) : l)) } : p)
+
+function normalizeLayers(raw: unknown): Layer[] {
+  const num = (v: unknown, lo: number, hi: number, def: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def)
+  const layers = (Array.isArray(raw) ? (raw as Partial<Layer>[]) : []).filter((l) => l && KINDS.includes(l.kind!)).slice(0, MAX_LAYERS).map((l): Layer => {
+    const [a, b] = [Math.round(num(l.lo, 0, 127, 0)), Math.round(num(l.hi, 0, 127, 127))]
+    return {
+      id: typeof l.id === 'string' ? l.id : uid(),
+      kind: l.kind!,
+      on: l.on !== false,
+      lo: Math.min(a, b),
+      hi: Math.max(a, b),
+      transpose: Math.round(num(l.transpose, -36, 36, 0)),
+      level: num(l.level, -40, 6, 0),
+      pan: num(l.pan, -10, 10, 0),
+      sustain: l.sustain !== false,
+      values: Object.fromEntries(Object.entries(l.values ?? {}).filter(([, v]) => Number.isFinite(v))),
+    }
+  })
+  return layers.length ? layers : [makeLayer('piano')]
+}
+
+const silent = (id: string, gear: string): Block => ({ id, gear, on: false, values: {} })
+
+export function blankPreset(instrument: Instrument, name = instrument === 'bass' ? 'NEW BASS' : 'NEW PRESET'): Preset {
+  if (instrument === 'keys') return normalizePreset({ name, instrument })
   const amp = makeBlock(instrument === 'bass' ? 'amp:ampeg-svt-vr' : 'amp:fender-65-deluxe-reverb')
   const cab = makeBlock(instrument === 'bass' ? 'cab:ampeg-svt-810e' : 'cab:two-rock-212')
   return { id: uid(), name, instrument, pre: [], amp, cab, post: [], volume: 0, tempo: 120, scenes: Array(6).fill(null), sceneNames: Array(6).fill(null), scene: null, stomps: Array(6).fill(null), stompNames: Array(6).fill(null), momentary: Array(6).fill(false) }
 }
 
-export function normalizePreset(p: Partial<Preset> & Pick<Preset, 'name' | 'amp' | 'cab'>): Preset {
+export function normalizePreset(p: Partial<Preset> & Pick<Preset, 'name'>): Preset {
   const six = <T,>(a: T[] | undefined, fill: T) => Array.from({ length: 6 }, (_, i) => a?.[i] ?? fill)
+  const keys = p.instrument === 'keys'
+  if (!keys && (!p.amp || !p.cab)) throw new Error('앰프나 캐비닛이 없는 프리셋이에요')
   const base: Preset = {
+    ...(keys ? { layers: normalizeLayers(p.layers) } : {}),
     id: p.id ?? uid(),
     name: p.name,
     instrument: p.instrument ?? 'guitar',
     pre: p.pre ?? [],
-    amp: p.amp,
-    cab: p.cab,
+    amp: p.amp ?? silent('amp', 'amp:fender-65-deluxe-reverb'),
+    cab: p.cab ?? silent('cab', 'cab:two-rock-212'),
     post: p.post ?? [],
     volume: p.volume ?? 0,
     tempo: p.tempo ?? 120,

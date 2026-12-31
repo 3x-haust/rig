@@ -1,9 +1,10 @@
 import { call } from '../engine/bridge'
 import { ensureGear, kindOf } from '../gear/catalog'
 import { blockParams, captionName } from '../gear/model'
-import { cloneBlock, insertBlock, makeBlock, mapBlock, moveBlock, removeBlocks, replaceGear, blankPreset, autoStomps, fillStomps, zoneList, zoneMax } from '../model/ops'
-import type { Block, Preset, SoundRef, Zone } from '../model/types'
-import { BANK, USER_SLOTS, FACTORY_OFFSET, bankKey, isStock, chainOf, findBlock, isFactory, keyIndex, presetNo, slotOf, stompsOf } from '../model/types'
+import { INSTRUMENT, layerValue } from '../keys/instruments'
+import { makeLayer, mapLayer, uid, cloneBlock, insertBlock, makeBlock, mapBlock, moveBlock, removeBlocks, replaceGear, blankPreset, autoStomps, fillStomps, zoneList, zoneMax } from '../model/ops'
+import type { Block, Instrument, KeyKind, Layer, Preset, SoundRef, Zone } from '../model/types'
+import { BANK, MAX_LAYERS, USER_SLOTS, bankKey, isStock, chainOf, findBlock, findLayer, isFactory, keyIndex, presetNo, slotOf, stockSlot, stompsOf } from '../model/types'
 import { bassParts } from '../model/worshipBass'
 import { syncedDelay } from '../model/worship'
 import { commit, moveHistory, resetHistory, saveHistory, redo as historyRedo, undo as historyUndo, writePreset } from './edit'
@@ -66,14 +67,57 @@ export function selectAll() {
 export function stepBlock(d: -1 | 1 | 'first' | 'last') {
   const s = getState()
   const p = currentPreset(s)
-  const list = chainOf(p)
+  const list = [...(p.layers ?? []), ...chainOf(p)]
   const i = list.findIndex((b) => b.id === selection(s, p)[0])
   const j = d === 'first' ? 0 : d === 'last' ? list.length - 1 : Math.max(0, Math.min(list.length - 1, i + d))
   select(list[j].id)
 }
 
+/** Changes where a layer sits or how loud it is. */
+export function setLayer(id: string, patch: Partial<Omit<Layer, 'id' | 'values'>>, label: string, group?: string) {
+  commit(label, (p) => mapLayer(p, id, (l) => ({ ...l, ...patch })), { group })
+}
+
+export function setLayerParam(id: string, param: string, value: number, group?: string) {
+  const l = findLayer(currentPreset(getState()), id)
+  const d = l && INSTRUMENT[l.kind].params.find((x) => x.id === param)
+  if (!l || !d || !Number.isFinite(value) || layerValue(l, d) === value) return
+  commit(`${d.label} 바꾸기`, (p) => mapLayer(p, id, (x) => ({ ...x, values: { ...x.values, [param]: value } })), { group: group ?? `p:${id}:${param}` })
+}
+
+export function addLayer(kind: KeyKind) {
+  const layers = currentPreset(getState()).layers
+  if (!layers || layers.length >= MAX_LAYERS) return
+  const l = makeLayer(kind)
+  commit(`${INSTRUMENT[kind].name} 넣기`, (p) => ({ ...p, layers: [...p.layers!, l] }))
+  select(l.id)
+}
+
+export function changeLayer(id: string, kind: KeyKind) {
+  const l = findLayer(currentPreset(getState()), id)
+  if (!l || l.kind === kind) return
+  // A new id, so the engine starts a new instrument and lets the old one ring out.
+  const next = { ...l, id: uid(), kind, values: {} }
+  commit(`${INSTRUMENT[kind].name}로 바꾸기`, (p) => mapLayer(p, id, () => next))
+  select(next.id)
+}
+
+function copyLayer(id: string) {
+  const layers = currentPreset(getState()).layers!
+  if (layers.length >= MAX_LAYERS) return toast(`악기는 ${MAX_LAYERS}개까지 겹칠 수 있어요`)
+  const i = layers.findIndex((l) => l.id === id)
+  const copy = { ...structuredClone(layers[i]), id: uid() }
+  commit('복제', (p) => ({ ...p, layers: p.layers!.toSpliced(i + 1, 0, copy) }))
+  select(copy.id)
+}
+
 export function toggleBlocks(ids = selection(getState())) {
   const p = currentPreset(getState())
+  const layer = findLayer(p, ids[0])
+  if (layer) {
+    setLayer(layer.id, { on: !layer.on }, '켜기/끄기')
+    return announce(`${INSTRUMENT[layer.kind].name} ${layer.on ? '꺼짐' : '켜짐'}`)
+  }
   const blocks = ids.map((id) => findBlock(p, id)).filter((b): b is Block => Boolean(b))
   if (!blocks.length) return
   const anyOn = blocks.some((b) => b.on)
@@ -112,6 +156,7 @@ export function setCabMic(changes: Record<string, number>, group?: string) {
 
 export function resetBlock(id = selection(getState())[0]) {
   const p = currentPreset(getState())
+  if (findLayer(p, id)) return commit('처음 값으로', (q) => mapLayer(q, id, (l) => ({ ...l, values: {} })))
   const b = findBlock(p, id)
   if (!b) return
   const fresh = makeBlock(b.gear, {}, b.on, b.sound)
@@ -148,6 +193,12 @@ export function replaceBlock(id: string, gear: string, sound?: SoundRef) {
 
 export function removeSelected(ids = selection(getState())) {
   const p = currentPreset(getState())
+  const layer = findLayer(p, ids[0])
+  if (layer) {
+    if (p.layers!.length === 1) return
+    commit(`${INSTRUMENT[layer.kind].name} 빼기`, (q) => ({ ...q, layers: q.layers!.filter((l) => l.id !== layer.id) }))
+    return toast(`${INSTRUMENT[layer.kind].name} 뺐어요`, true)
+  }
   const gone = ids.filter((id) => {
     const z = slotOf(p, id)
     return z === 'pre' || z === 'post'
@@ -183,6 +234,7 @@ export function moveTo(id: string, zone: Zone, at: number, copy = false) {
 }
 
 export function duplicate(ids = selection(getState())) {
+  if (findLayer(currentPreset(getState()), ids[0])) return copyLayer(ids[0])
   let last: string | null = null
   commit('복제', (q) => {
     let acc = q
@@ -234,7 +286,8 @@ export function pasteBlocks(e?: ClipboardEvent, settingsOnly = false) {
   if (!clip.length || (e && !text?.startsWith(CLIP_PREFIX))) return
   const s = getState()
   const p = currentPreset(s)
-  const target = findBlock(p, selection(s, p)[0]) ?? p.amp
+  const target = findBlock(p, selection(s, p)[0])
+  if (!target) return settingsOnly ? undefined : pasteAt('post', p.post.length)
   const zone = slotOf(p, target.id)!
   if (settingsOnly) {
     const src = clip[0]
@@ -512,7 +565,7 @@ export function movePreset(from: string, to: number) {
   persist('edits')
 }
 
-export function setInstrument(inst: 'guitar' | 'bass') {
+export function setInstrument(inst: Instrument) {
   const s = getState()
   if (s.instrument === inst) return
   ++loadSequence
@@ -522,8 +575,8 @@ export function setInstrument(inst: 'guitar' | 'bass') {
   const p = currentPreset(s)
   if (p.instrument !== inst) {
     if (isFactory(s.cur)) {
-      const slot = isStock(s.cur) ? (keyIndex(s.cur) - FACTORY_OFFSET) % BANK : 0
-      void loadPreset(bankKey(inst, slot))
+      const slot = isStock(s.cur) ? stockSlot(s.cur).slot : 0
+      void loadPreset(bankKey(inst, slot < BANK ? slot : 0))
       return
     }
     const keys = presetKeys()
@@ -597,7 +650,8 @@ export function loadScene(i: number) {
 export function bankStep(d: -1 | 1) {
   const s = getState()
   if (s.footMode === 'preset' && isFactory(s.cur)) {
-    setInstrument(s.instrument === 'bass' ? 'guitar' : 'bass')
+    const order: Instrument[] = ['guitar', 'bass', 'keys']
+    setInstrument(order[(order.indexOf(s.instrument) + d + order.length) % order.length])
     return
   }
   if (s.footMode === 'preset') {

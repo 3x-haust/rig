@@ -18,6 +18,7 @@ use crate::dsp::db_to_gain;
 use crate::graph::{ChainSwap, Command, Garbage, Graph, GraphShared, PlayerCmd, SwapEntry};
 use crate::meters::MAX_SLOTS;
 use crate::probe::Probe;
+use rig_keys::{Event as KeyEvent, KeysSpec, Patch, Place};
 use crate::slot::Slot;
 use crate::spec::{BlockKind, BlockSpec, ChainSpec};
 
@@ -178,12 +179,17 @@ impl Drop for Collector {
     }
 }
 
+fn same_layers(a: &KeysSpec, b: &KeysSpec) -> bool {
+    a.layers.len() == b.layers.len() && a.layers.iter().zip(&b.layers).all(|(a, b)| a.id == b.id && a.instrument == b.instrument)
+}
+
 pub struct Rack {
     sample_rate: f32,
     max_frames: usize,
     tx: rtrb::Producer<Command>,
     probe_rx: rtrb::Consumer<Box<Probe>>,
     pub(crate) tuner_rx: Option<rtrb::Consumer<f32>>,
+    pub(crate) note_tx: Option<rtrb::Producer<KeyEvent>>,
     placed: Vec<Placed>,
     next_key: u32,
     fresh: bool,
@@ -203,6 +209,7 @@ impl Rack {
             tx: ends.cmd_tx,
             probe_rx: ends.probe_rx,
             tuner_rx: Some(ends.tuner_rx),
+            note_tx: Some(ends.note_tx),
             placed: Vec::new(),
             next_key: 1,
             fresh: true,
@@ -349,11 +356,35 @@ impl Rack {
             changed = true;
         }
 
+        let mut keys = None;
+        match (&self.spec.keys, &spec.keys) {
+            (None, None) => {}
+            (Some(a), Some(b)) if same_layers(a, b) => {
+                for (i, (a, b)) in a.layers.iter().zip(&b.layers).enumerate() {
+                    for (index, &value) in b.params.iter().enumerate() {
+                        if a.params.get(index) != Some(&value) {
+                            commands.push(Command::KeyParam { layer: i as u32, index: index as u32, value });
+                        }
+                    }
+                    if a.zone != b.zone {
+                        commands.push(Command::KeyPlace { layer: i as u32, place: b.zone });
+                    }
+                }
+            }
+            (_, None) => keys = Some(None),
+            (_, Some(k)) => {
+                let patch = Patch::build(k, crate::piano::current().as_ref(), sr, mf).map_err(RackError::Invalid)?;
+                keys = Some(Some(Box::new(patch)));
+            }
+        }
+
         if changed || self.fresh {
             let immediate = self.fresh && self.shared.meters.callbacks.load(Ordering::Relaxed) == 0;
-            let swap = ChainSwap { entries, slots: Vec::with_capacity(MAX_SLOTS), immediate };
+            let swap = ChainSwap { entries, slots: Vec::with_capacity(MAX_SLOTS), immediate, keys };
             self.send(Command::Chain(Box::new(swap)))?;
             self.fresh = false;
+        } else if let Some(patch) = keys {
+            self.send(Command::Keys(patch))?;
         }
         for c in commands {
             self.send(c)?;
@@ -373,7 +404,26 @@ impl Rack {
         self.placed.iter().position(|p| p.id == id).ok_or_else(|| RackError::UnknownBlock(id.into()))
     }
 
+    fn layer(&self, id: &str) -> Option<usize> {
+        self.spec.keys.as_ref()?.layers.iter().position(|l| l.id == id)
+    }
+
+    /// Moves a keyboard layer: range, octave, level, pan, on or off.
+    pub fn set_place(&mut self, id: &str, place: Place) -> Result<(), RackError> {
+        let i = self.layer(id).ok_or_else(|| RackError::UnknownBlock(id.into()))?;
+        self.send(Command::KeyPlace { layer: i as u32, place })?;
+        self.spec.keys.as_mut().unwrap().layers[i].zone = place;
+        Ok(())
+    }
+
     pub fn set_param(&mut self, id: &str, index: usize, value: f32) -> Result<(), RackError> {
+        if let Some(i) = self.layer(id) {
+            self.send(Command::KeyParam { layer: i as u32, index: index as u32, value })?;
+            if let Some(p) = self.spec.keys.as_mut().unwrap().layers[i].params.get_mut(index) {
+                *p = value;
+            }
+            return Ok(());
+        }
         let i = self.key(id)?;
         let key = self.placed[i].key;
         self.send(Command::Param { key, index: index as u32, value })?;

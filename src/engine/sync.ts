@@ -1,3 +1,4 @@
+import { soon } from './soon'
 import type { Preset } from '../model/types'
 import type { BlockSpec, ChainSpec, ModelInfo } from './contract'
 import { call } from './bridge'
@@ -16,6 +17,7 @@ let again = false
 const infos: Record<string, ModelInfo | undefined> = {}
 
 const shapeOf = (s: ChainSpec) =>
+  JSON.stringify(s.keys?.layers.map((l) => [l.id, l.instrument]) ?? null) +
   JSON.stringify([...s.pre, s.amp, s.cab, ...s.post].map((b) => (b ? { ...b, params: b.params.length, enabled: undefined, pedal: 'pedal' in b && b.pedal ? `${b.pedal.id}|${b.pedal.capture?.path ?? ''}` : undefined } : null)))
 
 const flat = (s: ChainSpec) => [...s.pre, s.amp, s.cab, ...s.post].filter((b): b is BlockSpec => Boolean(b))
@@ -92,6 +94,15 @@ async function run() {
           if (o.params[i] !== v) void call('engine_set_param', { id: b.id, index: i, value: v })
         })
       }
+      for (const l of r.spec.keys?.layers ?? []) {
+        const o = last.keys?.layers.find((x) => x.id === l.id)
+        if (!o) continue
+        l.params.forEach((v, i) => {
+          if (o.params[i] !== v) void call('engine_set_param', { id: l.id, index: i, value: v })
+        })
+        const [{ id, instrument: _, params: __, ...place }, { id: _i, instrument: _k, params: _p, ...was }] = [l, o]
+        if (JSON.stringify(place) !== JSON.stringify(was)) void call('engine_set_layer', { id, place })
+      }
       last = r.spec
     }
     if (r.spec.inputGainDb !== lastIn) {
@@ -116,7 +127,7 @@ async function run() {
 export function schedule() {
   if (queued) return
   queued = true
-  requestAnimationFrame(() => void run())
+  soon(() => void run())
 }
 
 export function resetSync() {

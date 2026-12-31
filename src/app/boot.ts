@@ -11,6 +11,7 @@ import { installAudioEvents, startAudio } from './audio'
 import { applyZoom, autoLinkIfEmpty, setTuner } from './actions'
 import { watchUpdates } from './update'
 import { installKeys } from './keys'
+import { installKeyboard } from './keyboard'
 import { nativeMenu, runAction } from './menu'
 import { flushAll, loadAll, persist } from './persist'
 import { getState, isEdited, listen, presetLabel, setState, setUi, isPage } from './store'
@@ -77,7 +78,9 @@ function watchPersist() {
 // The tuner mutes the output, so it never stays on behind another page.
 function watchTuner() {
   listen(() => {
-    const { sheet, tuner } = getState().ui
+    const { ui: { sheet, tuner }, instrument } = getState()
+    // Tone matching is about an amp.
+    if (instrument === 'keys' && sheet?.kind === 'referenceTone') setUi({ sheet: null })
     if (tuner && isPage(sheet)) setTuner(false)
   })
 }
@@ -128,6 +131,7 @@ export async function boot() {
   startSync()
   installAudioEvents()
   installKeys()
+  installKeyboard()
   installT3k()
   watchPersist()
   watchTuner()

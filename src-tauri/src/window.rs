@@ -12,7 +12,11 @@ pub const BACKGROUND: Color = Color(0x26, 0x27, 0x2A, 0xFF);
 #[derive(Default)]
 pub struct Ready(pub AtomicBool);
 
+/// Brings the window up, unless a check runs the app out of sight with RIG_HIDDEN.
 pub fn show_main(app: &AppHandle) {
+    if std::env::var_os("RIG_HIDDEN").is_some() {
+        return;
+    }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();

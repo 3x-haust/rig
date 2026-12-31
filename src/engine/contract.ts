@@ -1,7 +1,43 @@
 // IPC contract between the UI and the Rust side. Mirrors src-tauri/src/engine.rs field for field;
 // change both together. Chain types mirror crates/rig-audio/src/spec.rs.
 
+export interface KeysLayer {
+  id: string
+  instrument: 'piano' | 'epiano' | 'organ' | 'synth'
+  params: number[]
+  on: boolean
+  lo: number
+  hi: number
+  transpose: number
+  levelDb: number
+  pan: number
+  sustain: boolean
+}
+
+export type KeysPlace = Omit<KeysLayer, 'id' | 'instrument' | 'params'>
+
+export type KeyCommand =
+  | { op: 'on'; key: number; vel: number }
+  | { op: 'off'; key: number }
+  | { op: 'pedal'; on: boolean }
+  | { op: 'bend'; semis: number }
+  | { op: 'wheel'; value: number }
+  | { op: 'release' }
+
+export interface MidiPort {
+  id: string
+  name: string
+  on: boolean
+}
+
+export type MidiEvent =
+  | { type: 'ports'; ports: MidiPort[] }
+  | { type: 'control'; cc: number; value: number }
+  | { type: 'program'; program: number }
+
 export interface ChainSpec {
+  /** Keyboard layers. They take the place of the input. */
+  keys?: { layers: KeysLayer[] }
   inputGainDb: number
   pre: BlockSpec[]
   amp: BlockSpec | null
@@ -158,6 +194,9 @@ export interface Frame {
   tuner: TunerReading | null
   player: PlayerState | null
   beat: number | null
+  /** Keys held down now, as MIDI notes. */
+  keys: number[]
+  pedal: boolean
 }
 
 export type EngineEvent =
@@ -192,6 +231,7 @@ export type PlayerCommand =
 export const EVENTS = {
   frame: 'engine://frame',
   event: 'engine://event',
+  midi: 'midi://event',
   menu: 'menu://action',
   settings: 'settings://changed',
   openFiles: 'app://open-files',
@@ -229,6 +269,10 @@ export interface Commands {
   engine_set_chain: [{ spec: ChainSpec }, ChainReport]
   engine_legacy_params: [{ ids: string[] }, Record<string, ParamDef[]>]
   engine_set_param: [{ id: string; index: number; value: number }, null]
+  engine_set_layer: [{ id: string; place: KeysPlace }, null]
+  engine_key: [{ cmd: KeyCommand }, null]
+  midi_ports: [Record<string, never>, MidiPort[]]
+  midi_set_off: [{ names: string[] }, null]
   engine_set_bypass: [{ id: string; enabled: boolean }, null]
   engine_set_input_gain: [{ db: number }, null]
   engine_set_master: [{ db: number }, null]

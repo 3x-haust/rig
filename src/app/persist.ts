@@ -4,9 +4,9 @@ import type { Preset } from '../model/types'
 import { USER_SLOTS, factoryKey, bankKey, isStock, isFactory, keyIndex } from '../model/types'
 import { normalizePreset } from '../model/ops'
 import { homeList } from './presets'
-import { DEFAULT_SETTINGS, getState, setState, type AppState, type Settings } from './store'
+import { DEFAULT_SETTINGS, getState, setState, type AppState, type MidiState, type Settings } from './store'
 
-type Persisted = 'edits' | 'presets' | 'session' | 'settings' | 'favorites' | 'recents'
+type Persisted = 'midi' | 'edits' | 'presets' | 'session' | 'settings' | 'favorites' | 'recents'
 
 const writing = new Map<Persisted, Promise<unknown>>()
 const timers = new Map<Persisted, number>()
@@ -35,6 +35,8 @@ function serialize(name: Persisted, s: AppState): string {
       return JSON.stringify(s.settings)
     case 'favorites':
       return JSON.stringify({ gear: s.favorites, presets: s.favPresets })
+    case 'midi':
+      return JSON.stringify({ off: s.midi.off, map: s.midi.map })
     case 'recents':
       return JSON.stringify(s.recents)
   }
@@ -72,18 +74,27 @@ async function load<T>(name: StoreName): Promise<T | null> {
   }
 }
 
+// What most keyboards send from these knobs out of the box.
+const DEFAULT_MIDI: MidiState['map'] = [
+  { cc: 74, target: 'synth:cutoff' },
+  { cc: 71, target: 'synth:reso' },
+  { cc: 73, target: 'synth:attack' },
+  { cc: 72, target: 'synth:release' },
+]
+
 export function mergeSettings(raw: Partial<Settings> | null): Settings {
   return { ...DEFAULT_SETTINGS, ...(raw ?? {}), audio: { ...DEFAULT_SETTINGS.audio, ...(raw?.audio ?? {}) } }
 }
 
 export async function loadAll(factory: Preset[]) {
-  const [presets, edits, session, settings, favorites, recents] = await Promise.all([
+  const [presets, edits, session, settings, favorites, recents, midi] = await Promise.all([
     load<{ slots: Record<string, Preset> }>('presets'),
     load<{ edits: Record<string, Preset> }>('edits'),
-    load<{ factoryVersion?: number; cur: string; sel: Record<string, string[]>; instrument: 'guitar' | 'bass'; footMode: AppState['footMode']; ui: Partial<AppState['ui']>; metronome?: AppState['metronome'] }>('session'),
+    load<{ factoryVersion?: number; cur: string; sel: Record<string, string[]>; instrument: AppState['instrument']; footMode: AppState['footMode']; ui: Partial<AppState['ui']>; metronome?: AppState['metronome'] }>('session'),
     load<Partial<Settings>>('settings'),
     load<{ gear: string[]; presets: string[] }>('favorites'),
     load<string[]>('recents'),
+    load<Partial<MidiState>>('midi'),
   ])
   const user: (Preset | null)[] = Array(USER_SLOTS).fill(null)
   const firstInstall = !presets?.slots
@@ -104,6 +115,7 @@ export async function loadAll(factory: Preset[]) {
   const synced = current?.post?.some(b => b.beat) || isStock(cur)
   const savedUi = session?.ui
   setState({
+    midi: { ...s.midi, off: midi?.off ?? [], map: midi?.map ?? DEFAULT_MIDI },
     user,
     edits: Object.fromEntries(Object.entries(edits?.edits ?? {}).map(([k, p]) => [k, normalizePreset(p)])),
     cur,

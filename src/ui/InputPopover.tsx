@@ -7,6 +7,7 @@ import { toast } from '../app/actions'
 import { usePopoverClose } from './Metronome'
 import { Icon } from './Icon'
 import { Meters } from './Meters'
+import { MidiPorts } from './keys/MidiPorts'
 import { isTauri } from '../platform'
 
 const GH = 'https://raw.githubusercontent.com/tone-3000/neural-amp-modeler-wasm/refs/heads/main/ui/public'
@@ -63,6 +64,12 @@ export function InputPopover() {
   const ref = useRef<HTMLDivElement>(null)
   usePopoverClose(ref, '.meter')
   const live = pl.source === 'live'
+  if (inst === 'keys') return (
+    <div ref={ref} className="popover input-pop" role="dialog" aria-label="입력">
+      <Meters width={228} only="out" />
+      <MidiPorts />
+    </div>
+  )
   const clips = DI_CLIPS.filter((c) => c.bass === (inst === 'bass'))
   return (
     <div ref={ref} className="popover input-pop" role="dialog" aria-label="입력">

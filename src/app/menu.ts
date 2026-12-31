@@ -5,7 +5,7 @@ import { checkUpdate } from './update'
 import * as A from './actions'
 import { historyLabels } from './edit'
 import { currentPreset, getState, isEdited, selection, setUi, type AppState } from './store'
-import { findBlock, isFactory, slotOf, stompsOf } from '../model/types'
+import { findBlock, findLayer, isFactory, slotOf, stompsOf } from '../model/types'
 import { call } from '../engine/bridge'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
@@ -26,6 +26,7 @@ export function buildMenu(s: AppState): Node[] {
   const sel = selection(s, p)
   const first = findBlock(p, sel[0])
   const zone = first ? slotOf(p, first.id) : null
+  const layer = findLayer(p, sel[0])
   const stomp = zone === 'pre' || zone === 'post'
   const h = historyLabels()
   const edited = isEdited(s, s.cur)
@@ -64,8 +65,8 @@ export function buildMenu(s: AppState): Node[] {
         it('edit.copy', '복사', 'CmdOrCtrl+C'),
         it('edit.paste', '붙여넣기', 'CmdOrCtrl+V', { enabled: isMac || A.hasClip() }),
         it('edit.pasteSettings', '설정만 붙여넣기', 'CmdOrCtrl+Shift+V', { enabled: A.hasClip() }),
-        it('edit.duplicate', '복제', 'CmdOrCtrl+D', { enabled: stomp }),
-        it('edit.delete', '빼기', undefined, { hint: isMac ? '⌫' : 'Delete', enabled: stomp }),
+        it('edit.duplicate', '복제', 'CmdOrCtrl+D', { enabled: stomp || Boolean(layer) }),
+        it('edit.delete', '빼기', undefined, { hint: isMac ? '⌫' : 'Delete', enabled: stomp || (Boolean(layer) && p.layers!.length > 1) }),
         it('edit.selectAll', '모두 고르기', 'CmdOrCtrl+A', { enabled: stompsOf(p).length > 0 }),
         'sep',
         it('edit.find', '목록에서 찾기', 'CmdOrCtrl+F'),
@@ -101,10 +102,10 @@ export function buildMenu(s: AppState): Node[] {
       mnemonic: 'R',
       items: [
         it('rig.insert', '블록 넣기…', undefined, { hint: 'I' }),
-        it('rig.replace', '장비 바꾸기…', undefined, { hint: 'R' }),
+        it('rig.replace', '장비 바꾸기…', undefined, { hint: 'R', enabled: !layer }),
         it('rig.practice', '악기 분리 · 채보 연습실…', undefined, { enabled: isTauri }),
-        it('rig.match', '레퍼런스 톤 맞추기…', undefined, { enabled: isTauri }),
-        it('rig.sound', '소리 고르기…'),
+        it('rig.match', '레퍼런스 톤 맞추기…', undefined, { enabled: isTauri && !p.layers }),
+        it('rig.sound', '소리 고르기…', undefined, { enabled: !layer }),
         ...(T3K_KEY ? [it('rig.t3k', 'TONE3000에서 고르기…', undefined, { enabled: !s.ui.offline })] : []),
         'sep',
         it('rig.toggle', '켜기/끄기', undefined, { hint: 'B' }),
@@ -120,6 +121,7 @@ export function buildMenu(s: AppState): Node[] {
         'sep',
         it('rig.guitar', '기타', undefined, { checked: s.instrument === 'guitar' }),
         it('rig.bass', '베이스', undefined, { checked: s.instrument === 'bass' }),
+        it('rig.keys', '건반', undefined, { checked: s.instrument === 'keys' }),
       ],
     },
   ]
@@ -199,6 +201,7 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
   const p = currentPreset(s)
   const sel = selection(s, p)
   const block = findBlock(p, sel[0]) ?? p.amp
+  const layer = findLayer(p, sel[0])
   const zone = slotOf(p, block.id)
   if (inText() && /^edit\.(undo|redo|cut|copy|paste|selectAll)$/.test(id)) {
     document.execCommand(id.slice(5) === 'selectAll' ? 'selectAll' : id.slice(5))
@@ -277,18 +280,22 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
         .then((f) => getCurrentWindow().setFullscreen(!f))
         .catch(() => undefined)
     case 'rig.insert': {
+      if (p.layers && zone !== 'post') return A.openSlot({ kind: 'insert', zone: 'post', at: layer ? 0 : p.post.length })
       const z = zone === 'pre' || zone === 'post' ? zone : zone === 'cab' ? 'post' : 'pre'
       const list = z === 'pre' ? p.pre : p.post
       const at = zone === z ? list.findIndex((b) => b.id === block.id) + 1 : z === 'post' ? 0 : list.length
       return A.openSlot({ kind: 'insert', zone: z, at })
     }
     case 'rig.replace':
+      if (layer) return
       return A.openSlot({ kind: 'replace', id: block.id })
     case 'rig.practice':
       return setUi({ sheet: { kind: 'practice' } })
     case 'rig.match':
+      if (p.layers) return
       return setUi({ sheet: { kind: 'referenceTone' } })
     case 'rig.sound':
+      if (layer) return
       return setUi({ popover: 'sound' })
     case 'rig.t3k':
       return void import('./t3k').then((m) => m.pickFromT3k(block.id))
@@ -310,6 +317,8 @@ export function runAction(id: string, from: 'key' | 'menu' | 'ui' = 'ui') {
       return A.setInstrument('guitar')
     case 'rig.bass':
       return A.setInstrument('bass')
+    case 'rig.keys':
+      return A.setInstrument('keys')
     case 'window.minimize':
       return void getCurrentWindow().minimize()
     case 'window.zoom':

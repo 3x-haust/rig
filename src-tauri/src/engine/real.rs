@@ -14,6 +14,9 @@ use super::*;
 
 const PEDAL: &str = "pedal:";
 
+/// Where the bundled piano samples are.
+pub(super) static PIANO: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
 type Specs = Arc<Mutex<HashMap<String, PedalSpec>>>;
 
 /// A catalog pedal in the chain: knob values by control id and the block parameters last sent.
@@ -327,6 +330,9 @@ impl EngineApi for RealEngine {
     }
 
     fn set_chain(&self, mut spec: ChainSpec) -> Result<ChainReport, String> {
+        if spec.keys.iter().flat_map(|k| &k.layers).any(|l| l.instrument == rig_audio::rig_keys::Kind::Piano) {
+            rig_audio::piano::load(PIANO.get().ok_or("the piano samples are missing")?)?;
+        }
         let pedals = prepare_pedals(&mut spec, &self.specs)?;
         {
             let mut st = self.state.lock();
@@ -469,8 +475,16 @@ impl EngineApi for RealEngine {
         Err("이 드라이버는 제어판을 열 수 없어요".into())
     }
 
+    fn key(&self, event: KeyEvent) {
+        self.rig.keys().send(event)
+    }
+
+    fn set_layer(&self, id: &str, place: Place) -> Result<(), String> {
+        self.rig.set_place(id, place).map_err(err)
+    }
+
     fn poll_frame(&self) -> Frame {
-        let mut f = Frame::default();
+        let mut f = Frame { keys: self.rig.keys().down(), pedal: self.rig.keys().pedal(), ..Default::default() };
         if let Some(m) = self.rig.meters() {
             let lv = |l: rig_audio::meters::LevelReading| LevelReading { peak: l.peak, rms: l.rms, clip: l.clip };
             f.input = lv(m.meters.input);
@@ -500,5 +514,48 @@ impl EngineApi for RealEngine {
 
     fn set_event_sink(&self, sink: EventSink) {
         *self.sink.lock() = Some(sink);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use rig_audio::offline::{render_keys, write_wav, RenderOptions};
+
+    use super::*;
+
+    /// Plays every chain in RIG_KEYS_CHAINS (scripts/keys-chains.mjs), prints its level and cost, and checks it is
+    /// neither silent nor clipping. RIG_KEYS_OUT also saves the sound.
+    #[test]
+    #[ignore = "needs RIG_KEYS_CHAINS"]
+    fn keyboard_presets() {
+        let text = std::fs::read_to_string(std::env::var("RIG_KEYS_CHAINS").unwrap()).unwrap();
+        let chains: Vec<(String, ChainSpec)> = serde_json::from_str(&text).unwrap();
+        rig_audio::piano::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/media/piano.rigkeys"))).unwrap();
+        // A slow line in the left hand under four chords.
+        let mut score = vec![];
+        for (bar, chord) in [[36u8, 60, 64, 67, 71], [33, 57, 64, 67, 72], [41, 57, 60, 65, 69], [43, 59, 62, 65, 67]].iter().enumerate() {
+            let at = bar as f32 * 2.0;
+            for (i, n) in chord.iter().enumerate() {
+                score.push((at, KeyEvent::On(*n, if i == 0 { 88 } else { 80 })));
+                score.push((at + 1.85, KeyEvent::Off(*n)));
+            }
+        }
+        score.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (name, spec) in chains {
+            let (chain, factory) = reference_chain(spec).unwrap();
+            let t = Instant::now();
+            let out = render_keys(&chain, &score, 10.0, RenderOptions::default(), factory).unwrap();
+            let load = t.elapsed().as_secs_f32() * 10.0;
+            let both = || out.left.iter().chain(&out.right);
+            let rms = (both().map(|x| x * x).sum::<f32>() / 960_000.0).sqrt();
+            let peak = both().fold(0.0f32, |m, x| m.max(x.abs()));
+            println!("{name:16} rms {:6.1} dB  peak {:6.1} dB  load {load:4.1}%", 20.0 * rms.log10(), 20.0 * peak.log10());
+            if let Ok(dir) = std::env::var("RIG_KEYS_OUT") {
+                write_wav(&PathBuf::from(dir).join(format!("{name}.wav")), 48000, &out.left, Some(&out.right)).unwrap();
+            }
+            assert!(both().all(|x| x.is_finite()) && (0.15..1.0).contains(&peak), "{name}");
+        }
     }
 }

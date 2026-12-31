@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Play } from './Play'
-import { useApp } from '../app/store'
+import { currentPreset, useApp } from '../app/store'
 import { isWin } from '../platform'
 import { TitleBar } from './TitleBar'
 import { TopBar } from './TopBar'
@@ -26,6 +26,8 @@ export interface Layout {
   playH: number
   stageH: number
   editH: number
+  /** Height of the playable keyboard, 0 without one. */
+  keysH: number
   mainW: number
 }
 
@@ -49,7 +51,7 @@ function useFullscreen() {
   return fs
 }
 
-export function computeLayout(W: number, H: number, ui: { sidebar: boolean; sideWidth: number; floor: boolean }, banner: boolean, fullscreen: boolean): Layout {
+export function computeLayout(W: number, H: number, ui: { sidebar: boolean; sideWidth: number; floor: boolean }, banner: boolean, fullscreen: boolean, layers = 0): Layout {
   const title = isWin && !fullscreen ? 32 : 0
   const top = 48
   const rail = 48
@@ -59,9 +61,10 @@ export function computeLayout(W: number, H: number, ui: { sidebar: boolean; side
   const playH = available - floor
   const side = ui.sidebar ? Math.round(Math.max(232, Math.min(420, W - rail - 672, ui.sideWidth))) : 0
   const mainW = W - rail - side
-  const stageH = Math.round(Math.max(132, Math.min(330, playH * 0.36)))
-  const editH = playH - stageH
-  return { W, H, wide: mainW >= 1800, short: playH < 650, narrow: mainW < 980, title, top, floor, rail, banner: ban, side, playH, stageH, editH, mainW }
+  const keysH = layers ? 20 + layers * 21 + (playH < 650 ? 72 : 96) : 0
+  const stageH = Math.round(Math.max(132, Math.min(330, (playH - keysH) * (layers ? 0.24 : 0.36))))
+  const editH = playH - stageH - keysH
+  return { W, H, wide: mainW >= 1800, short: playH - keysH < 650, narrow: mainW < 980, title, top, floor, rail, banner: ban, side, playH, stageH, editH, keysH, mainW }
 }
 
 export default function App() {
@@ -69,7 +72,8 @@ export default function App() {
   const fs = useFullscreen()
   const ui = useApp((s) => s.ui)
   const banner = useApp((s) => Boolean(s.engine.deviceLost || s.engine.fallback || s.ui.updateReady))
-  const L = computeLayout(W, H, ui, banner, fs)
+  const layers = useApp((s) => currentPreset(s).layers?.length ?? 0)
+  const L = computeLayout(W, H, ui, banner, fs, layers)
   return (
     <div className="app" style={{ '--side-w': `${L.side}px`, '--foot': `${Math.floor((W - 32 - 48) / 10)}px` } as React.CSSProperties} data-wide={L.wide || undefined} data-short={L.short || undefined}>
       {L.title > 0 && <TitleBar />}

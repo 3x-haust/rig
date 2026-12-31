@@ -4,12 +4,16 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 
+use rig_keys::KeysSpec;
 use serde::{Deserialize, Serialize};
 
 /// input gain → pre → amp → cab → post (loop) → master.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ChainSpec {
+    /// Keyboard layers. They take the place of the input at the head of the chain.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keys: Option<KeysSpec>,
     pub input_gain_db: f32,
     pub pre: Vec<BlockSpec>,
     pub amp: Option<BlockSpec>,

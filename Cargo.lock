@@ -3749,7 +3749,7 @@ dependencies = [
 
 [[package]]
 name = "rig-app"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "block2",
  "futures-util",

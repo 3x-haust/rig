@@ -1,9 +1,9 @@
 import { useRef, useSyncExternalStore } from 'react'
 import type { Block, Instrument, Preset, Zone } from '../model/types'
-import { USER_SLOTS, chainOf, isFactory, keyIndex, presetNo } from '../model/types'
+import { USER_SLOTS, chainOf, findLayer, isFactory, keyIndex, mainId, presetNo } from '../model/types'
 import { factoryAt } from '../model/factory'
 import { blankPreset } from '../model/ops'
-import type { ChainReport, EngineStatus, LibraryUsage, MetronomeSettings, PlayerState } from '../engine/contract'
+import type { ChainReport, EngineStatus, LibraryUsage, MetronomeSettings, MidiPort, PlayerState } from '../engine/contract'
 
 export type FootMode = 'stomp' | 'scene' | 'preset'
 export type SideTab = 'presets' | 'gear'
@@ -31,6 +31,8 @@ export interface Settings {
   masterDb: number
   a4: number
   pointerLock: boolean
+  /** Letter keys play notes while a keyboard preset is open. */
+  typing: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   masterDb: 0,
   a4: 440,
   pointerLock: true,
+  typing: true,
 }
 
 export type Slot = { kind: 'insert'; zone: Zone; at: number } | { kind: 'replace'; id: string }
@@ -101,6 +104,10 @@ export interface UiState {
   page: Record<string, number>
   search: string
   browseInstrument: 'guitar' | 'bass' | 'all' | 'auto'
+  /** Note the A key plays. */
+  typingBase: number
+  /** What the next MIDI knob to move will be tied to. */
+  learning: string | null
   browseSub: string | null
   chips: string[]
   brandFilter: string[]
@@ -125,7 +132,16 @@ export interface EngineView {
   errors: Record<string, string>
 }
 
+export interface MidiState {
+  ports: MidiPort[]
+  /** Names of inputs the player turned off. */
+  off: string[]
+  /** Controller number and the knob it turns, as `instrument or gear:parameter`. */
+  map: { cc: number; target: string }[]
+}
+
 export interface AppState {
+  midi: MidiState
   ready: boolean
   user: (Preset | null)[]
   edits: Record<string, Preset>
@@ -161,6 +177,8 @@ const initialUi: UiState = {
   page: {},
   search: '',
   browseInstrument: 'auto',
+  typingBase: 60,
+  learning: null,
   browseSub: null,
   chips: [],
   brandFilter: [],
@@ -174,6 +192,7 @@ const initialUi: UiState = {
 }
 
 let state: AppState = {
+  midi: { ports: [], off: [], map: [] },
   ready: false,
   user: Array(USER_SLOTS).fill(null),
   edits: {},
@@ -285,15 +304,14 @@ export const isEdited = (s: Pick<AppState, 'edits'>, key: string) => key in s.ed
 export const isEmptySlot = (s: AppState, key: string) => !isFactory(key) && !s.user[keyIndex(key)] && !(key in s.edits)
 
 export function selection(s: AppState, p = currentPreset(s)): string[] {
-  const ids = new Set(chainOf(p).map((b) => b.id))
+  const ids = new Set([...chainOf(p), ...(p.layers ?? [])].map((b) => b.id))
   const sel = (s.sel[s.cur] ?? []).filter((id) => ids.has(id))
-  return sel.length ? sel : [p.amp.id]
+  return sel.length ? sel : [mainId(p)]
 }
 
-export function selectedBlock(s: AppState): Block {
+export function selectedLayer(s: AppState) {
   const p = currentPreset(s)
-  const id = selection(s, p)[0]
-  return chainOf(p).find((b) => b.id === id) ?? p.amp
+  return findLayer(p, selection(s, p)[0])
 }
 
 export function displayName(p: Preset) {

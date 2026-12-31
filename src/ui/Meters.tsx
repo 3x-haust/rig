@@ -52,7 +52,7 @@ function drawBar(g: CanvasRenderingContext2D, y: number, peak: number, rms: numb
 }
 
 /** Input and output level. Used inside the input popover. */
-export function Meters({ width: W }: { width: number }) {
+export function Meters({ width: W, only }: { width: number; only?: 'out' }) {
   const inRef = useRef<HTMLCanvasElement>(null)
   const outRef = useRef<HTMLCanvasElement>(null)
 
@@ -83,7 +83,7 @@ export function Meters({ width: W }: { width: number }) {
 
   return (
     <div className="meters" aria-hidden="true">
-      <div className="meter"><span className="meter-label">입력</span><canvas ref={inRef} style={{ width: W, height: H }} /></div>
+      <div className="meter" hidden={only === 'out'}><span className="meter-label">입력</span><canvas ref={inRef} style={{ width: W, height: H }} /></div>
       <div className="meter"><span className="meter-label">출력</span><canvas ref={outRef} style={{ width: W, height: H }} /></div>
     </div>
   )
@@ -107,16 +107,18 @@ export function InputStatus() {
     window.addEventListener('focus', check)
     return () => window.removeEventListener('focus', check)
   }, [denied])
-  const [state, text] = denied && source !== 'player' ? ['bad', '마이크 권한 꺼짐'] : off ? ['bad', '오디오 꺼짐']
+  const keys = useApp((s) => s.instrument === 'keys')
+  const midi = useApp((s) => s.midi.ports.some((p) => p.on))
+  const [state, text] = keys && !off && clip !== 'out' ? (midi ? ['ok', 'MIDI 연결됨'] : ['idle', 'MIDI 건반 없음']) : denied && source !== 'player' ? ['bad', '마이크 권한 꺼짐'] : off ? ['bad', '오디오 꺼짐']
     : clip === 'in' ? ['bad', '입력이 너무 커요']
     : clip === 'out' ? ['bad', '출력이 너무 커요']
     : source === 'player' ? ['ok', '샘플 재생']
     : noInput ? ['idle', '입력 없음'] : ['ok', '연결됨']
   return (
     <div className="meter status">
-      <button className="status-btn" data-state={state} aria-haspopup="dialog" aria-expanded={popover === 'input'} data-tip="입력 · 소리 크기 · 샘플 연주"
+      <button className="status-btn" data-state={state} aria-haspopup="dialog" aria-expanded={popover === 'input'} data-tip={keys ? '건반 · 소리 크기' : '입력 · 소리 크기 · 샘플 연주'}
         onClick={() => {
-          if (denied && source !== 'player') return void openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone')
+          if (denied && !keys && source !== 'player') return void openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone')
           if (clip) void call('engine_clear_clips').catch(() => undefined)
           setUi({ popover: popover === 'input' ? null : 'input' })
         }}>

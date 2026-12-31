@@ -1,6 +1,6 @@
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { emit } from '@tauri-apps/api/event'
-import type { ActiveConfig, ChainSpec, DeviceInfo, EngineEvent, Frame, MetronomeSettings, PlayerState, StreamConfig } from './contract'
+import type { KeyCommand, MidiEvent, MidiPort, ActiveConfig, ChainSpec, DeviceInfo, EngineEvent, Frame, MetronomeSettings, PlayerState, StreamConfig } from './contract'
 import { EVENTS } from './contract'
 
 const win = new URLSearchParams(location.search).get('os') === 'windows'
@@ -19,6 +19,9 @@ const DEVICES: DeviceInfo[] = win
 let running: ActiveConfig | null = null
 let chain: ChainSpec | null = null
 let tuner = false
+const down = new Set<number>()
+let pedal = false
+const ports: MidiPort[] = [{ id: '1', name: 'KeyLab 61 mk3', on: true }]
 let muted = false
 let clipIn = false
 let clipOut = false
@@ -80,6 +83,8 @@ function frame(): Frame {
     tuner: tuner ? { hz, midi: 45, note: 'A', octave: 2, cents, clarity: 0.95 } : null,
     player: player.loaded ? player : null,
     beat: metro?.on ? Math.floor((t * metro.bpm) / 60) % metro.beats : null,
+    keys: [...down],
+    pedal,
   }
   return frozen ? { ...base, ...frozen } : base
 }
@@ -116,6 +121,20 @@ export function installMock() {
           }))
           return { blocks, latencySamples: 0 }
         }
+        case 'engine_key': {
+          const c = a.cmd as KeyCommand
+          if (c.op === 'on') down.add(c.key)
+          if (c.op === 'off') down.delete(c.key)
+          if (c.op === 'pedal') pedal = c.on
+          if (c.op === 'release') down.clear()
+          return null
+        }
+        case 'midi_ports':
+          return ports
+        case 'midi_set_off':
+          ports.forEach((p) => (p.on = !(a.names as string[]).includes(p.name)))
+          void emit(EVENTS.midi, { type: 'ports', ports })
+          return null
         case 'engine_tuner':
           tuner = Boolean(a.on)
           return null
@@ -204,6 +223,7 @@ export function installMock() {
     freeze: (f: Partial<Frame> | null) => {
       frozen = f
     },
+    midi: (ev: MidiEvent) => emit(EVENTS.midi, ev),
     menu: (id: string) => emit(EVENTS.menu, id),
     resetTime: () => {
       t0 = performance.now()

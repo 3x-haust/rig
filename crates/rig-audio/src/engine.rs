@@ -15,6 +15,7 @@ use crate::bridge::{bridge, BridgeStats};
 use crate::cpal_backend::{self, CpalStreams, InputSide, OutputParts, StreamFault};
 use crate::device::{self, ActiveConfig, DeviceInfo, DeviceRef, HostInfo, StreamConfig};
 use crate::graph::PlayerCmd;
+use crate::keys::KeysInput;
 use crate::meters::{Dropouts, IoThread, MeterSnapshot};
 use crate::player::{decode_file, Clip, DecodedAudio, PlayerMode};
 use crate::rack::{ChainReport, Rack, RackError};
@@ -185,6 +186,7 @@ impl Running {
 }
 
 struct Inner {
+    keys: Arc<KeysInput>,
     factory: DspFactory,
     spec: ChainSpec,
     run: Option<Running>,
@@ -207,6 +209,7 @@ impl Inner {
 
     fn stop(&mut self, reason: Option<String>) {
         if let Some(r) = self.run.take() {
+            self.keys.connect(None);
             r.shutdown();
             device::set_asio_open(false);
             self.emit(Event::Stopped { reason });
@@ -268,6 +271,7 @@ impl Inner {
             return Err(EngineError::Device(format!("{} has {} output channel(s); channel {} requested", out_info.name, out_info.output_channels, c + 1)));
         }
         let (mut rack, graph) = Rack::new(rate as f32, buffer as usize, self.factory.clone());
+        let notes = rack.note_tx.take();
         rack.set_chain(&self.spec)?;
         rack.shared.tuner.enabled.store(self.tuner_on, Ordering::Relaxed);
         rack.shared.tuner.a4.store(self.a4);
@@ -368,6 +372,7 @@ impl Inner {
             xruns_reported: 0,
             xruns_at: Instant::now(),
         });
+        self.keys.connect(notes);
         self.emit(Event::Started { config: active.clone() });
         Ok(active)
     }
@@ -510,6 +515,7 @@ fn device_present(cfg: &StreamConfig, id: &str) -> bool {
 /// The engine. Cheap to share (`Send + Sync`); every method is safe to call from any non-audio thread.
 pub struct Engine {
     inner: Arc<Mutex<Inner>>,
+    keys: Arc<KeysInput>,
     events: Receiver<Event>,
     stop: Arc<AtomicBool>,
     watcher: Option<JoinHandle<()>>,
@@ -529,7 +535,9 @@ impl Engine {
     /// Uses `factory` to create `Dsp { family }` blocks (e.g. `rig_dsp::create`).
     pub fn with_factory(factory: DspFactory) -> Engine {
         let (tx, rx) = crossbeam_channel::bounded(256);
+        let keys = Arc::new(KeysInput::default());
         let inner = Arc::new(Mutex::new(Inner {
+            keys: keys.clone(),
             factory,
             spec: ChainSpec::default(),
             run: None,
@@ -542,7 +550,7 @@ impl Engine {
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let watcher = spawn_watcher(Arc::downgrade(&inner), stop.clone());
-        Engine { inner, events: rx, stop, watcher: Some(watcher) }
+        Engine { inner, keys, events: rx, stop, watcher: Some(watcher) }
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -609,12 +617,35 @@ impl Engine {
         self.lock().run.as_ref().map(|r| r.rack.report())
     }
 
+    /// Where keyboards send their notes. Never waits for a chain that is loading.
+    pub fn keys(&self) -> &Arc<KeysInput> {
+        &self.keys
+    }
+
+    pub fn set_place(&self, layer: &str, place: rig_keys::Place) -> Result<(), EngineError> {
+        let mut g = self.lock();
+        if let Some(r) = g.run.as_mut() {
+            r.rack.set_place(layer, place)?;
+            g.spec = g.run.as_ref().unwrap().rack.spec().clone();
+            return Ok(());
+        }
+        let l = g.spec.keys.iter_mut().flat_map(|k| k.layers.iter_mut()).find(|l| l.id == layer);
+        l.ok_or_else(|| EngineError::Rack(RackError::UnknownBlock(layer.into())))?.zone = place;
+        Ok(())
+    }
+
     /// Sets a parameter (block units). Smoothing happens inside the block.
     pub fn set_param(&self, block_id: &str, index: usize, value: f32) -> Result<(), EngineError> {
         let mut g = self.lock();
         if let Some(r) = g.run.as_mut() {
             r.rack.set_param(block_id, index, value)?;
             g.spec = g.run.as_ref().unwrap().rack.spec().clone();
+            return Ok(());
+        }
+        if let Some(l) = g.spec.keys.iter_mut().flat_map(|k| k.layers.iter_mut()).find(|l| l.id == block_id) {
+            if let Some(p) = l.params.get_mut(index) {
+                *p = value;
+            }
             return Ok(());
         }
         let b = find_block(&mut g.spec, block_id)?;

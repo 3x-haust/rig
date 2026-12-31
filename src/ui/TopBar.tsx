@@ -48,7 +48,7 @@ export function TopBar({ inset }: { inset: number }) {
         )}
       </div>
       <div className="top-side end" data-tauri-drag-region>
-        <Knob className="master" def={MASTER} value={master} onChange={(v) => A.setMaster(v)} name="마스터" size={28} showLabel={false} showValue={false} tip={`전체 음량 · ${master.toFixed(1)} dB`} />
+        <Knob className="master" def={MASTER} value={master} onChange={(v) => A.setMaster(v)} name="마스터" size={28} showLabel={false} showValue={false} midi="master" tip={`전체 음량 · ${master.toFixed(1)} dB`} />
         <button className="top-text" data-edited={edited} data-tip={isFactory(cur) ? '내 프리셋에 복사해서 저장' : '프리셋 저장'} data-key={isMac ? '⌘S' : 'Ctrl+S'} onClick={A.savePreset}>저장</button>
         <button className="btn icon ghost" aria-label="설정" aria-pressed={settings} data-tip="설정" data-key={isMac ? '⌘,' : 'Ctrl+,'} onClick={() => settings ? A.showBoard() : setUi({ sheet: { kind: 'settings' }, popover: null })}><Icon name="gear" size={18} /></button>
       </div>

@@ -7,7 +7,11 @@ use tauri::{AppHandle, Manager, Runtime};
 const NAMES: [&str; 8] = ["settings", "presets", "edits", "session", "favorites", "recents", "t3k", "midi"];
 
 pub fn root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
-    let dir = app.path().data_dir().map_err(|e| e.to_string())?.join("RIG");
+    // RIG_DATA_DIR keeps a test copy of the app away from the real presets.
+    let dir = match std::env::var_os("RIG_DATA_DIR") {
+        Some(dir) => PathBuf::from(dir),
+        None => app.path().data_dir().map_err(|e| e.to_string())?.join("RIG"),
+    };
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }

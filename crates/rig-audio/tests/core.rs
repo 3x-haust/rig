@@ -281,6 +281,7 @@ fn no_heap_use_on_the_audio_thread() {
     let mut ir = noise(9000, 2);
     ir[0] = 1.0;
     let spec = ChainSpec {
+        keys: None,
         input_gain_db: 3.0,
         pre: vec![dsp("boost", "gain", vec![3.0]), dsp("echo", "echo", vec![])],
         amp: Some(BlockSpec {

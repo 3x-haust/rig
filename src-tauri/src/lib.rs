@@ -1,5 +1,6 @@
 mod engine;
 mod library;
+mod midi;
 mod menu;
 mod store;
 mod reference;
@@ -76,7 +77,11 @@ macro_rules! commands {
             engine::engine_status,
             engine::engine_set_chain,
             engine::engine_set_param,
+            engine::engine_set_layer,
+            engine::engine_key,
             engine::engine_set_bypass,
+            midi::midi_ports,
+            midi::midi_set_off,
             engine::engine_set_input_gain,
             engine::engine_set_master,
             engine::engine_set_mute,
@@ -150,6 +155,7 @@ pub fn run() {
             let handle = app.handle().clone();
             menu::default_menu(&handle)?;
             app.state::<Engine>().attach(&handle);
+            app.manage(midi::Midi::start(&handle));
 
             let dl = handle.clone();
             app.deep_link().on_open_url(move |event| {

@@ -1,19 +1,24 @@
+import { KEYS } from '../keys/presets'
+import { INSTRUMENT } from '../keys/instruments'
 import { captionName, pedalNames } from '../gear/model'
 import { initials } from '../gear/search'
-import { BANK, bankKey, chainOf, FACTORY_OFFSET, isFactory, isStock, keyIndex, presetNo, type Instrument, type Preset } from '../model/types'
+import { bankKey, chainOf, isFactory, isStock, presetNo, STOCK, stockSlot, type Instrument, type Preset } from '../model/types'
 import { presetAt, type AppState } from './store'
 
 const descriptions = {
   guitar: ['맑은 클린', '점8분 딜레이', '가벼운 크런치', '두꺼운 오버드라이브', '선명한 리드', '긴 잔향의 스웰'],
   bass: ['둥글고 깊은 저음', '부드러운 핑거 톤', '또렷한 8비트', '거친 드라이브', '앞으로 나오는 필인', '공간감 있는 코러스'],
+  keys: KEYS.map((r) => r.text),
 }
 
-const describe = (key: string, p: Preset) => isStock(key) ? descriptions[p.instrument][(keyIndex(key) - FACTORY_OFFSET) % BANK] ?? '' : ''
+const describe = (key: string, p: Preset) => isStock(key) ? descriptions[p.instrument][stockSlot(key).slot] ?? '' : ''
 
 /** The list to open with. Factory sounds only lead while the player has nothing of their own. */
 export function homeList(s: Pick<AppState, 'user' | 'edits'>, instrument: Instrument): 'mine' | 'factory' {
   return s.user.some((p, i) => (s.edits['u:' + i] ?? p)?.instrument === instrument) ? 'mine' : 'factory'
 }
+
+const soundName = (p: Preset) => p.layers?.map((l) => INSTRUMENT[l.kind].name).join(' ') ?? captionName(p.amp)
 
 export interface PresetRow {
   key: string
@@ -50,13 +55,13 @@ export function presetRows(s: Pick<AppState, 'user' | 'edits' | 'cur' | 'instrum
     if (p || s.edits[key]) add(key, '내 프리셋')
   })
   if (shows('factory')) {
-    for (let i = 0; i < BANK; i++) add(bankKey(s.instrument, i), '기본 프리셋')
+    for (let i = 0; i < STOCK[s.instrument].count; i++) add(bankKey(s.instrument, i), '기본 프리셋')
     for (const key of new Set([s.cur, ...Object.keys(s.edits), ...s.favPresets])) {
       if (isFactory(key) && !isStock(key)) add(key, '이전 버전')
     }
   }
   if (!q) return rows
-  const direct = rows.filter(row => [row.title, row.note ?? '', row.number, captionName(presetAt(s, row.key).amp)].some(field => matches(q, field)))
+  const direct = rows.filter(row => [row.title, row.note ?? '', row.number, soundName(presetAt(s, row.key))].some(field => matches(q, field)))
   if (direct.length) return direct
 
   // Fall back to equipment only if no preset name or description matched.

@@ -21,8 +21,9 @@ import { levelTaper } from '../gear/taper'
 import type { ParamDef } from '../gear/types'
 import { pedalSpec, type PedalSpec } from './pedalSpec'
 import { blockParams, gearInfo } from '../gear/model'
-import type { Block, Preset } from '../model/types'
-import type { BlockSpec, ChainSpec, ModelInfo } from './contract'
+import { INSTRUMENT, layerValue } from '../keys/instruments'
+import type { Block, Layer, Preset } from '../model/types'
+import type { BlockSpec, ChainSpec, KeysLayer, ModelInfo } from './contract'
 import { call } from './bridge'
 import calibration from '../data/calibration.json'
 
@@ -109,6 +110,19 @@ function conditioning(b: Block, info?: ModelInfo | null): number[] {
     return d ? t01(((b.values[d.id] ?? d.default) - d.min) / ((d.max - d.min) / 10)) : 0.5
   })
 }
+
+const keysLayer = (l: Layer): KeysLayer => ({
+  id: l.id,
+  instrument: l.kind,
+  params: INSTRUMENT[l.kind].params.map((d) => layerValue(l, d)),
+  on: l.on,
+  lo: l.lo,
+  hi: l.hi,
+  transpose: l.transpose,
+  levelDb: l.level,
+  pan: l.pan / 10,
+  sustain: l.sustain,
+})
 
 export interface Resolved {
   spec: ChainSpec
@@ -225,6 +239,10 @@ export function resolveChain(p: Preset, inputGainDb: number, masterDb: number, i
   }
 
   for (const b of p.pre) pre.push(...stomp(b))
+  if (p.layers) {
+    for (const b of p.post) post.push(...stomp(b))
+    return { spec: { keys: { layers: p.layers.map(keysLayer) }, inputGainDb, pre, amp: null, cab: null, post, masterDb: masterDb + p.volume }, pending, failed }
+  }
 
   let amp: BlockSpec | null = null
   {

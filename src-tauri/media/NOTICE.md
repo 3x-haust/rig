@@ -1,4 +1,11 @@
-# YouTube media tools
+# Bundled media
+
+## Grand piano samples
+
+`piano.rigkeys` is made from [Salamander Grand Piano V3](https://github.com/sfzinstruments/SalamanderGrandPiano) by Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+Changes: 30 notes in 4 of the 16 velocity layers, shortened, retuned and encoded as AAC (`scripts/build-piano-pack.py`).
+
+## YouTube media tools
 
 RIG invokes these standalone programs locally. Their licenses and build notes are included in the bin folder.
 

@@ -97,11 +97,12 @@ export async function dropFiles(paths: string[], target: DropTarget) {
     }
     let f: ImportedFile | null
     try {
-      const cab = target?.kind === 'block' && target.id === currentPreset(getState()).cab.id
+      const now = currentPreset(getState())
+      const cab = !now.layers && target?.kind === 'block' && target.id === now.cab.id
       const skipAudio = ext === 'wav' && paths.length === 1 && !cab && target?.kind !== 'side'
       f = await call('library_import', { path, skipAudio })
       if (!f) {
-        if (getState().cur === key) setUi({ sheet: { kind: 'referenceTone', file: path }, popover: null })
+        if (getState().cur === key && !now.layers) setUi({ sheet: { kind: 'referenceTone', file: path }, popover: null })
         return
       }
     } catch (e) {
@@ -119,6 +120,10 @@ export async function dropFiles(paths: string[], target: DropTarget) {
     if (getState().cur !== key) return
     const p = currentPreset(getState())
     if (f.kind === 'ir' || f.kind === 'audio') {
+      if (p.layers) {
+        toast('IR은 기타·베이스 프리셋의 캐비닛에 넣을 수 있어요')
+        continue
+      }
       setSound(p.cab.id, undefined, `file:${f.path}|${f.name.replace(/\.wav$/i, '')}`)
       toast(`캐비닛 IR을 ${f.name}로 바꿨어요`)
       continue
@@ -140,6 +145,10 @@ export async function dropFiles(paths: string[], target: DropTarget) {
     }
     if (target?.kind === 'gap') {
       insertGear(BOX_PEDAL, target.zone, target.at + offset++, sound)
+      continue
+    }
+    if (p.layers) {
+      insertGear(BOX_PEDAL, 'post', p.post.length, sound)
       continue
     }
     setUi({ sheet: { kind: 'dropWhere', paths: [f.path] } })

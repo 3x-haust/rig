@@ -1,5 +1,6 @@
 import { BASS_WORSHIP, bassGear, bassWorshipPreset } from './worshipBass'
 import { WORSHIP, worshipGear, worshipPreset } from './worship'
+import { KEYS, keysPreset } from '../keys/presets'
 import { ensureGear } from '../gear/catalog'
 import { makeBlock, normalizePreset } from './ops'
 import { FACTORY_OFFSET, type Block, type Preset } from './types'
@@ -155,7 +156,7 @@ export async function factoryPresets(): Promise<Preset[]> {
       volume: r.volume,
     })
   })
-  built = [...WORSHIP.map(worshipPreset), ...BASS_WORSHIP.map(bassWorshipPreset)]
+  built = [...WORSHIP.map(worshipPreset), ...BASS_WORSHIP.map(bassWorshipPreset), ...KEYS.map(keysPreset)]
   return built
 }
 

@@ -11,6 +11,7 @@ use crate::player::{Clip, PlayerMode, PlayerState};
 use crate::probe::Probe;
 use crate::slot::Slot;
 use crate::tuner::TunerShared;
+use rig_keys::{Event as KeyEvent, Keys, Patch, Place};
 
 pub(crate) enum Command {
     Param { key: u32, index: u32, value: f32 },
@@ -22,6 +23,9 @@ pub(crate) enum Command {
     Mute(bool),
     Probe(Box<Probe>),
     Player(PlayerCmd),
+    Keys(Option<Box<Patch>>),
+    KeyParam { layer: u32, index: u32, value: f32 },
+    KeyPlace { layer: u32, place: Place },
 }
 
 pub(crate) enum PlayerCmd {
@@ -45,6 +49,8 @@ pub(crate) struct ChainSwap {
     pub entries: Vec<SwapEntry>,
     pub slots: Vec<Box<Slot>>,
     pub immediate: bool,
+    /// The keyboard patch that belongs to the new chain, when it changes along with it.
+    pub keys: Option<Option<Box<Patch>>>,
 }
 
 #[allow(dead_code)]
@@ -52,6 +58,7 @@ pub(crate) enum Garbage {
     Slots(Vec<Box<Slot>>),
     Swap(Box<ChainSwap>),
     Clip(Box<Clip>),
+    Patch(Box<Patch>),
 }
 
 pub(crate) struct GraphShared {
@@ -97,9 +104,12 @@ pub struct Graph {
     out_ms: f32,
     limiter: Limiter,
     limit: bool,
+    keys: Keys,
+    note_rx: rtrb::Consumer<KeyEvent>,
 }
 
 pub(crate) struct GraphEnds {
+    pub note_tx: rtrb::Producer<KeyEvent>,
     pub cmd_tx: rtrb::Producer<Command>,
     pub garbage_rx: rtrb::Consumer<Garbage>,
     pub probe_rx: rtrb::Consumer<Box<Probe>>,
@@ -110,6 +120,7 @@ impl Graph {
     pub(crate) fn new(sample_rate: f32, max_frames: usize, shared: Arc<GraphShared>) -> (Graph, GraphEnds) {
         let (cmd_tx, cmd_rx) = rtrb::RingBuffer::new(4096);
         let (garbage_tx, garbage_rx) = rtrb::RingBuffer::new(256);
+        let (note_tx, note_rx) = rtrb::RingBuffer::new(1024);
         let (probe_tx, probe_rx) = rtrb::RingBuffer::new(4);
         let (tuner_tx, tuner_rx) = rtrb::RingBuffer::new((sample_rate as usize).next_power_of_two());
         let ramp = (sample_rate * 0.01) as u32;
@@ -139,8 +150,10 @@ impl Graph {
             out_ms: 0.0,
             limiter: Limiter::new(sample_rate),
             limit: true,
+            keys: Keys::default(),
+            note_rx,
         };
-        (g, GraphEnds { cmd_tx, garbage_rx, probe_rx, tuner_rx })
+        (g, GraphEnds { note_tx, cmd_tx, garbage_rx, probe_rx, tuner_rx })
     }
 
     pub fn sample_rate(&self) -> f32 {
@@ -232,7 +245,22 @@ impl Graph {
                     }
                 }
                 Command::Player(p) => self.player_command(p),
+                Command::Keys(patch) => self.swap_keys(patch),
+                Command::KeyParam { layer, index, value } => self.keys.set_param(layer as usize, index as usize, value),
+                Command::KeyPlace { layer, place } => self.keys.set_place(layer as usize, place),
             }
+        }
+        while let Ok(e) = self.note_rx.pop() {
+            self.keys.event(e);
+        }
+        if let Some(p) = self.keys.take_done() {
+            self.trash(Garbage::Patch(p));
+        }
+    }
+
+    fn swap_keys(&mut self, patch: Option<Box<Patch>>) {
+        for p in self.keys.swap(patch).into_iter().flatten() {
+            self.trash(Garbage::Patch(p));
         }
     }
 
@@ -264,6 +292,9 @@ impl Graph {
 
     fn apply_pending(&mut self) {
         let Some(mut swap) = self.pending.take() else { return };
+        if let Some(patch) = swap.keys.take() {
+            self.swap_keys(patch);
+        }
         let mut next = std::mem::take(&mut swap.slots);
         for e in swap.entries.iter_mut() {
             match std::mem::replace(e, SwapEntry::Taken) {
@@ -324,14 +355,18 @@ impl Graph {
         }
 
         let (l, r) = (&mut self.l[..n], &mut self.r[..n]);
-        if self.player.active(PlayerMode::ChainInput) {
-            self.player.render(l, None, false);
+        let mut stereo = self.keys.active();
+        if stereo {
+            self.keys.render(l, r);
         } else {
-            l.copy_from_slice(&self.raw[..n]);
+            if self.player.active(PlayerMode::ChainInput) {
+                self.player.render(l, None, false);
+            } else {
+                l.copy_from_slice(&self.raw[..n]);
+            }
+            self.input_gain.apply(l);
         }
-        self.input_gain.apply(l);
 
-        let mut stereo = false;
         for (i, slot) in self.slots.iter_mut().enumerate() {
             let t = Instant::now();
             stereo = slot.process(l, r, stereo);

@@ -2,6 +2,8 @@ import { isMac } from '../platform'
 import { youtubeVideo } from './youtube'
 import { runAction } from './menu'
 import * as A from './actions'
+import { mainId } from '../model/types'
+import { typeNote } from './keyboard'
 import { currentPreset, getState, selection, setUi } from './store'
 
 const textTarget = (t: EventTarget | null) => {
@@ -41,7 +43,8 @@ export function escape() {
   if (s.ui.presetSearch) return setUi({ presetSearch: '' })
   if (s.ui.tuner) return A.setTuner(false)
   if (selection(s).length > 1) return A.select(selection(s)[0])
-  A.select(currentPreset(s).amp.id)
+  if (s.ui.learning) return setUi({ learning: null })
+  A.select(mainId(currentPreset(s)))
   if ((document.activeElement as HTMLElement)?.closest('#stage-list')) (document.activeElement as HTMLElement).blur()
 }
 
@@ -55,6 +58,7 @@ export function onKeyDown(e: KeyboardEvent) {
     runAction(id, 'key')
   }
 
+  if (!inText && typeNote(e)) return e.preventDefault()
   if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
   if (code === 'Space' && (e.target as HTMLElement)?.closest?.('button:focus-visible')) return
   if (k === 'F6') {

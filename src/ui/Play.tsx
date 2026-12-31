@@ -3,12 +3,14 @@ import { isPage, useApp } from '../app/store'
 import { Stage } from './Stage'
 import { Rail, Sidebar } from './Sidebar'
 import { Editor } from './Editor'
+import { KeyboardStrip } from './keys/KeyboardStrip'
 import { Tuner } from './Tuner'
 import { ReferenceWorkspace } from './ReferenceTone'
 import { PracticeRoom } from './PracticeRoom'
 import { Settings } from './Settings'
 import type { Layout } from './App'
 import '../styles/play.css'
+import '../styles/keys.css'
 
 export function Play({ layout }: { layout: Layout }) {
   const sidebar = useApp(s => s.ui.sidebar)
@@ -41,6 +43,7 @@ export function Play({ layout }: { layout: Layout }) {
         <div className="board" hidden={page}>
           <Stage height={layout.stageH} width={layout.mainW} />
           <Editor layout={layout} />
+          {layout.keysH > 0 && !page && <KeyboardStrip height={layout.keysH} />}
         </div>
         <ReferenceWorkspace />
         <PracticeRoom />

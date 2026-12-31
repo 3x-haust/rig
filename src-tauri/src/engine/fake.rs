@@ -29,6 +29,7 @@ struct State {
 }
 
 pub struct FakeEngine {
+    keys: rig_audio::keys::KeysInput,
     born: Instant,
     state: Arc<Mutex<State>>,
 }
@@ -42,6 +43,7 @@ impl Default for FakeEngine {
 impl FakeEngine {
     pub fn new() -> FakeEngine {
         FakeEngine {
+            keys: Default::default(),
             born: Instant::now(),
             state: Arc::new(Mutex::new(State {
                 running: false,
@@ -348,6 +350,14 @@ impl EngineApi for FakeEngine {
         Ok(())
     }
 
+    fn key(&self, event: KeyEvent) {
+        self.keys.send(event)
+    }
+
+    fn set_layer(&self, _id: &str, _place: Place) -> Result<(), String> {
+        Ok(())
+    }
+
     fn poll_frame(&self) -> Frame {
         let t = self.born.elapsed().as_secs_f32();
         let mut s = self.state.lock();
@@ -423,6 +433,8 @@ impl EngineApi for FakeEngine {
             tuner,
             player,
             beat,
+            keys: self.keys.down(),
+            pedal: self.keys.pedal(),
         }
     }
 

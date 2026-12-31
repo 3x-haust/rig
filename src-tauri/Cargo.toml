@@ -33,6 +33,7 @@ futures-util = { version = "0.3", default-features = false }
 percent-encoding = "2"
 parking_lot = "0.12"
 rig-audio = { path = "../crates/rig-audio" }
+midir = "0.11"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

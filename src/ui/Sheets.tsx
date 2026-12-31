@@ -116,7 +116,8 @@ function FirstRun({ step }: { step: number }) {
     setState({ settings: { ...s.settings, firstRunDone: true } })
     persist('settings', true)
     setUi({ sheet: null })
-    if (noInput) {
+    if (noInput && s.instrument === 'keys') void setAudio({ noInput: true })
+    else if (noInput) {
       void setAudio({ noInput: true }).then(() => playClip(DI_CLIPS.find((c) => c.bass === (getState().instrument === 'bass'))!.id))
     }
   }
@@ -214,6 +215,9 @@ function FirstRun({ step }: { step: number }) {
             </button>
             <button role="radio" aria-checked={inst === 'bass'} onClick={() => A.setInstrument('bass')}>
               베이스
+            </button>
+            <button role="radio" aria-checked={inst === 'keys'} onClick={() => A.setInstrument('keys')}>
+              건반
             </button>
           </div>
         </Field>

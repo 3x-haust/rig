@@ -149,7 +149,7 @@ export function Floor({ layout }: { layout: Layout }) {
         key: presetNo(key),
         hint: String(i + 1),
         big: exists ? displayName(pp).replace(/^베이스 · /, '') : '빈 칸',
-        small: exists ? (pp.instrument === 'bass' ? '베이스' : presetNo(key)) : presetNo(key),
+        small: exists ? (pp.instrument === 'bass' ? '베이스' : pp.instrument === 'keys' ? '건반' : presetNo(key)) : presetNo(key),
         on: key === s.cur,
         color: '#eceae4',
         empty: !exists,

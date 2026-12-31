@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use rig_audio::rig_keys::{Event as KeyEvent, KeysSpec, Place};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -24,6 +25,8 @@ pub const EVENT_ENGINE: &str = "engine://event";
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ChainSpec {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keys: Option<KeysSpec>,
     pub input_gain_db: f32,
     pub pre: Vec<BlockSpec>,
     pub amp: Option<BlockSpec>,
@@ -305,6 +308,9 @@ pub struct Frame {
     pub tuner: Option<TunerReading>,
     pub player: Option<PlayerState>,
     pub beat: Option<u32>,
+    /// Keys held down now, as MIDI notes.
+    pub keys: Vec<u8>,
+    pub pedal: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -371,6 +377,31 @@ pub enum PlayerCommand {
     Gain { db: f32 },
 }
 
+/// A key, pedal or wheel moved on screen or on the computer keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum KeyCommand {
+    On { key: u8, vel: u8 },
+    Off { key: u8 },
+    Pedal { on: bool },
+    Bend { semis: f32 },
+    Wheel { value: f32 },
+    Release,
+}
+
+impl From<KeyCommand> for KeyEvent {
+    fn from(c: KeyCommand) -> KeyEvent {
+        match c {
+            KeyCommand::On { key, vel } => KeyEvent::On(key.min(127), vel.clamp(1, 127)),
+            KeyCommand::Off { key } => KeyEvent::Off(key.min(127)),
+            KeyCommand::Pedal { on } => KeyEvent::Pedal(on),
+            KeyCommand::Bend { semis } => KeyEvent::Bend(semis.clamp(-12.0, 12.0)),
+            KeyCommand::Wheel { value } => KeyEvent::Wheel(value.clamp(0.0, 1.0)),
+            KeyCommand::Release => KeyEvent::Release,
+        }
+    }
+}
+
 pub type EventSink = Arc<dyn Fn(EngineEvent) + Send + Sync>;
 
 pub trait EngineApi: Send + Sync {
@@ -392,6 +423,8 @@ pub trait EngineApi: Send + Sync {
     fn metronome(&self, settings: MetronomeSettings) -> Result<(), String>;
     fn player(&self, cmd: PlayerCommand) -> Result<PlayerState, String>;
     fn open_driver_panel(&self) -> Result<(), String>;
+    fn key(&self, event: KeyEvent);
+    fn set_layer(&self, id: &str, place: Place) -> Result<(), String>;
     fn poll_frame(&self) -> Frame;
     fn set_event_sink(&self, sink: EventSink);
     fn is_fake(&self) -> bool {
@@ -417,6 +450,9 @@ impl Engine {
     }
 
     pub fn attach(&self, app: &AppHandle) {
+        if let Ok(dir) = app.path().resource_dir() {
+            let _ = real::PIANO.set(dir.join("media/piano.rigkeys"));
+        }
         let sink_app = app.clone();
         self.api.set_event_sink(Arc::new(move |e| {
             let _ = sink_app.emit(EVENT_ENGINE, e);
@@ -496,6 +532,16 @@ pub async fn engine_set_chain(engine: State<'_, Engine>, spec: ChainSpec) -> Res
 #[tauri::command]
 pub fn engine_set_param(engine: State<'_, Engine>, id: String, index: usize, value: f32) -> Res<()> {
     engine.api.set_param(&id, index, value)
+}
+
+#[tauri::command]
+pub fn engine_set_layer(engine: State<'_, Engine>, id: String, place: Place) -> Res<()> {
+    engine.api.set_layer(&id, place)
+}
+
+#[tauri::command]
+pub fn engine_key(engine: State<'_, Engine>, cmd: KeyCommand) {
+    engine.api.key(cmd.into())
 }
 
 #[tauri::command]
@@ -627,6 +673,13 @@ mod tests {
         assert_eq!(cmd, PlayerCommand::Mode { mode: PlayerMode::ChainInput });
         let m: MetronomeSettings = serde_json::from_str(r#"{"on":true,"bpm":120,"beats":4,"unit":4,"accents":["accent","normal","mute","normal"],"sound":"wood","volumeDb":-6}"#).unwrap();
         assert_eq!(m.sound, ClickSound::Wood);
+        let spec: ChainSpec = serde_json::from_str(r#"{"keys":{"layers":[{"id":"a","instrument":"synth","params":[1],"on":true,"lo":0,"hi":59,"transpose":-12,"levelDb":-3,"pan":0,"sustain":false}]}}"#).unwrap();
+        let layer = &spec.keys.as_ref().unwrap().layers[0];
+        assert_eq!((layer.zone.hi, layer.zone.transpose, layer.zone.sustain), (59, -12, false));
+        let back: rig_audio::ChainSpec = serde_json::from_value(serde_json::to_value(&spec).unwrap()).unwrap();
+        assert_eq!(back.keys, spec.keys);
+        let cmd: KeyCommand = serde_json::from_str(r#"{"op":"on","key":60,"vel":0}"#).unwrap();
+        assert_eq!(KeyEvent::from(cmd), KeyEvent::On(60, 1));
     }
 
     #[test]

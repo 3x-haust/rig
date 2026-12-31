@@ -9,11 +9,14 @@ import { saveSettings } from '../app/settings'
 import { Icon, type IconName } from './Icon'
 import { AutoTrim } from './Sheets'
 import { ToolPage } from './ToolPage'
+import { MidiPorts } from './keys/MidiPorts'
+import { targetName, unlink } from '../app/keyboard'
 import { T3K_KEY } from '../t3k/config'
 import t3kLogo from '../t3k/logo/tone3000.svg'
 
 const TABS: [string, string, IconName][] = [
   ['audio', '오디오', 'audio'],
+  ['midi', 'MIDI', 'keys'],
   ['screen', '화면', 'screen'],
   ['library', '라이브러리', 'library'],
   ...(T3K_KEY ? [['account', '계정', 'account'] as [string, string, IconName]] : []),
@@ -44,6 +47,7 @@ export function Settings() {
         </nav>
         <div className="set-body" role="tabpanel" id="settings-panel" aria-labelledby={'settings-' + tab}>
           {tab === 'audio' && <AudioTab />}
+          {tab === 'midi' && <MidiTab />}
           {tab === 'screen' && <ScreenTab />}
           {tab === 'library' && <LibraryTab />}
           {tab === 'account' && <AccountTab />}
@@ -102,6 +106,24 @@ function ChannelMeter() {
     <span className="mini-meter set-meter disp" aria-hidden="true">
       <span style={{ width: `${w * 100}%` }} />
     </span>
+  )
+}
+
+function MidiTab() {
+  const map = useApp((s) => s.midi.map)
+  return (
+    <div className="set-form set-midi">
+      <h2 className="set-group">건반 · 컨트롤러</h2>
+      <MidiPorts />
+      <h2 className="set-group">연결한 노브</h2>
+      {!map.length && <p className="faint">연결한 노브 없음</p>}
+      {map.map((m) => (
+        <Row key={m.cc} label={targetName(m.target)}>
+          <span className="num">CC {m.cc}</span>
+          <button className="btn icon small ghost" aria-label={`${targetName(m.target)} 연결 지우기`} data-tip="연결 지우기" onClick={() => unlink(m.target)}><Icon name="close" /></button>
+        </Row>
+      ))}
+    </div>
   )
 }
 

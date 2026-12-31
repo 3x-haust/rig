@@ -63,7 +63,7 @@ function findTarget(p: Payload, x: number, y: number, copy: boolean): Target {
         return { kind: 'block', id: blk.dataset.block!, slot }
     }
     if (kind !== 'pedal') {
-      if (!stage && !blk) return null
+      if ((!stage && !blk) || currentPreset(getState()).layers) return null
       return { kind: 'block', id: currentPreset(getState())[kind].id, slot: kind }
     }
   }

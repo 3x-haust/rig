@@ -37,7 +37,7 @@ function slotKind(slot: Slot | null): 'pedal' | 'amp' | 'cab' | null {
 
 function slotText(slot: Slot) {
   const p = currentPreset(getState())
-  if (slot.kind === 'insert') return `+ 자리: ${slot.zone === 'pre' ? '앰프 앞' : '앰프 뒤'} ${slot.at + 1}번째`
+  if (slot.kind === 'insert') return `+ 자리: ${p.layers ? '' : slot.zone === 'pre' ? '앰프 앞 ' : '앰프 뒤 '}${slot.at + 1}번째`
   const b = findBlock(p, slot.id)
   return `바꾸기: ${b ? captionName(b) : ''}`
 }
@@ -65,7 +65,7 @@ export function GearBrowser() {
   const listRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const request = useRef(0)
-  const kind = slotKind(slot)
+  const kind = slotKind(slot) ?? (inst === 'keys' ? 'pedal' : null)
 
   useEffect(() => {
     searchRef.current?.select()
@@ -84,7 +84,7 @@ export function GearBrowser() {
     return () => ro.disconnect()
   }, [])
 
-  const instrument = ui.browseInstrument === 'auto' ? inst : ui.browseInstrument
+  const instrument = ui.browseInstrument === 'auto' ? (inst === 'keys' ? 'all' : inst) : ui.browseInstrument
   const ix: Indexed[] = useMemo(() => (rows ? buildIndex(rows) : []), [rows])
   const fav = useMemo(() => new Set(favorites), [favorites])
   const base = useMemo(
@@ -291,6 +291,7 @@ function defaultSlot(row: GearRow): Slot {
   if (zone === 'pre' || zone === 'post') {
     return { kind: 'insert', zone, at: p[zone].findIndex(b => b.id === id) + 1 }
   }
+  if (p.layers) return { kind: 'insert', zone: 'post', at: p.post.length }
   const group = SUB_BY_ID.get(row.sub)?.group
   if (zone === 'cab' || group === 'ambience' || group === 'modulation') {
     const eq = p.post.findIndex(b => b.caption === 'MAIN EQ')
@@ -351,7 +352,8 @@ function FilterPopover({ rows, onDismiss, onClose }: {
 }) {
   const ui = useApp((s) => s.ui)
   const inst = useApp(s => s.instrument)
-  const instrument = ui.browseInstrument === 'auto' ? inst : ui.browseInstrument
+  const own = inst === 'keys' ? 'all' : inst
+  const instrument = ui.browseInstrument === 'auto' ? own : ui.browseInstrument
   const chips = [['recent', '최근 사용'], ['caps', '실제 캡처'], ['photo', '사진 노브']]
   const [q, setQ] = useState('')
   const ref = useRef<HTMLDivElement>(null)
@@ -387,7 +389,7 @@ function FilterPopover({ rows, onDismiss, onClose }: {
             ['all', '전체'],
           ] as const
         ).map(([v, l]) => (
-          <button key={v} role="radio" aria-checked={instrument === v} onClick={() => setUi({ browseInstrument: v === inst ? 'auto' : v })}>
+          <button key={v} role="radio" aria-checked={instrument === v} onClick={() => setUi({ browseInstrument: v === own ? 'auto' : v })}>
             {l}
           </button>
         ))}
